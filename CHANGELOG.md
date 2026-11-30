@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 — 2026-11-30
+
+Release carries the site bundle for the Run Edit Run catalogue.
+
 ## 0.1.1 — 2026-11-26
 
 Beam is training for your own procedures: a reviewer publishes an owned procedure as a course, staff complete the right revision, and managers can recover who completed what, when and on which evidence. It runs in your own Cloudflare account.
