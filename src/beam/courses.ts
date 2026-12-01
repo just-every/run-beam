@@ -7,7 +7,8 @@ import { markLocaleSourceChange } from './course-locales'
 // Flow 3: editable courses with one version-checked draft; submission freezes
 // an immutable revision that only the course's named reviewer can publish.
 import type { Bindings } from '../auth.server'
-import type { Actor } from './actor'
+import { requireOwner, type Actor } from './actor'
+import type { D1Sql } from '../modules/import-kit/src/d1/index'
 import { prepareRefreshers, reassignAfterPublish } from './assignments'
 import { BeamError, all, auditVia, commit, insist, newId, now, one, sha256Hex, stmt, type Row } from './core'
 import type { Input } from './input'
@@ -63,6 +64,34 @@ export async function createCourse(env: Bindings, actor: Actor, input: Input) {
   const id = newId()
   await commit(env, [stmt(env, 'INSERT INTO beam_courses (id, title, reviewer_id, created_by, created_at, draft_json, draft_version, unit_id) VALUES (?, ?, ?, ?, ?, ?, 1, ?)', id, title, reviewer, actor.id, now(), JSON.stringify(emptyDraft(title, summary)), unit)], { actor, action: 'course.create', subject: id, detail: { title, reviewer } })
   return { id, draftVersion: 1 }
+}
+
+const importReviewerQuery = `FROM beam_members m JOIN oa_operators o ON o.id=m.operator_id
+  WHERE o.status IN ('active', 'invited') AND m.employment<>'terminated' AND m.erasure_pending=0 AND m.erased_at IS NULL
+  AND (o.role='owner' OR EXISTS(SELECT 1 FROM beam_member_roles r WHERE r.member_id=m.id AND r.role='reviewer'))`
+
+export const importCourseReviewers = (env: Bindings) => all<{ id: string; name: string }>(env,
+  `SELECT m.id, m.name ${importReviewerQuery} ORDER BY m.name`)
+
+/** Create the exact approved TalentLMS draft once, even when approval posts overlap. */
+export async function createImportedCourse(env: Bindings, actor: Actor, proposed: Draft, reviewer: string, fingerprint: string, authority: D1Sql) {
+  requireOwner(actor)
+  const id = `talentlms-${fingerprint}`
+  const draft = await normaliseDraft(env, proposed, id)
+  const params = authority.params ?? []
+  const [insert] = await env.DB.batch([
+    stmt(env, `INSERT INTO beam_courses (id, title, reviewer_id, created_by, created_at, draft_json, draft_version)
+      SELECT ?, ?, ?, ?, ?, ?, 1 WHERE (${authority.sql}) AND EXISTS(SELECT 1 ${importReviewerQuery} AND m.id=?)
+      ON CONFLICT(id) DO NOTHING`, id, draft.title, reviewer, actor.id, now(), JSON.stringify(draft), ...params, reviewer),
+    stmt(env, `INSERT INTO beam_audit (at, actor, action, subject, detail, via)
+      SELECT ?, ?, 'course.import.talentlms', ?, ?, ? WHERE changes() = 1`, now(), actor.id, id,
+    JSON.stringify({ reviewer, fingerprint, lessons: draft.lessons.length, questions: draft.questions.length }), auditVia(actor)),
+  ])
+  if (insert.meta.changes === 1) return { id, replayed: false }
+  const replay = await one<{ present: number }>(env, `SELECT EXISTS(SELECT 1 FROM beam_courses WHERE id=?) AS present WHERE (${authority.sql})`, id, ...params)
+  insist(replay, 'owner_required', 403)
+  insist(replay.present, 'talentlms_reviewer_unavailable', 409)
+  return { id, replayed: true }
 }
 
 export async function loadCourse(env: Bindings, id: string) {
@@ -315,6 +344,7 @@ export async function submitForReview(env: Bindings, actor: Actor, input: Input)
       ((lesson.body.trim() || lesson.blocks?.length) && !lesson.blocks?.some(block => block.kind === 'lti' || block.kind === 'embed'))),
     'scorm_alternative_native_content_required')
   }
+  insist(!draft.lessons.some(lesson => lesson.id.startsWith('talentlms-unit-') && !lesson.body.trim() && !lesson.blocks?.length), 'talentlms_outline_needs_content')
   insist(draft.questions.length === 0 || (draft.passPercent !== null && draft.maxAttempts !== null), 'quiz_rules_required')
   insist(!draft.drawCount || draft.drawCount <= draft.questions.length, 'draw_exceeds_bank')
   insist(!draft.drawCount || draft.drawCount >= draft.questions.filter(question => question.always).length, 'draw_below_always_asked')

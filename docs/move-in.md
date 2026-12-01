@@ -1,4 +1,4 @@
-Beam brings TalentLMS course lists and course-report history into the employer's own installation. Imported history never satisfies a current assignment and course content still needs rebuilding from owned source documents.
+Beam imports TalentLMS course content and training history from TalentLMS, Trainual and Docebo. Imported history never satisfies a current assignment.
 
 ## Trainual completion history
 
@@ -6,7 +6,25 @@ In Trainual, open **Reports → Content report**, select a subject, then choose 
 
 Beam imports 100% rows with valid completion dates as **Trainual history**, preserving the subject title, user name and email, score, completion timestamp and reported due date. Beam identifies each completion by subject title, work email and reported timestamp so it keeps separate completions on the same day. Review the matched people, unresolved work emails and reasons for skipped rows in the preview. Beam also lists extra columns and keeps their values in the retained original and review plan. Reported due dates are historical, and Beam creates no assignments from them. Beam discards uploads that contain an erased identity. Course mapping, certificates, course content and user provisioning are outside this CSV import. [Trainual's report fields and date example](https://trainual.com/manual/the-five-days-of-trainual-automate-subject-outlining-test-creation-content-enhancements-and-more#report-exporting-enhancements)
 
-## Upload and review
+## Import a course and quiz
+
+In **Move in → Import a course and quiz**, upload a UTF-8 CSV prepared from the TalentLMS course editor's unit list. Use `Unit Name,Type,Content` in course order. The optional `Content` column carries plain text into an editable lesson. Text units with just a name become outlines to fill in before submitting for review. Upload a question file for one test and enter its exact unit name if the list contains several tests.
+
+Choose an original GIFT or Aiken file, or prepare a UTF-8 CSV with `Question,Type,Answers,Correct,Points` from the exported questions and their verified answers. Select **Printed test PDF (preview only)** to read text extracted from the PDF. Keep the original for images and layout. TalentLMS can print an instructor's correctly completed attempt as an answer reference. [TalentLMS test export instructions](https://help.talentlms.com/hc/en-us/articles/9652304042780-How-to-print-or-export-a-test-in-TalentLMS) · [Print a test attempt](https://help.talentlms.com/hc/en-us/articles/18979508065692-How-to-print-a-user-s-attempts-in-Tests-SCORMS-and-Surveys)
+
+| Type | Answers | Correct |
+| --- | --- | --- |
+| Multiple choice | One option per line | 1-based correct option numbers, separated by commas or spaces |
+| Fill the gaps | One line per blank, with accepted variants separated by a vertical bar | Leave blank |
+| Ordering | One item per line in correct order | Leave blank |
+| Match the pairs | One `left = right` pair per line | Leave blank |
+| Free text | Assessor's grading guidance | Leave blank |
+
+Quote CSV fields that contain commas or line breaks. Leave out empty lines inside answer lists. `Points` is optional and defaults to one. The preview explains skipped rows, names populated fields left out of each imported row and shows the draft answer key. Review scoring rules in the draft, including GIFT questions that awarded credit per option. Beam scores selected choices as a set. The pass percentage and attempt limit start at 100% and one attempt. Set different values in the import form or the draft editor. A draft with written questions needs a named assessor before submission.
+
+The preview saves nothing. **Approve and create draft** opens the editable course. Approve from the same owner session that opened the preview. Repeating an identical approval opens the same course and preserves later edits. Fill in outstanding lessons and submit the draft for human publication before assigning it to a learner.
+
+## Upload and review historical records
 
 Open **Move in** as the owner. Choose a course-list CSV and up to three report XLSX files on the screen (the API accepts five), their TalentLMS course IDs and optional replacement Beam courses, and the source date order. **Preview import** uploads the original files in bounded parts through Base's operator import door; JavaScript is required for that upload. Only this page permits the same-origin static uploader script and same-origin chunk connections under CSP; inline, eval and external scripts or connections remain forbidden. Planning retains originals and a review plan but writes no native training records.
 
