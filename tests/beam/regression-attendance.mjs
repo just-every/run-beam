@@ -94,6 +94,10 @@ export async function attendanceCheck(f) {
   await api('learner', 'attendance.rebook', rebooking(original[0].attendance), 404)
   await api('owner', 'attendance.rebook', rebooking(attended.id), 409)
   await api('manager', 'attendance.rebook', { attendance: original[0].attendance, session: unrelated, waitlist: true }, 404)
+  await h.db.prepare('UPDATE beam_sessions SET registration_closes_at = ? WHERE id = ?').bind(Date.now() - 1000, full).run()
+  assert.ok(!(await page(originalRoster, 'owner')).includes(`value="${full}"`))
+  await api('manager', 'attendance.rebook', { attendance: original[0].attendance, session: full, waitlist: true }, 409)
+  await api('manager', 'session.seats', { session: full, capacity: 1 })
   assert.equal((await api('manager', 'attendance.rebook', { attendance: original[0].attendance, session: full }, 409)).error, 'session_full')
   assert.equal((await api('manager', 'sessions')).managed.find(row => row.id === full).waiting, 0)
 
@@ -120,6 +124,14 @@ export async function attendanceCheck(f) {
   const rebookAudit = (await api('owner', 'audit?q=attendance')).events.filter(event => event.action === 'attendance.rebook')
   assert.deepEqual(rebookAudit.map(event => event.detail.outcome).sort(), ['registered', 'waitlisted'])
 
+  // An expired offer no longer hides that session from the scheduler's rebooking choices.
+  const waitingAttendance = original.find(item => item.learner === ids[waiting]).attendance
+  await api('manager', 'attendance.rebook', { attendance: waitingAttendance, session: full, waitlist: true })
+  await api('reviewer', 'session.leave', { session: full })
+  assert.ok((await api(waiting, 'sessions')).waits.some(row => row.session === full && row.state === 'offered'))
+  await h.db.prepare("UPDATE beam_session_waitlist SET offer_expires_at = ? WHERE session_id = ? AND state = 'offered'").bind(Date.now() - 1000, full).run()
+  assert.ok((await page(originalRoster, 'owner')).includes(`value="${full}"`))
+
   // The existing seat offer promotes the waiting learner on the original assignment when they accept.
   const seated = ['assessor', 'author'].find(name => ids[name] === booked.learner)
   await api(seated, 'session.leave', { session: makeup })
@@ -139,4 +151,20 @@ export async function attendanceCheck(f) {
   assert.equal(person('author').attendance.met, true)
   assert.ok((await page(`/app/sessions/${session}/roster`, 'owner')).includes('Amendment: Late sign-in'))
   assert.ok((await api('owner', 'audit?q=attendance')).events.some(event => event.action === 'attendance.amend' && event.detail.reason.startsWith('Late sign-in')))
+
+  // A correction on the old roster does not displace qualifying attendance on the makeup roster.
+  await h.db.prepare('UPDATE beam_session_meetings SET starts_at = ?, ends_at = ? WHERE session_id = ?').bind(Date.now() - 2 * 3_600_000, Date.now() - 3_600_000, makeup).run()
+  const makeupAttendance = await api('owner', 'attendance.record', { session: makeup, learner: ids[waiting], status: 'attended', decision: 'complete' })
+  assert.equal(makeupAttendance.completion, null)
+  await api('other', 'attendance.amend', {
+    attendance: person(waiting).current.id, status: 'partial', minutes: 20, decision: 'incomplete', reason: 'Confirmed original arrival time',
+  })
+  const assignment = await api(waiting, `assignments/${promoted.assignment}`)
+  assert.ok(assignment.attendanceRecords.some(item => item.id === waitingAttendance))
+  assert.ok(assignment.attendanceRecords.some(item => item.id === makeupAttendance.id))
+  assert.equal(assignment.attendance.record.id, makeupAttendance.id)
+  assert.equal(assignment.attendance.met, true)
+  for (const lesson of assignment.lessons) await api(waiting, 'lesson.complete', { assignment: promoted.assignment, lesson: lesson.id })
+  const makeupCompletion = (await api(waiting, 'records/me')).completions.find(row => row.course === c.id)
+  assert.deepEqual([makeupCompletion.revision, makeupCompletion.evidence.attendance], [revision, makeupAttendance.id])
 }

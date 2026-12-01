@@ -114,7 +114,8 @@ export async function roster(env: Bindings, actor: Actor, id: string) {
     const rebookings = session.scheduler && current ? await all(env, `SELECT s.id, s.title, r.state FROM beam_session_registrations r
       JOIN beam_sessions s ON s.id = r.session_id WHERE r.assignment_id = ?1 AND s.id <> ?2 AND s.state = 'scheduled' AND r.state = 'registered'
       UNION ALL SELECT s.id, s.title, w.state FROM beam_session_waitlist w JOIN beam_sessions s ON s.id = w.session_id
-      WHERE w.assignment_id = ?1 AND s.id <> ?2 AND s.state = 'scheduled' AND w.state IN ('waiting', 'offered') ORDER BY title`, person.assignment, id) : []
+      WHERE w.assignment_id = ?1 AND s.id <> ?2 AND s.state = 'scheduled'
+        AND (w.state = 'waiting' OR (w.state = 'offered' AND w.offer_expires_at > ?3)) ORDER BY title`, person.assignment, id, now()) : []
     return { ...person, attendance: await attendanceState(env, person.assignment, person.attendancePercent), current, timeline: history, canRebook, rebookings } as Row
   }))
   const options = learners.some(person => person.canRebook) ? await laterSessions(env, session) : []

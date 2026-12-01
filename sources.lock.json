@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "d0ea504354ab9819676f68bfe5fb3d16cb8c1d85ff739ff6689171147ce016ab",
+      "sha256": "6cbfd43c96afbcd3cc542c6283260b4bf786f13b11c972b94d5eb7824a60067f",
       "executable": false
     },
     "DEMO.md": {
@@ -2295,7 +2295,7 @@
       "executable": false
     },
     "src/beam/attendance.ts": {
-      "sha256": "dfc9f8cd2116a22c902bd2792c9618ea58879a19bb4c9df8b47531eb7ca31ea9",
+      "sha256": "71c7f35c732485a7263e76089da72dae64a7f8993a3fa6bb8e522cd02deb22b1",
       "executable": false
     },
     "src/beam/audiences.ts": {
@@ -2603,7 +2603,7 @@
       "executable": false
     },
     "src/beam/learning.ts": {
-      "sha256": "ee4c9a5150954360f30c24a4789c5b6b3c50407d75a146f11a1d1bae544dde14",
+      "sha256": "2e139a17d8b7399a3dadde56c2cd3f9edbd4c4307fc3f741a3762d8e5bbc70d0",
       "executable": false
     },
     "src/beam/lesson-tables.ts": {
@@ -6035,7 +6035,7 @@
       "executable": false
     },
     "tests/beam/regression-attendance.mjs": {
-      "sha256": "258b983533acc209f58e85df1db3de2aa033a1e19b4cd18aacc06f6f643630d6",
+      "sha256": "7c632d0b86b942322944063eae0847b7362f7c4a6a25797c914cf2648f86cf29",
       "executable": false
     },
     "tests/beam/regression-audiences.mjs": {
