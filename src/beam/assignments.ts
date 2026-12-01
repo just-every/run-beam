@@ -2,7 +2,7 @@ import { assertMicrosoftRevision } from './microsoft/rights'
 import { localizedRevision } from './course-locales'
 // Flows 4, 5 and renewals: role paths with prerequisites and renewal intervals,
 // assignments to individuals and teams with due dates in an explicit time zone.
-import { moveOpenAssignments } from './moves'
+import { ACTIVE_GRADUATE, COMPLETION_ORDER, moveOpenAssignments, refresherPreview } from './moves'
 import type { Bindings } from '../auth.server'
 import { accessRule, enrolmentWindow, type Window } from './access'
 import { isManager, requireRole, type Actor } from './actor'
@@ -161,12 +161,50 @@ export async function listPaths(env: Bindings, actor: Actor) {
   return paths
 }
 
-/** After a reviewer publishes a new revision: move open assignments, or also reassign everyone who completed earlier. */
-export async function reassignAfterPublish(env: Bindings, actor: Actor, course: string, revision: string, mode: string, dueDays: number) {
+/** Targeted enrollments and their carried progress commit in the publication batch.
+ * The preceding statement records the publication audit only if the decision won. */
+export async function prepareRefreshers(env: Bindings, actor: Actor, course: string, revision: string, previous: string | null, dueDays: number) {
+  const preview = await refresherPreview(env, course, revision, previous)
+  insist(preview.supported, 'refresher_unsupported', 409)
+  if (!preview.eligible.length) return []
+  const { timezone } = await requireBusiness(env)
+  const at = now(), dueDate = addDays(localDate(at, timezone), dueDays), dueTime = '17:00'
+  const paths = [...new Set(preview.eligible.map(({ pathRevision }) => pathRevision))]
+  const windows = new Map(await Promise.all(paths.map(async path => [path, await enrolmentWindow(env, course, path, at)] as const)))
+  const plans = JSON.stringify(preview.eligible.map(({ plan, pathRevision }) => ({ id: newId(), plan, window: windows.get(pathRevision) })))
+  return [
+    stmt(env, `INSERT INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, refresher_json)
+      SELECT json_extract(p.value,'$.id'), graduate.learner_id, graduate.course_id, ?, origin.path_revision_id, origin.prerequisite_course_id,
+        origin.renewal_days, ?, ?, ?, ?, 'open', 'revision', ?, ?, json_extract(p.value,'$.window.opensAt'),
+        json_extract(p.value,'$.window.closesAt'), json_extract(p.value,'$.window.rule'), json_extract(p.value,'$.plan')
+      FROM json_each(?) p JOIN beam_completions graduate ON graduate.id=json_extract(p.value,'$.plan.completion')
+      JOIN beam_assignments origin ON origin.id=graduate.assignment_id JOIN beam_members m ON m.id=graduate.learner_id
+      JOIN oa_operators o ON o.id=m.operator_id JOIN beam_courses course ON course.id=graduate.course_id
+      WHERE changes()=1 AND course.retired_at IS NULL AND ${ACTIVE_GRADUATE} AND (graduate.expires_at IS NULL OR graduate.expires_at>?)
+      AND graduate.id=(SELECT c.id FROM beam_completions c WHERE c.learner_id=graduate.learner_id AND c.course_id=graduate.course_id ORDER BY ${COMPLETION_ORDER} LIMIT 1)
+      ON CONFLICT DO NOTHING RETURNING id`, revision, dueDate, dueTime, timezone, zonedInstant(dueDate, dueTime, timezone), actor.id, at, plans, at),
+    stmt(env, `INSERT INTO beam_lesson_progress (assignment_id, lesson_revision_id, completed_at)
+      SELECT a.id, json_extract(l.value,'$.id'), old.completed_at
+      FROM json_each(?) p JOIN beam_assignments a ON a.id=json_extract(p.value,'$.id')
+      JOIN beam_completions c ON c.id=json_extract(a.refresher_json,'$.completion')
+      JOIN json_each(a.refresher_json,'$.lessons') l
+      JOIN beam_lesson_progress old ON old.assignment_id=c.assignment_id AND old.lesson_revision_id=json_extract(l.value,'$.from')`, plans),
+    stmt(env, `INSERT INTO beam_audit (at, actor, action, subject, detail)
+      SELECT ?, ?, 'assignment.revision', a.id, json_object('learner',a.learner_id,'course',a.course_id,'dueDate',a.due_date,'refresher',json_remove(a.refresher_json,'$.questionCredit'))
+      FROM json_each(?) p JOIN beam_assignments a ON a.id=json_extract(p.value,'$.id')`, at, actor.id, plans),
+  ]
+}
+
+/** After publication, move open assignments or also reassign graduates to the full course. */
+export async function reassignAfterPublish(env: Bindings, actor: Actor, course: string, revision: string, mode: string, dueDays: number, refreshers: { id: string }[]) {
   if (mode === 'none') return 0
   const business = await requireBusiness(env)
   // AUTHOR-010: open assignments move with their unchanged progress (moves.ts).
   const moved = await moveOpenAssignments(env, actor, course, revision)
+  if (mode === 'refreshers') {
+    for (const { id } of refreshers) await followOn(env, 'enrollment', { assignment: id })
+    return moved + refreshers.length
+  }
   const items: NewAssignment[] = []
   if (mode === 'everyone') {
     const completed = await all(env, `SELECT DISTINCT learner_id FROM beam_completions WHERE course_id = ? AND course_revision_id != ?

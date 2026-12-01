@@ -778,6 +778,12 @@
       "name": "0128_beam_paid_recovery.sql",
       "sha256": "d5a10e692020a754dd69d901717396987f17e6b1515c254c2b2ec499e71e2897",
       "sql": "CREATE TABLE beam_recovery_windows (\n  id TEXT PRIMARY KEY,\n  assignment_id TEXT NOT NULL REFERENCES beam_assignments(id),\n  team_id TEXT NOT NULL REFERENCES beam_teams(id),\n  starts_at INTEGER NOT NULL,\n  ends_at INTEGER NOT NULL CHECK (ends_at > starts_at),\n  timezone TEXT NOT NULL,\n  confirmed_by TEXT NOT NULL REFERENCES beam_members(id),\n  confirmed_at INTEGER NOT NULL\n);\nCREATE INDEX beam_recovery_windows_assignment ON beam_recovery_windows(assignment_id);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0129_beam_revision_refreshers.sql",
+      "sha256": "29fe11fac3291c8cc2f7342618ad5b37c9bdfa229a882b3b2ed3ba0f3154ccf5",
+      "sql": "-- A publication can assign a subset of a fixed native quiz and carry forward\n-- unchanged lesson progress from an exact earlier completion.\nALTER TABLE beam_assignments ADD COLUMN refresher_json TEXT;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

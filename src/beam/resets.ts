@@ -17,17 +17,19 @@ export async function withinTeam(_env: Bindings, actor: Actor, learner: string) 
 
 export async function resetAssignment(env: Bindings, actor: Actor, input: Input) {
   requireRole(actor, 'manager')
-  const assignment = await one(env, 'SELECT id, learner_id, course_id, status, extra_attempts FROM beam_assignments WHERE id = ?', input.text('assignment'))
+  const assignment = await one(env, 'SELECT id, learner_id, course_id, status, extra_attempts, refresher_json FROM beam_assignments WHERE id = ?', input.text('assignment'))
   insist(assignment, 'assignment_not_found', 404)
   insist(await withinTeam(env, actor, assignment.learner_id), 'learner_outside_your_team', 403)
   insist(assignment.status !== 'completed', 'completed_assignment_not_reset', 409, { createAssignment: { course: assignment.course_id, learners: [assignment.learner_id] } })
   insist(assignment.status === 'open', 'assignment_closed', 409)
   const reason = input.text('reason', { max: 500 })
   const id = newId(), at = now()
+  // A targeted refresher restarts its assigned work and keeps the credit from the earlier completion.
+  const assignedWork = "assignment_id = ? AND EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?) AND lesson_revision_id NOT IN (SELECT json_extract(value,'$.id') FROM json_each(?,'$.lessons'))"
   const result = await env.DB.batch([
     stmt(env, "INSERT INTO beam_assignment_resets (id, assignment_id, reset_by, reason, reset_at, extra_attempts) SELECT ?, id, ?, ?, ?, extra_attempts FROM beam_assignments WHERE id = ? AND status = 'open'", id, actor.id, reason, at, assignment.id),
-    stmt(env, 'INSERT INTO beam_lesson_progress_history (reset_id, assignment_id, lesson_revision_id, completed_at) SELECT ?, assignment_id, lesson_revision_id, completed_at FROM beam_lesson_progress WHERE assignment_id = ? AND EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?)', id, assignment.id, id),
-    stmt(env, 'DELETE FROM beam_lesson_progress WHERE assignment_id = ? AND EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?)', assignment.id, id),
+    stmt(env, `INSERT INTO beam_lesson_progress_history (reset_id, assignment_id, lesson_revision_id, completed_at) SELECT ?, assignment_id, lesson_revision_id, completed_at FROM beam_lesson_progress WHERE ${assignedWork}`, id, assignment.id, id, assignment.refresher_json),
+    stmt(env, `DELETE FROM beam_lesson_progress WHERE ${assignedWork}`, assignment.id, id, assignment.refresher_json),
     stmt(env, 'UPDATE beam_attempts SET reset_id = ? WHERE assignment_id = ? AND reset_id IS NULL AND EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?)', id, assignment.id, id),
     stmt(env, "UPDATE beam_assignments SET last_lesson_id = NULL, extra_attempts = 0 WHERE id = ? AND status = 'open' AND EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?)", assignment.id, id),
     stmt(env, "UPDATE beam_quiz_sessions SET closed_at = ?, close_reason = 'reset' WHERE assignment_id = ? AND closed_at IS NULL AND EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?)", at, assignment.id, id),

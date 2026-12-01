@@ -7,7 +7,7 @@ import { markLocaleSourceChange } from './course-locales'
 // an immutable revision that only the course's named reviewer can publish.
 import type { Bindings } from '../auth.server'
 import type { Actor } from './actor'
-import { reassignAfterPublish } from './assignments'
+import { prepareRefreshers, reassignAfterPublish } from './assignments'
 import { BeamError, all, auditVia, commit, insist, newId, now, one, sha256Hex, stmt, type Row } from './core'
 import type { Input } from './input'
 import { newCourseUnit, requireCourseRole } from './units'
@@ -307,15 +307,20 @@ export async function decideRevision(env: Bindings, actor: Actor, input: Input) 
   insist(decision === 'publish', 'invalid_decision')
   await assertMicrosoftRevision(env, revision.id)
   const reassignment = input.text('reassignment', { optional: true }) || 'none'
-  insist(['none', 'open', 'everyone'].includes(reassignment), 'invalid_reassignment')
+  insist(['none', 'open', 'everyone', 'refreshers'].includes(reassignment), 'invalid_reassignment')
   const dueDays = input.integer('dueDays', { min: 1, max: 365, optional: true }) ?? 14
-  await commit(env, [
-    stmt(env, "UPDATE beam_course_revisions SET state = 'superseded' WHERE course_id = ? AND state = 'published' AND id NOT IN (SELECT revision_id FROM beam_course_locales WHERE revision_id IS NOT NULL)", revision.course_id),
-    stmt(env, "UPDATE beam_course_revisions SET state = 'published', reviewed_by = ?, reviewed_at = ?, review_note = ?, reassignment = ?, self_reviewed = ? WHERE id = ? AND state = 'in_review'", actor.id, now(), note || null, reassignment, self, revision.id),
-    stmt(env, 'UPDATE beam_courses SET published_revision_id = ? WHERE id = ?', revision.id, revision.course_id),
-  ], { actor, action: 'revision.publish', subject: revision.id, detail: { reassignment, previous: revision.published_revision_id, selfReviewed: self === 1 } })
+  const refreshers = reassignment === 'refreshers' ? await prepareRefreshers(env, actor, revision.course_id, revision.id, revision.published_revision_id, dueDays) : []
+  const [, published, , , enrolled] = await env.DB.batch<{ id: string }>([
+    stmt(env, "UPDATE beam_course_revisions SET state = 'superseded' WHERE course_id = ? AND state = 'published' AND id NOT IN (SELECT revision_id FROM beam_course_locales WHERE revision_id IS NOT NULL) AND EXISTS (SELECT 1 FROM beam_course_revisions WHERE id=? AND state='in_review')", revision.course_id, revision.id),
+    stmt(env, "UPDATE beam_course_revisions SET state = 'published', reviewed_by = ?, reviewed_at = ?, review_note = ?, reassignment = ?, self_reviewed = ? WHERE id = ? AND state = 'in_review' RETURNING id", actor.id, now(), note || null, reassignment, self, revision.id),
+    stmt(env, 'UPDATE beam_courses SET published_revision_id = ? WHERE id = ? AND changes()=1', revision.id, revision.course_id),
+    stmt(env, "INSERT INTO beam_audit (at, actor, action, subject, detail, via) SELECT ?, ?, 'revision.publish', ?, ?, ? WHERE changes()=1",
+      now(), actor.id, revision.id, JSON.stringify({ reassignment, previous: revision.published_revision_id, selfReviewed: self === 1 }), auditVia(actor)),
+    ...refreshers,
+  ])
+  insist(published.results.length === 1, 'revision_not_in_review', 409)
   await markLocaleSourceChange(env, { course: revision.course_id, baseRevision: revision.id })
-  const reassigned = revision.published_revision_id ? await reassignAfterPublish(env, actor, revision.course_id, revision.id, reassignment, dueDays) : 0
+  const reassigned = revision.published_revision_id ? await reassignAfterPublish(env, actor, revision.course_id, revision.id, reassignment, dueDays, enrolled?.results ?? []) : 0
   // AGENT-004: retraining the named reviewer required on a source change.
   const retrained = await retrainAfterPublish(env, actor, revision.course_id, revision.id)
   return { id: revision.id, state: 'published', reassigned, retrained }
