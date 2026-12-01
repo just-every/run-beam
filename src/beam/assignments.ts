@@ -1,5 +1,5 @@
 import { assertMicrosoftRevision } from './microsoft/rights'
-import { localizedRevision } from './course-locales'
+import { localizedRevision, localizedRevisionSql } from './course-locales'
 // Flows 4, 5 and renewals: role paths with prerequisites and renewal intervals,
 // assignments to individuals and teams with due dates in an explicit time zone.
 import { moveOpenAssignments } from './moves'
@@ -12,7 +12,7 @@ import { requireBusiness } from './people'
 import { DAY, addDays, localDate, validTimezone, zonedInstant } from './time'
 import { requireCourseRole } from './units'
 import { inScope, permits, requireLearnerScope, requireTeamScope, teamScope } from './scope'
-import { followOn } from './automation'
+import { followOn, followOnTeamEnrollment } from './automation'
 import { computeDues, dueRules, DUE_TIME, type Anchor } from './due-rules'
 
 export interface NewAssignment {
@@ -34,7 +34,7 @@ export interface NewAssignment {
   dueDays?: number
 }
 
-async function publishedCourse(env: Bindings, id: string) {
+export async function publishedCourse(env: Bindings, id: string) {
   const course = await one<{ published_revision_id: string | null; retired_at: number | null; title: string }>(env, 'SELECT published_revision_id, retired_at, title FROM beam_courses WHERE id = ?', id)
   insist(course, 'course_not_found', 404)
   insist(course.published_revision_id, 'course_not_published', 409)
@@ -105,10 +105,11 @@ async function learnersFrom(env: Bindings, input: Input) {
 
 async function assignmentDue(env: Bindings, input: Input) {
   const business = await requireBusiness(env)
-  const timezone = input.text('timezone', { optional: true }) || business.timezone
+  const requestedTimezone = input.text('timezone', { optional: true })
+  const timezone = requestedTimezone || business.timezone
   insist(validTimezone(timezone), 'invalid_timezone')
   const dueDate = input.text('dueDate'), dueTime = input.text('dueTime', { optional: true }) || '17:00'
-  return { dueDate, dueTime, timezone, dueAt: zonedInstant(dueDate, dueTime, timezone) }
+  return { dueDate, dueTime, timezone, usesBusinessTimezone: !requestedTimezone, dueAt: zonedInstant(dueDate, dueTime, timezone) }
 }
 
 export async function assignCourse(env: Bindings, actor: Actor, input: Input) {
@@ -123,8 +124,9 @@ export async function assignCourse(env: Bindings, actor: Actor, input: Input) {
   return await insertAssignments(env, actor, learners.map(learner => ({ learner, course, dueDate, dueTime, timezone, reason: 'assigned' })), 'assignment.create')
 }
 
-const teamLearners = `SELECT m.id, m.name FROM beam_team_members tm JOIN beam_members m ON m.id=tm.member_id
-  WHERE tm.team_id=? AND m.employment<>'terminated' AND m.erased_at IS NULL AND m.erasure_pending=0`
+const teamLearners = `SELECT m.id, m.name, ${localizedRevisionSql('publication.revision', 'm.id')} AS revision
+  FROM beam_team_members tm JOIN beam_members m ON m.id=tm.member_id CROSS JOIN (SELECT ? AS revision) publication
+  WHERE tm.team_id=? AND m.employment<>'terminated' AND m.erased_at IS NULL AND m.erasure_pending=0 ORDER BY m.id`
 
 export async function requireEnrollmentTeam(env: Bindings, actor: Actor, team: string) {
   requireRole(actor, 'manager')
@@ -139,17 +141,14 @@ export async function teamEnrollment(env: Bindings, actor: Actor, input: Input) 
   const teamRow = await requireEnrollmentTeam(env, actor, team)
   const published = await publishedCourse(env, course)
   const due = await assignmentDue(env, input)
-  const members = await all<{ id: string; name: string }>(env, `${teamLearners} ORDER BY m.id`, team)
-  const learners = await Promise.all(members.map(async ({ id, name }) => ({
-    id, name, revision: await localizedRevision(env, published.revision, id),
-  })))
+  const learners = await all<{ id: string; name: string; revision: string }>(env, teamLearners, published.revision, team)
   return { team, teamName: teamRow.name, course, ...published, ...due, learners }
 }
 
 export type TeamEnrollment = Awaited<ReturnType<typeof teamEnrollment>>
 
 export async function assignTeamEnrollment(env: Bindings, actor: Actor, plan: TeamEnrollment) {
-  const { team, course, revision, dueDate, dueTime, timezone, dueAt, learners } = plan
+  const { team, course, revision, dueDate, dueTime, timezone, dueAt, usesBusinessTimezone, learners } = plan
   for (const exactRevision of new Set(learners.map(learner => learner.revision))) await assertMicrosoftRevision(env, exactRevision)
   const at = now()
   const window = await enrolmentWindow(env, course, undefined, at)
@@ -160,10 +159,12 @@ export async function assignTeamEnrollment(env: Bindings, actor: Actor, plan: Te
   const result = await writeAssignments(env, actor, rows, 'assignment.create', {
     sql: `EXISTS (SELECT 1 FROM beam_courses WHERE id=? AND published_revision_id=? AND retired_at IS NULL)
       AND (? OR EXISTS (SELECT 1 FROM beam_team_managers WHERE team_id=? AND member_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)))
-      AND (SELECT json_group_array(id) FROM (SELECT id FROM (${teamLearners}) ORDER BY id))=?`,
-    params: [course, revision, Number(actor.owner), team, actor.id, now(), team, JSON.stringify(learners.map(learner => learner.id))],
+      AND (?=0 OR EXISTS (SELECT 1 FROM beam_business WHERE singleton=1 AND timezone=?))
+      AND (SELECT json_group_array(json_array(id, revision)) FROM (${teamLearners}))=?`,
+    params: [course, revision, Number(actor.owner), team, actor.id, now(), Number(usesBusinessTimezone), timezone,
+      revision, team, JSON.stringify(learners.map(({ id, revision }) => [id, revision]))],
   })
-  for (const id of result.created) await followOn(env, 'enrollment', { assignment: id })
+  await followOnTeamEnrollment(env, course, result.created)
   return result
 }
 

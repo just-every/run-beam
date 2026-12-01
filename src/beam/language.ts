@@ -11,16 +11,25 @@ export function supportedLanguage(value: string | null | undefined): Language | 
 }
 /** Unsupported HRIS/directory preferences fall through without losing their original stored value.
  * Conflicting team defaults use the lowest stable team id; location takes precedence over every team. */
+export function languagePreferenceSql(memberId: string) {
+  return `SELECT language, source FROM (
+    SELECT CASE lower(language) WHEN 'es' THEN 'es-US' WHEN 'es-us' THEN 'es-US'
+      WHEN 'en' THEN 'en-US' WHEN 'en-us' THEN 'en-US' END AS language, 'person' AS source, 1 AS priority, '' AS scope
+    FROM beam_members WHERE id=${memberId}
+    UNION ALL
+    SELECT d.language, 'location', 2, d.scope FROM beam_language_defaults d
+    JOIN beam_members person ON person.location=d.scope WHERE person.id=${memberId} AND person.location<>'' AND d.kind='location'
+    UNION ALL
+    SELECT d.language, 'team', 3, d.scope FROM beam_language_defaults d
+    JOIN beam_team_members tm ON tm.team_id=d.scope WHERE tm.member_id=${memberId} AND d.kind='team'
+    UNION ALL
+    SELECT language, 'installation', 4, scope FROM beam_language_defaults WHERE kind='installation' AND scope=''
+    UNION ALL SELECT 'en-US', 'installation', 5, ''
+  ) WHERE language IS NOT NULL ORDER BY priority, scope LIMIT 1`
+}
+
 export async function languagePreference(env: Bindings, member: string) {
-  const person = await one(env, 'SELECT language,location FROM beam_members WHERE id=?', member)
-  const explicit = supportedLanguage(person?.language)
-  if (explicit) return { language: explicit, source: 'person' }
-  const location = person?.location ? await one(env, "SELECT language FROM beam_language_defaults WHERE kind='location' AND scope=?", person.location) : null
-  if (location) return { language: location.language as Language, source: 'location' }
-  const team = await one(env, "SELECT d.language FROM beam_language_defaults d JOIN beam_team_members m ON m.team_id=d.scope WHERE d.kind='team' AND m.member_id=? ORDER BY d.scope LIMIT 1", member)
-  if (team) return { language: team.language as Language, source: 'team' }
-  const installation = await one(env, "SELECT language FROM beam_language_defaults WHERE kind='installation' AND scope='' ")
-  return { language: (installation?.language ?? 'en-US') as Language, source: 'installation' }
+  return (await one<{ language: Language; source: string }>(env, languagePreferenceSql('?1'), member))!
 }
 export async function setMyLanguage(env: Bindings, actor: Actor, input: Input) {
   insist(!actor.agent && !actor.viewAs, 'human_session_required', 403)

@@ -42,6 +42,8 @@ export async function enrollmentCheck({ api, h, cookies, ids, team, course, next
   try {
     assert.ok((await call('tools/list', {})).tools.some(tool => tool.name === name))
     assert.equal(error(await tool({ ...args, team: outside.id, idempotency_key: randomUUID() })).code, 'learner_outside_your_team')
+    const stale = error(await tool({ ...args, expected_revision: randomUUID(), idempotency_key: randomUUID() }))
+    assert.deepEqual([stale.code, stale.current_revision], ['revision_conflict', training.revision])
 
     const first = await hold(args)
     assert.equal(first.approval.classes[0].facts.measure, 1)
@@ -67,6 +69,22 @@ export async function enrollmentCheck({ api, h, cookies, ids, team, course, next
     assert.deepEqual([staleRevision.state, staleRevision.code], ['refused', 'approval_evidence_changed'])
     assert.deepEqual(await rows('assessor'), [])
 
+    const glossary = await api('author', 'glossary.save', { course: training.id, locale: 'es-US', terms: [{ source: 'procedure', target: 'procedimiento' }] })
+    await api('owner', 'glossary.approve', { glossary: glossary.id, confirm: true })
+    const { template } = await api('author', `course-locales/${training.id}`)
+    template.title = 'Procedimiento de equipo'
+    const translation = await api('author', 'locale.prepare', { course: training.id, baseRevision: revision, locale: 'es-US', glossary: glossary.id, draft: template })
+    await api('author', 'locale.submit', { translation: translation.id, version: 1 })
+    const translationReview = await h.submit('locale.approve', cookies.owner, { translation: translation.id, version: 1, glossaryReviewed: 'yes', correctnessReviewed: 'yes' })
+    assert.equal(translationReview.searchParams.get('error'), null)
+    const localized = (await api('author', `course-locales/${training.id}`)).translations.find(row => row.id === translation.id).revision_id
+    assert.ok(localized)
+    const beforeLanguageChange = await hold(args)
+    await api('owner', 'language.default', { kind: 'team', scope: dedicated, language: 'es-US' })
+    const staleLanguage = await decide(beforeLanguageChange.approval)
+    assert.deepEqual([staleLanguage.state, staleLanguage.code], ['refused', 'approval_evidence_changed'])
+    assert.deepEqual(await rows('assessor'), [])
+
     const fresh = await hold(args)
     assert.equal((await decide(fresh.approval)).state, 'executed')
     const { created, kept } = (await tool(fresh.request)).structuredContent
@@ -75,7 +93,7 @@ export async function enrollmentCheck({ api, h, cookies, ids, team, course, next
     const [assignment] = await rows('assessor')
     const detail = (await api('assessor', `assignments/${assignment.id}`)).assignment
     assert.deepEqual([detail.id, detail.learner, detail.assignedBy, detail.revision, detail.dueDate, detail.dueTime, detail.timezone],
-      [created[0], ids.assessor, ids.manager, revision, args.dueDate, args.dueTime, args.timezone])
+      [created[0], ids.assessor, ids.manager, localized, args.dueDate, args.dueTime, args.timezone])
     assert.deepEqual(await rows('learner'), [])
     assert.equal(error(await tool({ ...fresh.request, dueDate: futureDay(22) })).code, 'idempotency_conflict')
 

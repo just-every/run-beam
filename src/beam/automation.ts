@@ -150,8 +150,20 @@ async function run(env: Bindings, rule: Row, event: Event, depth: number, replay
 export async function followOn(env: Bindings, trigger: Trigger, only: { assignment?: string; completion?: string }, depth = 0) {
   const course = only.completion ? await one<{ course_id: string }>(env, 'SELECT course_id FROM beam_completions WHERE id = ?', only.completion) : await one<{ course_id: string }>(env, 'SELECT course_id FROM beam_assignments WHERE id = ?', only.assignment)
   if (!course) return
-  for (const rule of await all(env, "SELECT * FROM beam_automation_rules WHERE source_course_id = ? AND trigger = ? AND state = 'active' ORDER BY created_at", course.course_id, trigger))
+  for (const rule of await activeRules(env, course.course_id, trigger))
     for (const event of await events(env, rule, only)) await run(env, rule, event, depth, false)
+}
+
+function activeRules(env: Bindings, course: string, trigger: Trigger) {
+  return all(env, "SELECT * FROM beam_automation_rules WHERE source_course_id = ? AND trigger = ? AND state = 'active' ORDER BY created_at", course, trigger)
+}
+
+/** A team enrollment shares its course and active rule lookup. */
+export async function followOnTeamEnrollment(env: Bindings, course: string, assignments: string[]) {
+  if (!assignments.length) return
+  const rules = await activeRules(env, course, 'enrollment')
+  for (const assignment of assignments) for (const rule of rules)
+    for (const event of await events(env, rule, { assignment })) await run(env, rule, event, 0, false)
 }
 
 /** Replays an active rule over every event in the records now; events it already acted on are left alone. */

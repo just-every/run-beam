@@ -1,7 +1,7 @@
 import type { Bindings } from '../../auth.server.ts'
 import { ToolRefusal, type ToolContext, type ToolDefinition } from '../../modules/agent-door/index.ts'
 import { BeamError, insist } from '../core.ts'
-import { assignTeamEnrollment, requireEnrollmentTeam, teamEnrollment, type TeamEnrollment } from '../assignments.ts'
+import { assignTeamEnrollment, publishedCourse, requireEnrollmentTeam, teamEnrollment, type TeamEnrollment } from '../assignments.ts'
 import { Input } from '../input.ts'
 import { actorFor } from './actor.ts'
 import { nativeFacts } from './tool-facts.ts'
@@ -35,6 +35,11 @@ function enrollmentTool(env: Bindings, spec: ToolSpec): ToolDefinition {
   return {
     ...spec,
     target: args => ({ kind: 'beam.team', id: String(args.team) }),
+    revisionType: 'string',
+    revision: (args, ctx) => refusal(async () => {
+      await requireEnrollmentTeam(env, await actorFor(env, ctx, spec.name), String(args.team))
+      return (await publishedCourse(env, String(args.course))).revision
+    }),
     classify: (args, ctx, completed) => refusal(async () => {
       const actor = await actorFor(env, ctx, spec.name)
       if (completed) {

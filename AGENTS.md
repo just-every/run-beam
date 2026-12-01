@@ -149,8 +149,9 @@ blocks, questions, assessment rules and surveys, submit drafts for review,
 create course-draft and source-impact proposals, and prepare `agent.propose`,
 `diagnosis.prepare` and `outcome.plan` work.
 Managers can call `beam.enrollment.assign_team` through `/mcp` with
-`{ team, course, dueDate, dueTime?, timezone?, idempotency_key }` for a team
-they currently manage. The default due time is 17:00 in the business time zone.
+`{ team, course, dueDate, dueTime?, timezone?, expected_revision?, idempotency_key }`
+for a team they currently manage. The default due time is 17:00 in the business
+time zone. `expected_revision` takes the course's base published revision ID.
 An approval on `/agents` binds the eligible learners, their resolved published
 revisions and the deadline. Use a new key for a fresh request after a change.
 Existing open assignments keep their original revision and deadline.

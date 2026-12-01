@@ -6,7 +6,7 @@ import type { Bindings } from '../auth.server'
 import { requireOwner, type Actor } from './actor'
 import { all, commit, insist, newId, now, one, stmt, type Row } from './core'
 import type { Input } from './input'
-import { languagePreference, supportedLanguage } from './language'
+import { languagePreferenceSql, supportedLanguage } from './language'
 import { requireCourseRole } from './units'
 import { localeBaseDraft, validateCourseLocale } from './course-locale-validation'
 
@@ -109,15 +109,20 @@ export async function approveCourseLocale(env: Bindings, actor: Actor, input: In
   return { id: row.id, revision, number, state: 'approved' }
 }
 
-export async function localizedRevision(env: Bindings, baseRevision: string, member: string): Promise<string> {
-  const { language } = await languagePreference(env, member)
-  const selected = await one(env, `SELECT l.revision_id FROM beam_course_locales l JOIN beam_course_revisions r ON r.id=l.revision_id
-    WHERE l.base_revision_id=? AND l.locale=? AND l.state='approved' AND NOT EXISTS(SELECT 1 FROM beam_locale_maintenance m WHERE m.locale_id=l.id)
+/** SQL expressions are supplied by native callers so selection can also run inside a guarded write. */
+export function localizedRevisionSql(baseRevision: string, memberId: string) {
+  return `COALESCE((SELECT l.revision_id FROM beam_course_locales l JOIN beam_course_revisions r ON r.id=l.revision_id
+    WHERE l.base_revision_id=${baseRevision} AND l.locale=(SELECT language FROM (${languagePreferenceSql(memberId)}))
+      AND l.state='approved' AND NOT EXISTS(SELECT 1 FROM beam_locale_maintenance m WHERE m.locale_id=l.id)
       AND NOT EXISTS(SELECT 1 FROM beam_lesson_revisions baseLesson,json_each(baseLesson.source_version_ids) cite
         JOIN beam_source_versions original ON original.id=cite.value WHERE baseLesson.course_revision_id=l.base_revision_id
           AND EXISTS(SELECT 1 FROM beam_source_versions newer WHERE newer.source_id=original.source_id AND newer.number>original.number))
-    ORDER BY l.approved_at DESC,l.id DESC LIMIT 1`, baseRevision, language)
-  return selected?.revision_id ?? baseRevision
+    ORDER BY l.approved_at DESC,l.id DESC LIMIT 1), ${baseRevision})`
+}
+
+export async function localizedRevision(env: Bindings, baseRevision: string, member: string): Promise<string> {
+  const selected = await one<{ revision: string }>(env, `SELECT ${localizedRevisionSql('?1', '?2')} AS revision`, baseRevision, member)
+  return selected!.revision
 }
 export async function localeRevisionLanguage(env: Bindings, revision: string) {
   const row = await one(env, `SELECT l.locale,c.language FROM beam_course_revisions r JOIN beam_courses c ON c.id=r.course_id LEFT JOIN beam_course_locales l ON l.revision_id=r.id WHERE r.id=?`, revision)

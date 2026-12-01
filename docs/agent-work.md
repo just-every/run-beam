@@ -26,17 +26,20 @@ The agent door runtime is pinned to Base `2135c394939f4a737adabdc8003b0e667b31ac
 ## Enroll a team
 
 A manager’s agent calls `beam.enrollment.assign_team` through `/mcp` with
-`{ team, course, dueDate, dueTime?, timezone?, idempotency_key }`. Use the team
-and course IDs from `beam.people.list` and `beam.courses.list`. Supply a
-calendar date as YYYY-MM-DD. Beam defaults to 17:00 in the business time zone.
+`{ team, course, dueDate, dueTime?, timezone?, expected_revision?, idempotency_key }`.
+Use the team and course IDs from `beam.people.list` and `beam.courses.list`.
+To require a specific publication, pass the course’s `publishedRevision` as
+`expected_revision`. Supply a calendar date as YYYY-MM-DD. Beam defaults to
+17:00 in the business time zone.
 
 Beam uses the current team roster, excluding terminated and erased learners.
 The policy sees the number of eligible learners. If it asks for approval,
-**Agents** shows the learner list, their published course revisions and the
-deadline. Approval executes that exact work. If the roster or a revision
-changes while the request is held, make a fresh call with a new key and review
-its details again. An identical replay returns the saved result. Any existing
-open assignment for the same learner and course keeps its revision and deadline.
+**Agents** shows the learner list, their resolved published course revisions
+and the deadline. If the roster, a learner’s resolved revision or the defaulted
+time zone changes while the request is held, make a fresh call with a new key
+and review its details again. An identical replay returns the saved result under
+current authority and policy. Any existing open assignment for the same learner
+and course keeps its revision and deadline.
 
 ## MCP tool inventory
 
