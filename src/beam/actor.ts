@@ -31,6 +31,7 @@ export interface Actor {
   locale?: import('./language').Language
   id: string
   sessionId: string
+  tablet?: boolean
   /** How this session signed in: native (emailed link), oidc, password, dev or review; agent for a preparation credential. */
   sessionKind: string
   email: string
@@ -81,7 +82,9 @@ export async function currentActor(env: Bindings, request: Request): Promise<Act
     insist(!owner && session.operator.role === 'member', 'workplace_recovery_required', 403)
     insist(await one(env, `SELECT 1 FROM beam_members m JOIN beam_frontline_policy p ON p.singleton=1 JOIN beam_frontline_credentials c ON c.member_id=m.id WHERE m.id=? AND p.enabled=1 AND ((c.mode='password' AND p.password_enabled=1) OR (c.mode='pin' AND p.pin_enabled=1)) AND m.employment<>'terminated' AND NOT EXISTS(SELECT 1 FROM beam_admin_grants g WHERE g.member_id=m.id AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>?))`, member.id, now()), 'workplace_recovery_required', 403)
   }
-  return resolveAuthority(env, member, { sessionId: session.id, sessionKind: 'kind' in session ? String(session.kind) : 'agent', email, owner, agent })
+  const actor = await resolveAuthority(env, member, { sessionId: session.id, sessionKind: 'kind' in session ? String(session.kind) : 'agent', email, owner, agent })
+  if ('tablet' in session && session.tablet) actor.tablet = true
+  return actor
 }
 
 /** Live authority for a saved dashboard's creator or named viewer; never a simulated session. */

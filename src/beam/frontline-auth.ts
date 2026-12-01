@@ -3,6 +3,7 @@ import { operatorAuth, type Bindings } from '../auth.server'
 import { requireOwner, type Actor } from './actor'
 import { commit, insist, newId, now, one, sha256Hex, stmt } from './core'
 import { Input } from './input'
+import { startTabletSession } from './shared-tablets'
 
 const ITERATIONS = 100000
 const hex = (bytes: Uint8Array) => Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('')
@@ -89,49 +90,65 @@ export async function frontlineResponse(env: Bindings, request: Request): Promis
     insist(request.method === 'POST', 'method_not_allowed', 405)
     insist(request.headers.get('origin') === env.AUTH_ORIGIN, 'invalid_origin', 403)
     insist(!request.headers.has('authorization'), 'human_required', 403)
-    const policy = await one<{ revision: number; password_enabled: number; pin_enabled: number }>(env, 'SELECT revision,password_enabled,pin_enabled FROM beam_frontline_policy WHERE singleton=1 AND enabled=1')
-    insist(policy, 'method_disabled', 403)
     insist((request.headers.get('content-type') || '').startsWith('application/json'), 'unsupported_content_type', 415)
-    const input = await Input.from(request)
-    const username = input.text('username', { max: 40 }).toLowerCase(), secret = input.json('secret')
-    insist(typeof secret === 'string' && secret.length > 0 && secret.length <= 256, 'invalid_credentials', 401)
-    const device = await sha256Hex(new TextEncoder().encode(env.SESSION_SECRET + '\0' + (request.headers.get('CF-Connecting-IP') || 'unknown')))
-    const window = Math.floor(now() / 600000), key = `frontline:${device}`
-    const limit = await env.DB.prepare('INSERT INTO oa_limits(key,window,count) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN window=excluded.window THEN count+1 ELSE 1 END,window=excluded.window RETURNING count').bind(key, window).first<{ count: number }>()
-    insist(limit && limit.count <= 30, 'rate_limited', 429)
-    const row = await one<{ member_id: string; salt: string; hash: string; mode: string; initial_expires: number | null; locked_until: number; revision: number; operator_id: string; status: string; role: string; recovery: number; employment: string }>(env,
-      `SELECT c.*,m.operator_id,m.employment,o.status,o.role,${recovery} AS recovery FROM beam_frontline_credentials c JOIN beam_members m ON m.id=c.member_id JOIN oa_operators o ON o.id=m.operator_id
-       WHERE lower(m.username)=? AND m.erased_at IS NULL AND m.erasure_pending=0`, now(), username)
-    // Equal-cost verification also for unknown usernames. Public failures disclose no account details.
-    const valid = same(await digest(secret, row?.salt || 'synthetic-beam-1'), row?.hash || '0'.repeat(64))
-    insist(row && row.status === 'active' && row.employment !== 'terminated' && row.role !== 'owner' && row.role !== 'admin' && !row.recovery, 'invalid_credentials', 401)
-    insist(row.mode === 'pin' ? policy.pin_enabled === 1 : policy.password_enabled === 1, 'method_disabled', 403)
-    insist(row.locked_until <= now(), 'invalid_credentials', 401)
-    if (!valid) {
-      await env.DB.prepare('UPDATE beam_frontline_credentials SET failures=failures+1,locked_until=CASE WHEN failures+1>=5 THEN ? ELSE locked_until END WHERE member_id=? AND revision=?').bind(now() + 900000, row.member_id, row.revision).run()
-      return answer({ error: 'invalid_credentials' }, 401)
-    }
-    const initialExpires = row.initial_expires
-    if (initialExpires !== null) {
-      insist(initialExpires > now(), 'invalid_credentials', 401)
-      const password = input.json('newPassword')
-      insist(typeof password === 'string' && password.length <= 256, 'new_password_required')
-      insist(row.mode === 'pin' ? /^\d{6,}$/.test(password) : password.length >= 15, 'weak_password')
-      insist(password !== secret, 'new_password_required')
-      const salt = random(), hash = await digest(password, salt)
-      const changed = await env.DB.prepare('UPDATE beam_frontline_credentials SET salt=?,hash=?,initial_expires=NULL,failures=0,locked_until=0,revision=revision+1 WHERE member_id=? AND revision=? AND initial_expires>? RETURNING revision').bind(salt, hash, row.member_id, row.revision, now()).first<{ revision: number }>()
-      insist(changed, 'invalid_credentials', 401)
-      row.revision = changed.revision
-      row.salt = salt
-    }
-    const result = await operatorAuth(env).admitVerifiedPassword(request, row.operator_id, { returnTo: '/app/learning' })
-    const current = await one(env, `SELECT 1 FROM beam_frontline_credentials c JOIN beam_frontline_policy p ON p.singleton=1 JOIN beam_members m ON m.id=c.member_id JOIN oa_operators o ON o.id=m.operator_id WHERE c.member_id=? AND c.revision=? AND c.salt=? AND p.enabled=1 AND p.revision=? AND ((c.mode='password' AND p.password_enabled=1) OR (c.mode='pin' AND p.pin_enabled=1)) AND m.employment<>'terminated' AND m.erased_at IS NULL AND m.erasure_pending=0 AND c.locked_until<=? AND o.role='member' AND o.status='active' AND NOT ${recovery}`, row.member_id, row.revision, row.salt, policy.revision, now(), now())
-    // Base session preparation must not carry a first use past its deadline.
-    if (!current || initialExpires !== null && initialExpires <= now()) { await operatorAuth(env).signOut(new Request(request.url, { method: 'POST', headers: { origin: env.AUTH_ORIGIN, cookie: result.cookie.split(';')[0] } })); insist(false, 'invalid_credentials', 401) }
-    await env.DB.prepare('UPDATE beam_frontline_credentials SET failures=0,locked_until=0 WHERE member_id=? AND revision=?').bind(row.member_id, row.revision).run()
+    const result = await frontlineSignIn(env, request, await Input.from(request))
     return answer({ returnTo: result.returnTo }, 200, result.cookie)
   } catch (error) {
     const value = error as { code?: string; status?: number }
     return answer({ error: value.code || 'invalid_credentials' }, value.status || 401)
+  }
+}
+
+async function limitSignIn(env: Bindings, key: string) {
+  const window = Math.floor(now() / 600000)
+  const limit = await env.DB.prepare('INSERT INTO oa_limits(key,window,count) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN window=excluded.window THEN count+1 ELSE 1 END,window=excluded.window RETURNING count').bind(key, window).first<{ count: number }>()
+  insist(limit && limit.count <= 30, 'rate_limited', 429)
+}
+
+export async function frontlineSignIn(env: Bindings, request: Request, input: Input, tablet?: string) {
+  const policy = await one<{ revision: number; password_enabled: number; pin_enabled: number }>(env, 'SELECT revision,password_enabled,pin_enabled FROM beam_frontline_policy WHERE singleton=1 AND enabled=1')
+  insist(policy, 'method_disabled', 403)
+  const username = input.text('username', { max: 40 }).toLowerCase(), secret = input.json('secret')
+  insist(typeof secret === 'string' && secret.length > 0 && secret.length <= 256, 'invalid_credentials', 401)
+  const network = await sha256Hex(new TextEncoder().encode(env.SESSION_SECRET + '\0' + (request.headers.get('CF-Connecting-IP') || 'unknown')))
+  await limitSignIn(env, `frontline:${network}`)
+  if (tablet) await limitSignIn(env, `frontline-tablet:${tablet}`)
+  const row = await one<{ member_id: string; salt: string; hash: string; mode: string; initial_expires: number | null; locked_until: number; revision: number; operator_id: string; status: string; role: string; recovery: number; employment: string }>(env,
+    `SELECT c.*,m.operator_id,m.employment,o.status,o.role,${recovery} AS recovery FROM beam_frontline_credentials c JOIN beam_members m ON m.id=c.member_id JOIN oa_operators o ON o.id=m.operator_id
+     WHERE lower(m.username)=? AND m.erased_at IS NULL AND m.erasure_pending=0`, now(), username)
+  // Equal-cost verification also for unknown usernames. Public failures disclose no account details.
+  const valid = same(await digest(secret, row?.salt || 'synthetic-beam-1'), row?.hash || '0'.repeat(64))
+  insist(row && row.status === 'active' && row.employment !== 'terminated' && row.role !== 'owner' && row.role !== 'admin' && !row.recovery, 'invalid_credentials', 401)
+  insist(!tablet || row.mode === 'pin', 'invalid_credentials', 401)
+  insist(row.mode === 'pin' ? policy.pin_enabled === 1 : policy.password_enabled === 1, 'method_disabled', 403)
+  insist(row.locked_until <= now(), 'invalid_credentials', 401)
+  if (!valid) {
+    await env.DB.prepare('UPDATE beam_frontline_credentials SET failures=failures+1,locked_until=CASE WHEN failures+1>=5 THEN ? ELSE locked_until END WHERE member_id=? AND revision=?').bind(now() + 900000, row.member_id, row.revision).run()
+    insist(false, 'invalid_credentials', 401)
+  }
+  const initialExpires = row.initial_expires
+  if (initialExpires !== null) {
+    insist(initialExpires > now(), 'invalid_credentials', 401)
+    const password = input.json('newPassword')
+    insist(typeof password === 'string' && password.length <= 256, 'new_password_required')
+    insist(row.mode === 'pin' ? /^\d{6,}$/.test(password) : password.length >= 15, 'weak_password')
+    insist(password !== secret, 'new_password_required')
+    const salt = random(), hash = await digest(password, salt)
+    const changed = await env.DB.prepare('UPDATE beam_frontline_credentials SET salt=?,hash=?,initial_expires=NULL,failures=0,locked_until=0,revision=revision+1 WHERE member_id=? AND revision=? AND initial_expires>? RETURNING revision').bind(salt, hash, row.member_id, row.revision, now()).first<{ revision: number }>()
+    insist(changed, 'invalid_credentials', 401)
+    row.revision = changed.revision
+    row.salt = salt
+  }
+  const result = await operatorAuth(env).admitVerifiedPassword(request, row.operator_id, { returnTo: '/app/learning' })
+  const current = await one(env, `SELECT 1 FROM beam_frontline_credentials c JOIN beam_frontline_policy p ON p.singleton=1 JOIN beam_members m ON m.id=c.member_id JOIN oa_operators o ON o.id=m.operator_id WHERE c.member_id=? AND c.revision=? AND c.salt=? AND p.enabled=1 AND p.revision=? AND ((c.mode='password' AND p.password_enabled=1) OR (c.mode='pin' AND p.pin_enabled=1)) AND m.employment<>'terminated' AND m.erased_at IS NULL AND m.erasure_pending=0 AND c.locked_until<=? AND o.role='member' AND o.status='active' AND NOT ${recovery}`, row.member_id, row.revision, row.salt, policy.revision, now(), now())
+  // Base session preparation must not carry a first use past its deadline.
+  try {
+    insist(current && (initialExpires === null || initialExpires > now()), 'invalid_credentials', 401)
+    if (tablet) await startTabletSession(env, tablet, result.session.id)
+    await env.DB.prepare('UPDATE beam_frontline_credentials SET failures=0,locked_until=0 WHERE member_id=? AND revision=?').bind(row.member_id, row.revision).run()
+    return result
+  } catch (error) {
+    await env.DB.prepare('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE id=?').bind(now(), result.session.id).run()
+    throw error
   }
 }
