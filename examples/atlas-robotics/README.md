@@ -65,8 +65,10 @@ course by title in `records.beam_courses.rows`; its `folder` is
 In **Settings → Deferrals and exemptions**, set **Longest deferral (days)** to
 `7` and **Longest exemption (days)** to `30`, clear **Managers may exempt**,
 and save. A shift lead can defer training briefly while colleagues cover a
-customer handover. The owner or the responsible unit's learning administrator
-decides exemptions. Beam keeps the original deadline and the recorded reason.
+customer handover. Use **People → Teams → Managers** to name shift leads for
+their own teams. Use [business units and learning administrators](../../docs/people.md#business-units-and-learning-administrators)
+to give an administrator authority over the course and learners they support.
+Beam keeps the original deadline and the recorded reason for every decision.
 
 ## Check the public sign-in page
 
