@@ -294,6 +294,8 @@ export async function notificationRulesCheck(f) {
 async function assignmentNotificationCheck(f) {
   const { api, course, cookies, h, ids, lessons } = f
   const training = await course('Shift handover')
+  const draft = await api('author', `courses/${training.id}`)
+  await api('author', 'course.details', { course: training.id, draftVersion: draft.draftVersion, title: 'Unpublished shift handover' })
   const enrollment = { course: training.id, learners: [ids.learner], dueDate: '2030-10-01' }
   await api('owner', 'person.directory', { member: ids.learner, preferredName: 'Riley', language: 'es-MX' })
   await api('owner', 'team.managers', { team: ids.team, members: [] })
@@ -326,8 +328,8 @@ async function assignmentNotificationCheck(f) {
   const notices = async role => (await api(role, 'notifications')).filter(row => rules.includes(row.rule_id) && !row.test)
   const assertNotice = async (role, event, assignment, subject, dueDate) => {
     const eventNotices = (await notices(role)).filter(row => row.event_key.startsWith(`${event}:`))
-    assert.deepEqual(eventNotices.map(row => [row.event_key, row.course_id, row.assignmentId, row.subject]),
-      [[`${event}:${assignment}`, training.id, assignment, subject]])
+    assert.deepEqual(eventNotices.map(row => [row.event_key, row.course_id, row.courseTitle, row.assignmentId, row.subject]),
+      [[`${event}:${assignment}`, training.id, 'Shift handover', assignment, subject]])
     const link = `/app/learn/${assignment}`
     assert.ok(eventNotices[0].body.includes(link) && eventNotices[0].body.includes(dueDate))
     const page = await h.raw('/app/learning', { cookie: cookies[role] }).then(response => response.text())
@@ -385,6 +387,23 @@ async function assignmentNotificationCheck(f) {
     assert.equal((await h.raw(`/app/learn/${id}`, { cookie: cookies.manager })).status, 404)
   }
   assert.equal((await notices('learner')).length, 2)
+
+  const cancelledCourse = await course('Cancelled training')
+  const [cancelled] = (await api('owner', 'assignment.create', { ...enrollment, course: cancelledCourse.id })).created
+  const pending = await controls()
+  const approval = pending.executions.find(row => row.rule_id === approvalRule && row.input.assignment === cancelled)
+  assert.equal(approval?.outcome, 'approval_required')
+  await api('owner', 'automation.approve', { execution: approval.id, version: pending.policy.version })
+  await api('owner', 'assignment.cancel', { assignment: cancelled, reason: 'No longer required' })
+  await replayRule(approvalRule)
+  assert.ok(!(await notices('learner')).some(row => row.assignmentId === cancelled), 'a cancelled assignment never sends a held notice')
+
+  await api('owner', 'assignment.create', { ...enrollment, course: cancelledCourse.id })
+  const delegate = await api('owner', 'role.save', { name: 'Team notice editor', permissions: ['notifications'], teams: [ids.team] })
+  await api('owner', 'role.grant', { role: delegate.id, member: ids.assessor })
+  assert.ok((await api('assessor', 'notification.replay', { rule: approvalRule })).results.length)
+  await api('owner', 'team.members', { team: ids.team, members: [] })
+  assert.deepEqual((await api('assessor', 'notification.replay', { rule: approvalRule })).results, [], 'replay results stay within the editor’s current learner scope')
 }
 
 async function notificationScopeBrowser(f, path, rule) {

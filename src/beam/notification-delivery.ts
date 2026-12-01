@@ -10,6 +10,7 @@ import { noticeVariant, renderNotice, type NoticeValues } from './notification-t
 type AssignmentEvent = 'assignment' | 'renewal'
 
 const activeRecipient = "m.employment<>'terminated' AND m.erasure_pending=0 AND m.erased_at IS NULL AND (o.status IS NULL OR o.status='active')"
+const activeLearner = "l.employment<>'terminated' AND l.erasure_pending=0 AND l.erased_at IS NULL AND (lo.status IS NULL OR lo.status='active')"
 const currentTeamManagers = (learner: string, at: string) => `
   SELECT g.member_id FROM beam_team_members t JOIN beam_team_managers g ON g.team_id=t.team_id
   WHERE t.member_id=${learner} AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>${at})`
@@ -36,8 +37,9 @@ export function captureAssignmentNotifications(env: Bindings, assignment: string
       SELECT l.id WHERE r.recipient='learner'
       UNION ALL ${currentTeamManagers('l.id', '?3')} AND r.recipient='manager')
     LEFT JOIN oa_operators o ON o.id=m.operator_id
+    LEFT JOIN oa_operators lo ON lo.id=l.operator_id
     WHERE a.id=?1 AND changes()=1 AND ${activeRecipient}
-      AND l.erasure_pending=0 AND l.erased_at IS NULL
+      AND ${activeLearner}
       AND (r.course_id IS NULL OR r.course_id=a.course_id)
       AND (r.path_id IS NULL OR r.path_id=(SELECT path_id FROM beam_path_revisions WHERE id=a.path_revision_id))
       AND (r.team_id IS NULL OR EXISTS(SELECT 1 FROM beam_team_members t WHERE t.team_id=r.team_id AND t.member_id=l.id))
@@ -46,14 +48,15 @@ export function captureAssignmentNotifications(env: Bindings, assignment: string
 
 export async function assignmentNotifications(env: Bindings, assignment: string, manual = false, onlyRule?: string) {
   const deliveries = await all(env, `SELECT r.*, n.recipient_id, m.language, a.learner_id, a.due_date, a.course_id AS event_course_id,
-    l.name AS learner_name,l.preferred_name,c.title
+    l.name AS learner_name,l.preferred_name,v.title
     FROM beam_assignment_notification_events n
     JOIN beam_notification_rules r ON r.id=n.rule_id AND r.version=n.rule_version AND r.enabled=1
     JOIN beam_assignments a ON a.id=n.assignment_id
     JOIN beam_members l ON l.id=a.learner_id
     JOIN beam_members m ON m.id=n.recipient_id
-    JOIN beam_courses c ON c.id=a.course_id
-    WHERE n.assignment_id=? AND (? IS NULL OR r.id=?) AND l.erasure_pending=0 AND l.erased_at IS NULL`, assignment, onlyRule ?? null, onlyRule ?? null)
+    JOIN beam_course_revisions v ON v.id=a.course_revision_id
+    LEFT JOIN oa_operators lo ON lo.id=l.operator_id
+    WHERE n.assignment_id=? AND (? IS NULL OR r.id=?) AND a.status='open' AND ${activeLearner}`, assignment, onlyRule ?? null, onlyRule ?? null)
   const results = []
   for (const rule of deliveries) {
     const recipient = rule.recipient_id, language = (rule.language ?? 'default').toLowerCase()
@@ -69,13 +72,29 @@ export async function assignmentNotifications(env: Bindings, assignment: string,
         return !!editor && await notificationAccess(env, editor, rule) && notificationLearnerScope(editor, rule.learner_id)
       },
     }, async artifact => {
-      const current = await notificationRule(env, rule.id)
-      insist(current.enabled && current.version === rule.version && current.enabled_by === rule.enabled_by, 'notification_changed', 409)
-      insist((await notificationRecipients(env, rule.recipient, rule.learner_id, rule.event_course_id, assignment)).some(person => person.id === recipient), 'recipient_access_changed', 409)
-      await commit(env, [stmt(env, 'INSERT OR IGNORE INTO beam_notification_messages VALUES(?,?,?,?,?,?,?,?,?,?,0,?)',
-        artifact, rule.id, rule.version, event, rule.learner_id, recipient, rule.event_course_id, subject, body, language, now())],
-        { actor: authority, action: 'notification.in_app', subject: artifact, detail: { rule: rule.id, ruleVersion: rule.version, event, recipient, channel: 'in_app' } })
-      return 'recorded_in_app'
+      const at = now()
+      // Keep the eligibility check and the private write in the same transaction.
+      const [inserted] = await env.DB.batch([
+        stmt(env, `INSERT OR IGNORE INTO beam_notification_messages
+          SELECT ?1,r.id,r.version,?2,a.learner_id,m.id,a.course_id,?3,?4,?5,0,?6
+          FROM beam_assignment_notification_events n
+          JOIN beam_notification_rules r ON r.id=n.rule_id AND r.version=n.rule_version
+          JOIN beam_assignments a ON a.id=n.assignment_id
+          JOIN beam_members l ON l.id=a.learner_id
+          JOIN beam_members m ON m.id=n.recipient_id
+          LEFT JOIN oa_operators lo ON lo.id=l.operator_id
+          LEFT JOIN oa_operators o ON o.id=m.operator_id
+          WHERE a.id=?7 AND r.id=?8 AND r.version=?9 AND m.id=?10
+            AND r.enabled=1 AND r.enabled_by IS ?11 AND a.status='open'
+            AND ${activeLearner} AND ${activeRecipient}
+            AND ((r.recipient='learner' AND m.id=l.id)
+              OR (r.recipient='manager' AND m.id IN (${currentTeamManagers('l.id', '?6')})))`,
+          artifact, event, subject, body, language, at, assignment, rule.id, rule.version, recipient, rule.enabled_by),
+        stmt(env, `INSERT INTO beam_audit (at,actor,action,subject,detail)
+          SELECT ?,?,'notification.in_app',?,? WHERE changes()=1`,
+          at, authority, artifact, JSON.stringify({ rule: rule.id, ruleVersion: rule.version, event, recipient, channel: 'in_app' })),
+      ])
+      return inserted.meta.changes === 1 ? 'recorded_in_app' : 'suppressed'
     })
     results.push({ rule: rule.id, recipient, outcome })
   }
@@ -130,10 +149,12 @@ export async function replayNotifications(env: Bindings, actor: Actor, input: In
   insist(rule.enabled, 'notification_paused', 409)
   const results = []
   if (rule.event_kind === 'assignment' || rule.event_kind === 'renewal') {
-    const events = await all(env, `SELECT DISTINCT a.id FROM beam_assignment_notification_events n
+    const events = await all(env, `SELECT DISTINCT a.id,a.learner_id FROM beam_assignment_notification_events n
       JOIN beam_assignments a ON a.id=n.assignment_id WHERE n.rule_id=? AND n.rule_version=?
       ORDER BY a.assigned_at,a.id`, rule.id, rule.version)
-    for (const event of events) results.push(...await assignmentNotifications(env, event.id, true, rule.id))
+    for (const event of events) {
+      if (notificationLearnerScope(actor, event.learner_id)) results.push(...await assignmentNotifications(env, event.id, true, rule.id))
+    }
     return { results }
   }
   if (rule.event_kind === 'evidence_pending') {
@@ -145,13 +166,16 @@ export async function replayNotifications(env: Bindings, actor: Actor, input: In
 }
 
 export async function notificationInbox(env: Bindings, actor: Actor) {
-  const messages = await all(env, `SELECT n.*,v.settings_json AS settings,c.title AS courseTitle,a.id AS assignmentId,
+  const messages = await all(env, `SELECT n.*,v.settings_json AS settings,
+    CASE WHEN n.event_key LIKE 'assignment:%' OR n.event_key LIKE 'renewal:%' THEN ar.title ELSE c.title END AS courseTitle,
+    a.id AS assignmentId,
     p.id AS attemptId,p.state AS attemptState,p.reset_id AS attemptReset,a.status AS assignmentState
     FROM beam_notification_messages n JOIN beam_notification_rule_versions v ON v.rule_id=n.rule_id AND v.version=n.rule_version
     LEFT JOIN beam_courses c ON c.id=n.course_id LEFT JOIN beam_completions e ON 'completion:'||e.id=n.event_key
     LEFT JOIN beam_attempts p ON 'evidence_pending:'||p.id=n.event_key
     LEFT JOIN beam_assignments a ON a.id=COALESCE(e.assignment_id,p.assignment_id,
       CASE WHEN n.event_key LIKE 'assignment:%' OR n.event_key LIKE 'renewal:%' THEN substr(n.event_key,instr(n.event_key,':')+1) END)
+    LEFT JOIN beam_course_revisions ar ON ar.id=a.course_revision_id
     WHERE n.recipient_id=? ORDER BY n.at DESC,n.rowid DESC`, actor.id)
   const visible = []
   for (const message of messages) {
