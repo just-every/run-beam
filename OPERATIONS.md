@@ -31,21 +31,34 @@ capabilities. `rer check --profile first-party` validates the
 declared command contract; it does not run application journeys or contact a
 provider.
 
-## Existing Cloud checkouts
+## Bootstrap an existing Cloud checkout
 
-The npm entry point can install dependencies without putting `rer` on PATH.
-Use `./node_modules/.bin/rer` from the checkout after that install. If a
-Linux x64 Cloud shell supplies a different Node or pnpm, put the two runtimes
-that Beam's install cached ahead of the host shims before running setup, dev or
-verify:
+From a fresh Git checkout with npm available, use the npm registry if the
+Cloud shell does not have Beam's pinned tools and the automatic download is
+unavailable. The following installs the toolchain in your user cache, then
+installs the checkout's locked dependencies:
 
 ```sh
-export PATH="$HOME/.rer/node/node-v22.20.0-linux-x64/bin:$HOME/.rer/pnpm/pnpm-10.12.4/shim:$PATH"
-node --version
-pnpm --version
+beam_tools="$HOME/.cache/beam-toolchain"
+npm install --prefix "$beam_tools" --no-audit --no-fund node@22.20.0 pnpm@10.12.4
+export PATH="$beam_tools/node_modules/.bin:$PATH"
+pnpm install --frozen-lockfile
+./node_modules/.bin/rer setup --owner-email you@example.com --non-interactive
+./node_modules/.bin/rer dev
 ```
 
-Read the current pins from `rer describe` when upgrading to a different release.
+Use `./node_modules/.bin/rer` for the other commands in this guide from this
+checkout. Read `engines.node` and `packageManager` in the target release's
+`package.json` before using this recipe for a different release.
+
+If local setup claims the owner but hangs while stopping its temporary server,
+check whether the container reaps exited child processes. Once the failed
+command has exited, run setup again with the same owner mailbox under a
+child-reaping init (for example `tini -s -- ./node_modules/.bin/rer setup
+--owner-email you@example.com --non-interactive` where Tini is installed).
+Keep the existing local state. After dev reports `RER_READY`, the local
+`/setup/state` endpoint confirms whether the owner is claimed. Finish setup
+through the private owner sign-in link.
 
 ## Local data and recovery
 

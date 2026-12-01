@@ -41,7 +41,7 @@ source installation intact while you verify the restore.
 
 ```sh
 rer install
-mkdir -p exports
+mkdir -m 700 -p exports
 install -m 600 ../backups/beam-before-upgrade.rer exports/beam-before-upgrade.rer
 rer import --input exports/beam-before-upgrade.rer --yes
 rer export --output exports/beam-restore-check.rer
@@ -50,10 +50,10 @@ rer setup --owner-email owner@example.com
 rer dev
 ```
 
-Read the archive diff for changed rows, file objects and schema. An empty
-diff for those categories confirms the backed-up data survived. The command
-prints differences without failing, so review them against the restore policy,
-including disabled grants. Use the existing owner
+Read the archive diff for changed rows, file objects, payloads, schema and
+configuration requirements. Review any reported differences against the
+restore policy, including disabled grants. The command prints differences
+without changing its exit status. Use the existing owner
 mailbox when the same person will continue to own the installation. Finish
 first-run confirmation, then open a few known records and download a source or evidence file. Compare
 its SHA-256 with the original. Check your business settings, course

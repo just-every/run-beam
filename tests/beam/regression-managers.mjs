@@ -145,11 +145,19 @@ export async function customRoleCheck(f) {
 
   // A reports-only holder can still work the read-only queue and export their scope.
   await api('owner', 'role.save', { role: role.id, name: 'Site training coordinator', permissions: ['reports'], units: [fresno.unit] })
+  const otherTeam = (await api('owner', 'team.create', { name: 'Adams crew' })).id
+  await api('owner', 'team.members', { team: otherTeam, members: [ids.fresno] })
+  const [open] = (await api('owner', 'assignment.create', { course: c.id, learners: [ids.fresno], dueDate: '2030-10-01' })).created
   const readOnly = await page('/app/manage?status=open', 'cora')
   assert.equal(readOnly.status, 200)
+  assert.ok(readOnly.text.includes('Fresno Person') && !readOnly.text.includes('Joliet Person'))
+  assert.ok(readOnly.text.includes('Fresno crew') && !readOnly.text.includes('Adams crew'))
+  assert.ok(!readOnly.text.includes(`href="/app/records/${ids.fresno}"`))
+  assert.ok(!readOnly.text.includes(`href="/app/learn/${open}"`))
   assert.ok(!/\/app\/do\/(assignment\.create|offline\.record|assignment\.renewals|attempt\.grant)/.test(readOnly.text))
   assert.ok(!readOnly.text.includes('href="/app/agent"'))
-  assert.equal((await page('/app/reports.csv', 'cora')).status, 200)
+  const readOnlyCsv = await page('/app/reports.csv', 'cora')
+  assert.ok(readOnlyCsv.status === 200 && readOnlyCsv.text.includes('Fresno Person') && !readOnlyCsv.text.includes('Joliet Person'))
   await api('cora', 'assignment.create', { course: c.id, learners: [ids.fresno], dueDate: '2030-10-01' }, 403)
 }
 

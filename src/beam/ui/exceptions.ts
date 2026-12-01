@@ -1,5 +1,7 @@
 import { message } from '../messages'
 import type { Language } from '../language'
+import type { Actor } from '../actor'
+import { manages } from '../scope'
 // AUTO-006 on the assignment page: the learner's blocker report, the deferral or exemption that holds the assignment,
 // and the decision forms for whoever may enroll the learner. Every report and exception stays listed after it ends.
 import type { assignmentView } from '../learning'
@@ -45,11 +47,15 @@ ${blocker ? form('blocker.decline', `/app/learn/${id}`, [hidden('blocker', block
 }
 
 /** Manage: blockers waiting for a decision and the records an exception holds now, each linking to its assignment. */
-export function manageExceptions(view: ComplianceView, zone: string) {
+export function manageExceptions(view: ComplianceView, zone: string, actor: Actor) {
   if (!view.blockers.length && !view.excepted.length) return ''
   return card('Blockers and exceptions', rows([
     ...view.blockers.map(row => ({ title: `${row.learnerName} — ${row.courseTitle}`, meta: `Blocker: ${kindLabel(row.kind)}, reported ${when(row.reportedAt, zone)}`, href: `/app/learn/${row.assignment}` })),
-    ...view.excepted.map(row => ({ title: `${row.learnerName} — ${row.courseTitle}`, meta: `${exceptionLabel(row.exception.kind)} through ${formatDay(row.exception.endsOn)} by ${row.exception.by}; due ${when(row.dueAt, row.timezone, zone)}`, href: `/app/learn/${row.assignment}` })),
+    ...view.excepted.map(row => ({
+      title: `${row.learnerName} — ${row.courseTitle}`,
+      meta: `${exceptionLabel(row.exception.kind)} through ${formatDay(row.exception.endsOn)} by ${row.exception.by}; due ${when(row.dueAt, row.timezone, zone)}`,
+      href: row.learner === actor.id || manages(actor, row.learner, 'enrollment', 'people') ? `/app/learn/${row.assignment}` : undefined,
+    })),
   ]), { id: 'exceptions' })
 }
 

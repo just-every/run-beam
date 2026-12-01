@@ -19,6 +19,8 @@ rer dev just-every/run-beam
 ```
 
 Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-beam` does both steps in one line.
+For a Git checkout in a Cloud shell, see the
+[npm registry bootstrap](OPERATIONS.md#bootstrap-an-existing-cloud-checkout).
 
 To start it again later, run `cd run-beam && rer dev`. To choose the owner mailbox yourself, run `npx -y @runeditrun/rer install just-every/run-beam`, then from the checkout:
 

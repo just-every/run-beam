@@ -8,7 +8,7 @@ import { all, insist, now } from './core'
 import { queues } from './records'
 import { trainingReport } from './report'
 import { calendarDays } from './time'
-import { permits, teamScope } from './scope'
+import { IN_SCOPE, permits, teamScope } from './scope'
 
 export const QUEUES = ['overdue', 'expiring', 'open', 'completed'] as const
 export type Queue = typeof QUEUES[number]
@@ -27,10 +27,11 @@ export async function complianceView(env: Bindings, actor: Actor, filters: Compl
   // Agent work belongs to authors, reviewers and managers; a custom role's reports show none of it.
   const preparer = actor.owner || ['author', 'reviewer', 'manager'].some(role => actor.roles.has(role as never))
   const at = now()
+  const scope = teamScope(actor, 'reports')
   const [report, teams, memberTeams, work, blocked, reminded, proposals, approved, declined] = await Promise.all([
     trainingReport(env, actor, { course: filters.course, team: filters.team, status: 'all' }),
-    all<{ id: string; name: string; people: number }>(env, 'SELECT t.id, t.name, COUNT(tm.member_id) AS people FROM beam_teams t LEFT JOIN beam_team_members tm ON tm.team_id = t.id WHERE (? IS NULL OR t.id IN (SELECT value FROM json_each(?))) GROUP BY t.id ORDER BY people DESC, t.name', teamScope(actor, 'reports'), teamScope(actor, 'reports')),
-    all<{ member: string; name: string }>(env, 'SELECT tm.member_id AS member, t.name FROM beam_team_members tm JOIN beam_teams t ON t.id = tm.team_id ORDER BY t.name'),
+    all<{ id: string; name: string; people: number }>(env, `SELECT t.id, t.name, COUNT(tm.member_id) AS people FROM beam_teams t LEFT JOIN beam_team_members tm ON tm.team_id = t.id WHERE ${IN_SCOPE('t.id')} GROUP BY t.id ORDER BY people DESC, t.name`, scope, scope),
+    all<{ member: string; name: string }>(env, `SELECT tm.member_id AS member, t.name FROM beam_team_members tm JOIN beam_teams t ON t.id = tm.team_id WHERE ${IN_SCOPE('t.id')} ORDER BY (t.id = ?) DESC, t.name`, scope, scope, filters.team),
     queues(env, actor),
     all<{ id: string }>(env, `SELECT a.id FROM beam_assignments a WHERE a.status = 'open' AND a.prerequisite_course_id IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM beam_completions c WHERE c.learner_id = a.learner_id AND c.course_id = a.prerequisite_course_id AND (c.expires_at IS NULL OR c.expires_at > ?))`, at),

@@ -387,7 +387,7 @@
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "0d4ce0e2811f668e381746df4d402b0c2c90ddbc78256a5cae8c605273e437ef",
+      "sha256": "dfcb3d6ab459b280388fa27508393ea410c1c7e690cb28ba9d27e6c1c9db92e4",
       "executable": false
     },
     "docs/courses.md": {
@@ -463,7 +463,7 @@
       "executable": false
     },
     "examples/fernleaf-field-services/rehearsal.mjs": {
-      "sha256": "6415ed6aae705380a39d0796ec32330ad05f32c92b710baf43a2e4040226b330",
+      "sha256": "67a7397a56a9de787d43546b0df1db7c831ccf54e63e2de33d14ae0b8a4c8677",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -995,7 +995,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "d051cb72db1f0871b7bcce76c1bac9700132add092ff7035623ad19d23a6b1bc",
+      "sha256": "0ed779fdce2a1134f370189fe61680b85f9ea286ae79e09b014bdd2c1c2775e7",
       "executable": false
     },
     "package.json": {
@@ -1267,7 +1267,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "2ee3041b3a8993c6d09fda5af2661a9447f5315d129c074f4c4f2746f147df31",
+      "sha256": "e6f13334d84b04780d2f49e4c8f0c2cdd99f3a70ca273da27aa23c1b381178f1",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -2059,7 +2059,7 @@
       "executable": false
     },
     "scripts/verify-beam.mjs": {
-      "sha256": "dfec7649d4dbfd5f4c2d59528a03de9456842040bc0f0d69da30efc92041039a",
+      "sha256": "2d1797cab4f63031da207df047ccd89f2acd12998d035d1d721350faed3ec9f2",
       "executable": false
     },
     "scripts/verify-ci.mjs": {
@@ -2375,7 +2375,7 @@
       "executable": false
     },
     "src/beam/compliance.ts": {
-      "sha256": "8bccba79c9a418bb0f461c2b0f793044fc1f93e2aad74d30220a872678879a20",
+      "sha256": "3405ed76a39e4bafa8bfe0e2685e343cf1e30563a7a44b7b72a639fedc937885",
       "executable": false
     },
     "src/beam/connect/gusto-language.ts": {
@@ -3147,7 +3147,7 @@
       "executable": false
     },
     "src/beam/ui/compliance.ts": {
-      "sha256": "ae4434bbe6d2798c138e097a415a432e6e67af7623c1bd220b511bff1560fd2c",
+      "sha256": "37c38c275f9f01d359d1e8e24c23c648a09484738c04f68ba245ab64430364bf",
       "executable": false
     },
     "src/beam/ui/course-access.ts": {
@@ -3207,7 +3207,7 @@
       "executable": false
     },
     "src/beam/ui/exceptions.ts": {
-      "sha256": "dec7446ec748327e2f0ff72c83b432155a6e2d23305bc26f9e3bcc51adb8f923",
+      "sha256": "6b690fc5cf64f8816c19dc8a44fee4feef119e5faa5716939e8de2115c989bbc",
       "executable": false
     },
     "src/beam/ui/external.ts": {
@@ -6171,7 +6171,7 @@
       "executable": false
     },
     "tests/beam/regression-managers.mjs": {
-      "sha256": "077383e3ae1334b1b32a59f39e3a980350d45e7e865ca41f4667627ac7f38dae",
+      "sha256": "3857fefc9a7d441dfe90f43d3d776cb8c332343e3d13d1d2b1906353e5c9991b",
       "executable": false
     },
     "tests/beam/regression-microsoft.mjs": {
