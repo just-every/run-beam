@@ -27,6 +27,8 @@ const course: Details = { record: { kind: 'course', argument: 'course' }, draft:
 const edit = (name: string, title: string, action: string, fields: NonNullable<ToolSpec['inputSchema']['properties']>, required = Object.keys(fields), clauses = ['BEAM-03']): ToolSpec =>
   write(`course.${name}`, title, `${title} in the editable draft. Requires its current draftVersion; publication remains a named human decision.`, action, clauses, object({ ...editing, ...fields }, ['course', 'draftVersion', ...required]), course)
 
+export const revisionRead = read('revision.read', 'Read an immutable revision', 'Read exact revision lessons, citations and assessment rules within native course authority.', 'revisions/:id', ['BEAM-03', 'BEAM-07'], object({ id }), { material: true, record: { kind: 'revision', argument: 'id' } })
+
 /** Static, transport-independent declarations used by the surface and journey. */
 export const toolSpecs: ToolSpec[] = [
   read('identity.read', 'Read my authority', 'Read the sponsor’s current native roles and business.', 'me', ['BEAM-01'], object({}), { privacy: 'identity' }),
@@ -34,7 +36,7 @@ export const toolSpecs: ToolSpec[] = [
   read('sources.list', 'List source versions', 'Read owned source provenance and immutable versions. Provider-dependent rights checks require a human door.', 'sources', ['BEAM-02'], object({}), { material: true }, true),
   read('courses.list', 'List courses', 'Read courses within current native course authority.', 'courses', ['BEAM-03'], object({}), {}, true),
   read('course.read', 'Read a course draft', 'Read the draft, draftVersion, submitted revisions and source notices permitted by native course authority.', 'courses/:id', ['BEAM-03'], object({ id }), { material: true, record: { kind: 'course', argument: 'id' } }),
-  read('revision.read', 'Read an immutable revision', 'Read exact revision lessons, citations and assessment rules within native course authority.', 'revisions/:id', ['BEAM-03', 'BEAM-07'], object({ id }), { material: true, record: { kind: 'revision', argument: 'id' } }),
+  revisionRead,
   { ...read('source.read', 'Read source bytes', 'Read checksummed immutable source bytes through the native source-file custody check; encoded as base64 inert data.', 'source-files/:id', ['BEAM-02'], object({ id }), { material: true, record: { kind: 'source_version', argument: 'id' } }), outputSchema: object({ id, filename: text(200), mediaType: text(200), size: integer(1, 25_000_000), sha256: text(64), base64: text(34_000_000) }) },
   read('people.list', 'Read scoped people', 'Read people and teams under current native manager authority. Personal directory records are sensitive.', 'people', ['BEAM-01', 'ORG-004'], object({}), { privacy: 'people' }),
   read('paths.list', 'List role paths', 'Read native paths and their immutable revisions as a manager.', 'paths', ['BEAM-04'], object({}), {}, true),

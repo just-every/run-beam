@@ -347,11 +347,11 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "24887270e65661059e750a2e7241a02898f4c87b9dc3b4ce3c85df2064728e3a",
+      "sha256": "22909f4d78604b814a4ed318f3b662c9b092f5522c01f048eb20cc394257d32a",
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "5a17690ba77690485ace568b8948f04ff50ebc81e01108fca4daecbe8eae188e",
+      "sha256": "56cf130edd1d393b198c23b4272ae63ca5195f66ac391ab56b069b488650138a",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -359,7 +359,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "baee5c5a5cec3f7e4443fc644ff62884fd56bda5650ec7be9d156a7c496dd08d",
+      "sha256": "5d590d4e6be8b1411b3d8e6b8345d8a3a423c226f34433eeb6506a2f09f97a30",
       "executable": false
     },
     "base-copies.json": {
@@ -375,7 +375,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "4b4d72f681db5dc05e81e81bb255d54de5cc30044f2407ba5f2b7eea65e2653a",
+      "sha256": "a36ca6a4031d2ff9fcd8ed3fcc85557d374294375208d702f1e9395f19b97e50",
       "executable": false
     },
     "DEMO.md": {
@@ -395,7 +395,7 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "e865d04d1a668072d629dd8b741c5bb19ca010f51e46cceb09c7d945fdf53ade",
+      "sha256": "fbef8719adb1b862e67f509cb2ca87f3258ed848824ed84217e0c469ded89363",
       "executable": false
     },
     "docs/assign.md": {
@@ -2315,7 +2315,11 @@
       "executable": false
     },
     "src/beam/agent-door/actor.ts": {
-      "sha256": "33dc424906b7c7ba8d380c0d7ac89b26ded22768a6ec44410ef0cf6950edeace",
+      "sha256": "9cb408bd4ddf6febdcb86eca8e2824834acb0ca047058acf417ffcf1efe10982",
+      "executable": false
+    },
+    "src/beam/agent-door/course-revisions.ts": {
+      "sha256": "f635656f7f1e41c0d1a0b034ab63ba50e1e77867223a12e471d059520c9a58d2",
       "executable": false
     },
     "src/beam/agent-door/credentials.ts": {
@@ -2323,7 +2327,7 @@
       "executable": false
     },
     "src/beam/agent-door/index.ts": {
-      "sha256": "f8e334adbff61608017b1d847b725ab4c6f8e76d579aa0acd4008d3c86d1b48f",
+      "sha256": "e18e924e6ddeac5228870c8f439448ad42fdd8c5e8760ff58cd13685834b742d",
       "executable": false
     },
     "src/beam/agent-door/legacy.ts": {
@@ -2367,11 +2371,11 @@
       "executable": false
     },
     "src/beam/agent-door/tool-specs.ts": {
-      "sha256": "de12c35c192c853ea6cd4926b5294a62f2be455a2d180df37eed2fac3ae7dd6f",
+      "sha256": "3b3f11fc95479e62689684aee8a81b59a44fb2f557b06845a2bcd259f5a79c06",
       "executable": false
     },
     "src/beam/agent-door/tools.ts": {
-      "sha256": "fbf114539df8499cdea0dd1b4e493662fa62211743bf678172927f55e5197fd7",
+      "sha256": "2b3f552551aec92d6c8d677ee5282c94ef7717745fad800843be0ccd7cb13658",
       "executable": false
     },
     "src/beam/agent-work.ts": {
@@ -5943,7 +5947,7 @@
       "executable": false
     },
     "tests/beam/agent-flows.mjs": {
-      "sha256": "d5b285b81c5f5a091fd12d472c9e4f9ab36f95ee4330dec999826174977b129b",
+      "sha256": "5ec79954218dbee0d3b3a1e40d4198ea055e896cc3bf53b78a3c18cadc48849a",
       "executable": false
     },
     "tests/beam/backup-journey.mjs": {
@@ -5972,6 +5976,10 @@
     },
     "tests/beam/door/course-fixture.mjs": {
       "sha256": "348589101b8e2719db2c09c7d0bd944216aa91f9dd560c53fbfb0c647ef4766f",
+      "executable": false
+    },
+    "tests/beam/door/course-revisions.mjs": {
+      "sha256": "37979d65c8a8bf527012a20a46ae56c65a0294792972fbc06bbf36e71ce19422",
       "executable": false
     },
     "tests/beam/door/fixtures.mjs": {

@@ -2,6 +2,7 @@ import type { Bindings } from '../../auth.server.ts'
 import { ToolRefusal, type ToolContext, type ToolDefinition } from '../../modules/agent-door/index.ts'
 import { BeamError } from '../core.ts'
 import { actorFor } from './actor.ts'
+import { courseRevisionLinks } from './course-revisions.ts'
 import { nativeFacts } from './tool-facts.ts'
 import { admitNative, runNative } from './tool-native.ts'
 import { nativeRecord, nativeSummary, nativeTargetFor } from './tool-records.ts'
@@ -41,7 +42,9 @@ export function createTools(env: Bindings): ToolDefinition[] {
       } : {}),
       run: (args, ctx) => refusal(async () => {
         const actor = await authorized(args, ctx)
-        return { result: await runNative(env, spec, args, actor, ctx) }
+        const result = await runNative(env, spec, args, actor, ctx)
+        const resources = courseRevisionLinks(spec.name, args, result, ctx.scopes)
+        return { result, ...(resources.length ? { resources } : {}) }
       }),
     }
   })

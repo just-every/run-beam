@@ -190,8 +190,10 @@ payloads below and reuse it only for the identical work. Draft edits retain
 their native `draftVersion` checks.
 
 This is a bounded CORE adoption for existing preparation actions/reads and
-the three existing application MCP jobs. Resources, prompts, events and
-subscriptions are undeclared and return typed capability refusals. Publication,
+the three existing application MCP jobs. Credentials with `beam.revision.read`
+can follow course tool resource links to exact published or superseded revisions.
+The `beam.course.submit` tool links to its review submission with that same read scope.
+Prompts, events and subscriptions return typed capability refusals. Publication,
 assessment and proposal decisions, enrollment, workforce administration,
 automation and provider tools remain outside the registry. Full Core coverage,
 the specialist week and provider budgets remain contract gaps. The exact

@@ -7,7 +7,8 @@
     "policy",
     "pause",
     "audit",
-    "idempotency"
+    "idempotency",
+    "resources"
   ],
   "spend": {
     "none": true
@@ -414,7 +415,10 @@
       ]
     }
   ],
-  "resources": [],
+  "resources": [
+    "beam://courses/{id}/revisions/{revision}",
+    "beam://courses/{id}/submissions/{revision}"
+  ],
   "escalations": [],
   "notTools": [
     {
@@ -2286,6 +2290,18 @@
           }
         }
       ],
+      "resource": {
+        "uriTemplate": "beam://courses/{id}/submissions/{revision}",
+        "state": {
+          "revision": {
+            "id": { "$from": "submit_review", "pointer": "/id" },
+            "course_id": { "$fixture": "course", "pointer": "/id" },
+            "draft_version": { "$from": "before_submit_review", "pointer": "/draftVersion" },
+            "title": { "$from": "before_submit_review", "pointer": "/draft/title" },
+            "state": "in_review"
+          }
+        }
+      },
       "target": {
         "kind": "beam.course",
         "id": {
