@@ -50,7 +50,7 @@ parent directories. The command authenticates the whole backup before it
 starts the ordinary Beam import.
 
 ```sh
-pnpm run backup restore --input /private/backups/beam-archive.rer --key /private/keys/backup.key --yes
+pnpm run backup restore --input "$HOME/beam-recovery/backups/beam-archive.rer" --key "$HOME/beam-recovery/backup.key" --yes
 rer setup --owner-email you@example.com
 rer dev
 ```
