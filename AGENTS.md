@@ -29,7 +29,9 @@ rer describe
 `tests/beam/flows.mjs` (with `agent-flows.mjs`) plus the focused
 `tests/beam/regressions.mjs` checks (`pnpm run test:regressions`). The browser journey runs on release tags and nightly in a disposable fresh
 clone: `BEAM_TEST_CHECKOUT=1 pnpm run test:journey` (it runs setup, dev, build,
-preview, export and import itself). Reset is destructive local cleanup; import
+preview, export and import itself). Use `BEAM_TEST_CHECKOUT=1 pnpm run test:restore`
+in a fresh clone for the focused scheduled-backup and recovery journey.
+Reset is destructive local cleanup; import
 needs an empty destination. Read `README.md` for the product and
 `SEED-COMMAND-CONTRACT.md` for the full command contract.
 

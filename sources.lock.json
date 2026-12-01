@@ -345,7 +345,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "74c29e257f9624cebe9e6a91e3e337e562b6a1cd4e29099c35d254a6da6f4928",
+      "sha256": "1c8caad9a01e19871802e4749580dceb9b1858db1bf25906c937ed1dca11425c",
       "executable": false
     },
     "base-copies.json": {
@@ -985,7 +985,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "037035b4a9aab704a5c4f2e5a559ebae1b7f8392be90ba4a6d7326b31753e73d",
+      "sha256": "919b40a2b93783e8854b3740931eafdd75c434cda6047c54760c4d88f6770044",
       "executable": false
     },
     "packaging.json": {
@@ -5774,6 +5774,10 @@
     },
     "tests/beam/agent-flows.mjs": {
       "sha256": "912dfccda00542832567814f0c19b8386b99bc62c070e7c717641463eaf924e9",
+      "executable": false
+    },
+    "tests/beam/backup-journey.mjs": {
+      "sha256": "9d217883da2893c435bda93a91f6ec8b692e73a95afe4940cb3f887fee2dd4cd",
       "executable": false
     },
     "tests/beam/capacity.mjs": {

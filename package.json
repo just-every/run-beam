@@ -31,6 +31,7 @@
     "test:flows": "rer queue test:flows -- sh -c \"node tests/beam/flows.mjs && node tests/beam/regressions.mjs\"",
     "test:regressions": "node tests/beam/regressions.mjs",
     "test:journey": "node tests/beam/journey.mjs",
+    "test:restore": "node tests/beam/backup-journey.mjs",
     "test:site": "node --test tests/site/site.test.mjs",
     "diagnose:configuration": "node scripts/diagnose-configuration.mjs",
     "test:legacy-restore": "node tests/beam/legacy-restore.mjs",
