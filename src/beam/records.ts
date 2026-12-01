@@ -1,3 +1,4 @@
+import { assignmentLessonCounts } from './packages/alternatives'
 import { recordCredits } from './credits'
 import { escalationQueue } from './escalations'
 // Flows 10-12: instructor-attested offline training, completion certificates,
@@ -76,7 +77,7 @@ export async function learnerRecord(env: Bindings, actor: Actor, memberId: strin
   const member = await one(env, 'SELECT id, name, email FROM beam_members WHERE id = ?', memberId)
   if (!member) throw new BeamError('not_found', 404)
   const assignments = await all(env, `SELECT a.id, a.course_id AS course, r.title AS courseTitle, r.number AS revisionNumber, a.status, a.due_date AS dueDate, a.due_time AS dueTime, a.timezone, a.due_at AS dueAt, a.reason, a.prerequisite_course_id AS prerequisite,
-    (SELECT COUNT(*) FROM beam_lesson_progress p WHERE p.assignment_id = a.id) AS lessonsDone, (SELECT COUNT(*) FROM beam_lesson_revisions l WHERE l.course_revision_id = a.course_revision_id) AS lessonsTotal,
+    ${assignmentLessonCounts('r')},
     k.id AS completion, k.expires_at AS expiresAt, a.access_opens_at AS accessOpensAt, a.access_closes_at AS accessClosesAt, ${LATEST_EXCEPTION('a.id')} AS exception
     FROM beam_assignments a JOIN beam_courses c ON c.id = a.course_id JOIN beam_course_revisions r ON r.id = a.course_revision_id LEFT JOIN beam_completions k ON k.assignment_id = a.id WHERE a.learner_id = ? ORDER BY a.status = 'open' DESC, a.due_at`, memberId)
   // `state` is the record's one status, the same as Manage and the report show; `status` stays the stored assignment state.

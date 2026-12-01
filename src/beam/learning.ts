@@ -1,6 +1,7 @@
 import { portalCompletionCandidate, portalQualification, type PortalLearner, type PortalCompletionCandidate } from './portal-completion'
 import { revisionSequence } from './microlearning'
 import { packageRequirements } from './packages/runtime'
+import { alternativeFor, lessonsForScormRoute, scormAlternatives, type ScormRoute } from './packages/alternatives'
 import { xapiRequirements } from './packages/xapi-launch'
 import { ltiRequirements } from './lti-requirements'
 // Flows 6-9: learners resume lessons, take deterministic quizzes and submit
@@ -30,7 +31,7 @@ import { prerequisiteCompleted } from './due-rules'
 import { surveyState } from './survey'
 
 export async function loadAssignment(env: Bindings, actor: Actor, id: string, { manage = false } = {}) {
-  const assignment = await one(env, 'SELECT a.*, r.title AS course_title FROM beam_assignments a JOIN beam_course_revisions r ON r.id = a.course_revision_id WHERE a.id = ?', id)
+  const assignment = await one(env, 'SELECT a.*, r.title AS course_title, r.scorm_alternatives_json FROM beam_assignments a JOIN beam_course_revisions r ON r.id = a.course_revision_id WHERE a.id = ?', id)
   // Another learner's assignment is indistinguishable from a missing one.
   if (!assignment || !(assignment.learner_id === actor.id || (manage && manages(actor, assignment.learner_id, 'enrollment', 'people')))) throw new BeamError('not_found', 404)
   return assignment
@@ -44,6 +45,9 @@ export async function prerequisiteMet(env: Bindings, assignment: any) {
 async function progress(env: Bindings, assignment: any) {
   const content = await revisionDetail(env, assignment.course_revision_id)
   const done = new Set((await all<{ lesson_revision_id: string }>(env, 'SELECT lesson_revision_id FROM beam_lesson_progress WHERE assignment_id = ?', assignment.id)).map(row => row.lesson_revision_id))
+  const route = assignment.scorm_route as ScormRoute | null
+  const lessons = lessonsForScormRoute(content.lessons, content.scormAlternatives, route)
+  const waitingForRoute = content.scormAlternatives.length > 0 && !route
   // Attempts closed by a reset (LEARN-019) stay as history and no longer count.
   // AUTHOR-010: attempts of earlier assignments moved here with an unchanged assessment count too.
   const recorded = await all(env, `${ATTEMPT_CHAIN} SELECT id, kind, number, submitted_at AS submittedAt, score, max_score AS maxScore, passed, scoring_rule AS scoringRule, retry_decision AS retryDecision, state, evidence_text AS evidenceText, attachment_id AS attachment, reset_id AS reset, close_reason AS closeReason FROM beam_attempts WHERE assignment_id IN (SELECT id FROM chain) ORDER BY submitted_at`, assignment.id)
@@ -53,8 +57,8 @@ async function progress(env: Bindings, assignment: any) {
   const quizAttempts = attempts.filter(attempt => attempt.kind === 'quiz')
   const allowed = assessment?.max_attempts ? assessment.max_attempts + assignment.extra_attempts : 0
   return {
-    content, done, attempts, earlier, nextNumber,
-    lessonsComplete: content.lessons.every(lesson => done.has(lesson.id)),
+    content, done, lessons, route, attempts, earlier, nextNumber,
+    lessonsComplete: !waitingForRoute && lessons.every(lesson => done.has(lesson.id)),
     quizRequired: !!assessment && assessment.questions.length > 0,
     quizPassed: quizAttempts.some(attempt => attempt.passed === 1),
     // LEARN-001: a quiz attempt with written answers waits for the named assessor before another can start.
@@ -63,9 +67,38 @@ async function progress(env: Bindings, assignment: any) {
     practicalRequired: !!assessment?.practical_instructions,
     practicalAccepted: attempts.some(attempt => attempt.kind === 'practical' && attempt.state === 'accepted'),
     practicalPending: attempts.some(attempt => attempt.kind === 'practical' && attempt.state === 'awaiting_review'),
-    resumeLesson: content.lessons.find(lesson => lesson.id === assignment.last_lesson_id && !done.has(lesson.id)) ?? content.lessons.find(lesson => !done.has(lesson.id)) ?? null,
+    resumeLesson: waitingForRoute ? null : lessons.find(lesson => lesson.id === assignment.last_lesson_id && !done.has(lesson.id)) ?? lessons.find(lesson => !done.has(lesson.id)) ?? null,
     attendance: await attendanceState(env, assignment.id, content.revision.attendance_percent),
   }
+}
+
+/** SCORM sequencing can treat a substituted prerequisite as satisfied after its lessons and quiz pass. */
+export async function satisfiedScormAlternatives(env: Bindings, assignment: Row, packageId: string) {
+  const state = await progress(env, assignment)
+  return new Set(state.quizPassed ? state.content.scormAlternatives
+    .filter(alternative => alternative.package === packageId && alternative.lessons.every(lesson => state.done.has(lesson)))
+    .map(alternative => alternative.sco) : [])
+}
+
+export async function chooseScormRoute(env: Bindings, actor: Actor, input: Input) {
+  insist(!actor.agent && !actor.viewAs, 'human_session_required', 403)
+  const assignment = await loadAssignment(env, actor, input.text('assignment'))
+  const route = input.text('route')
+  insist(route === 'scorm' || route === 'native_alternative', 'invalid_scorm_route')
+  insist(scormAlternatives(assignment.scorm_alternatives_json).length, 'scorm_alternative_not_available', 409)
+  if (assignment.scorm_route === route) return { route }
+  insist(assignment.status === 'open', 'assignment_closed', 409)
+  requireAccess(assignment)
+  insist(await prerequisiteMet(env, assignment), 'prerequisite_incomplete', 409)
+  const results = await env.DB.batch([
+    stmt(env, "UPDATE beam_assignments SET scorm_route=? WHERE id=? AND status='open' AND scorm_route IS NULL", route, assignment.id),
+    stmt(env, "INSERT INTO beam_audit(at,actor,action,subject,detail) SELECT ?,?,'package.route',?,? WHERE changes()=1",
+      now(), actor.id, assignment.id, JSON.stringify({ route, revision: assignment.course_revision_id })),
+  ])
+  insist(results[0].meta.changes === 1 || (await loadAssignment(env, actor, assignment.id)).scorm_route === route, 'scorm_route_already_chosen', 409)
+  // A moved assignment may already have qualifying lessons and quiz evidence.
+  if (results[0].meta.changes === 1 && route === 'native_alternative') await tryComplete(env, actor, assignment.id)
+  return { route }
 }
 
 /** LIVE-003: a revision that requires attendance is met by the current attendance record of this assignment's session:
@@ -119,11 +152,13 @@ export async function assignmentView(env: Bindings, actor: Actor, id: string) {
     assignment: { id: assignment.id, course: assignment.course_id, courseTitle: assignment.course_title, revision: assignment.course_revision_id, revisionNumber: state.content.revision.number, status: assignment.status, dueDate: assignment.due_date, dueTime: assignment.due_time, timezone: assignment.timezone, dueAt: assignment.due_at, reason: assignment.reason, learner: assignment.learner_id, assignedBy: assignment.assigned_by, pathRevision: assignment.path_revision_id },
     blocked: !await prerequisiteMet(env, assignment),
     prerequisite: assignment.prerequisite_course_id,
-    lessons: state.content.lessons.map(lesson => launchable ? { ...lesson, completed: state.done.has(lesson.id) } : { id: lesson.id, position: lesson.position, title: lesson.title, completed: state.done.has(lesson.id) }),
+    lessons: state.lessons.map(lesson => launchable ? { ...lesson, completed: state.done.has(lesson.id) } : { id: lesson.id, position: lesson.position, title: lesson.title, completed: state.done.has(lesson.id) }),
     resumeLesson: state.resumeLesson?.id ?? null,
     lessonsComplete: state.lessonsComplete,
     microlearning: !!await revisionSequence(env, assignment.course_revision_id),
     packages: await packageRequirements(env, assignment),
+    scormRoute: state.route,
+    scormAlternatives: state.content.scormAlternatives,
     xapiActivities: await xapiRequirements(env, assignment),
     externalTools: await ltiRequirements(env, assignment),
     quiz: state.quizRequired ? { passPercent: assessment!.pass_percent, attemptsLeft: state.quizAttemptsLeft, passed: state.quizPassed, grading: state.quizGrading, bank: assessment!.questions.length, draw: assessment!.draw_count ?? null, shuffle: assessment!.shuffle === 1, feedback: assessment!.feedback ?? 'attempt', points: asked.reduce((sum, question) => sum + weightOf(question), 0), questions: (launchable ? asked : []).map(presentQuestion), ...timed! } : null,
@@ -141,7 +176,7 @@ export async function assignmentView(env: Bindings, actor: Actor, id: string) {
     dueExceptions: await dueExceptions(env, assignment.id),
     // AUTO-006: blockers the learner reported and every deferral or exemption, kept after they end.
     ...await assignmentExceptions(env, assignment.id),
-    completion: completion ? { id: completion.id, method: completion.method, completedAt: completion.completed_at, expiresAt: completion.expires_at, certificate: completion.certificate, revision: completion.course_revision_id, assessmentRevision: completion.assessment_revision_id } : null,
+    completion: completion ? { id: completion.id, method: completion.method, completedAt: completion.completed_at, expiresAt: completion.expires_at, certificate: completion.certificate, revision: completion.course_revision_id, assessmentRevision: completion.assessment_revision_id, scormRoute: JSON.parse(completion.evidence_json).scormRoute ?? null } : null,
   }
 }
 
@@ -164,6 +199,7 @@ async function learnerAssignment(env: Bindings, actor: Actor, input: Input) {
   insist(assignment.status === 'open', 'assignment_closed', 409)
   requireAccess(assignment)
   insist(await prerequisiteMet(env, assignment), 'prerequisite_incomplete', 409)
+  insist(assignment.scorm_route || !scormAlternatives(assignment.scorm_alternatives_json).length, 'scorm_route_required', 409)
   return assignment
 }
 
@@ -173,15 +209,16 @@ export async function completeLesson(env: Bindings, actor: Actor, input: Input) 
   const lesson = input.text('lesson')
   const saved = await one(env, 'SELECT 1 FROM beam_lesson_progress WHERE assignment_id=? AND lesson_revision_id=?', existing.id, lesson)
   if (saved) {
-    const lessons = (await progress(env, existing)).content.lessons
+    const { lessons } = await progress(env, existing)
     const index = lessons.findIndex(row => row.id === lesson)
+    insist(index >= 0, 'lesson_not_found', 404)
     return { next: lessons[index + 1]?.id ?? null, completion: existing.status === 'open' ? await tryComplete(env, actor, existing.id) : await one(env, 'SELECT * FROM beam_completions WHERE assignment_id=?', existing.id) }
   }
   const assignment = await learnerAssignment(env, actor, input)
-  const { content } = await progress(env, assignment)
-  const index = content.lessons.findIndex(candidate => candidate.id === lesson)
+  const { lessons } = await progress(env, assignment)
+  const index = lessons.findIndex(candidate => candidate.id === lesson)
   insist(index >= 0, 'lesson_not_found', 404)
-  const next = content.lessons[index + 1]?.id ?? null
+  const next = lessons[index + 1]?.id ?? null
   await commit(env, [
     stmt(env, 'INSERT OR IGNORE INTO beam_lesson_progress (assignment_id, lesson_revision_id, completed_at) VALUES (?, ?, ?)', assignment.id, lesson, now()),
     stmt(env, 'UPDATE beam_assignments SET last_lesson_id = ? WHERE id = ?', next, assignment.id),
@@ -409,17 +446,35 @@ export async function tryComplete(env: Bindings, actor: Actor | PortalLearner, a
   const assignment = await one(env, "SELECT * FROM beam_assignments WHERE id = ? AND status = 'open'", assignmentId)
   if (!assignment) return null
   const state = await progress(env, assignment)
+  if (!state.lessonsComplete || (state.quizRequired && !state.quizPassed) || (state.practicalRequired && !state.practicalAccepted) || !state.attendance.met) return null
   const externalTools = await ltiRequirements(env, assignment)
   const packages = await packageRequirements(env, assignment)
   const xapiActivities = await xapiRequirements(env, assignment)
   if (xapiActivities.some(activity => !activity.passed)) return null
   if (await one(env, "SELECT 1 FROM beam_package_sessions s JOIN beam_package_runs r ON r.id=s.run_id JOIN beam_cmi5_sessions c ON c.session_id=s.id WHERE r.assignment_id=? AND s.ended_at IS NULL", assignment.id)) return null
-  if (packages.some(pkg => pkg.scos.some(sco => sco.required && (!sco.completed || sco.failed)))) return null
-  if (externalTools.some(tool => !tool.passed) || !state.lessonsComplete || (state.quizRequired && !state.quizPassed) || (state.practicalRequired && !state.practicalAccepted) || !state.attendance.met) return null
+  const substitutes = state.route === 'native_alternative' ? state.content.scormAlternatives : []
+  if (packages.some(pkg => pkg.scos.some(sco => sco.required && (!sco.completed || sco.failed) && !alternativeFor(substitutes, pkg.id, sco.id)))) return null
+  if (externalTools.some(tool => !tool.passed)) return null
   const assessment = state.content.assessment
   const quiz = state.attempts.find(attempt => attempt.kind === 'quiz' && attempt.passed === 1)
   const practical = state.attempts.find(attempt => attempt.kind === 'practical' && attempt.state === 'accepted')
-  const evidence = { ...(xapiActivities.length ? { xapiActivities: xapiActivities.map(activity => ({ activity: activity.id, launch: activity.launch, registration: activity.registration, revision: assignment.course_revision_id, rule: activity.rule })) } : {}), ...(packages.length ? { packages: packages.map(pkg => ({ package: pkg.id, revision: assignment.course_revision_id, scos: pkg.scos.map(sco => ({ sco: sco.id, run: sco.run, completed: sco.completed, passed: sco.passed })) })) } : {}), ...(externalTools.length ? { externalTools: externalTools.map(tool => ({ resource: tool.resource, lineitem: tool.lineitem, result: tool.result, revision: assignment.course_revision_id })) } : {}), lessons: state.content.lessons.map(lesson => lesson.id), quizAttempt: quiz?.id ?? null, practicalAttempt: practical?.id ?? null, ...(state.attendance.record ? { attendance: state.attendance.record.id } : {}) }
+  const packageEvidence = packages.map(pkg => ({
+    package: pkg.id, revision: assignment.course_revision_id,
+    scos: pkg.scos.map(sco => {
+      const alternative = alternativeFor(substitutes, pkg.id, sco.id)
+      return alternative
+        ? { sco: sco.id, alternative: { lessons: alternative.lessons, quizAttempt: quiz!.id } }
+        : { sco: sco.id, run: sco.run, completed: sco.completed, passed: sco.passed }
+    }),
+  }))
+  const evidence = {
+    ...(state.route ? { scormRoute: state.route } : {}),
+    ...(packageEvidence.length ? { packages: packageEvidence } : {}),
+    ...(xapiActivities.length ? { xapiActivities: xapiActivities.map(activity => ({ activity: activity.id, launch: activity.launch, registration: activity.registration, revision: assignment.course_revision_id, rule: activity.rule })) } : {}),
+    ...(externalTools.length ? { externalTools: externalTools.map(tool => ({ resource: tool.resource, lineitem: tool.lineitem, result: tool.result, revision: assignment.course_revision_id })) } : {}),
+    lessons: state.lessons.map(lesson => lesson.id), quizAttempt: quiz?.id ?? null, practicalAttempt: practical?.id ?? null,
+    ...(state.attendance.record ? { attendance: state.attendance.record.id } : {}),
+  }
   return await recordCompletion(env, actor, { assignment: assignment.id, learner: assignment.learner_id, course: assignment.course_id, revision: assignment.course_revision_id, assessmentRevision: assessment?.id ?? null, method: assessment ? 'assessed' : 'lessons', evidence, renewalDays: assignment.renewal_days })
 }
 

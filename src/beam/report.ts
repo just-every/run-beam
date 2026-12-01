@@ -1,3 +1,4 @@
+import { assignmentLessonCounts } from './packages/alternatives'
 // Flow 13's progress report: every assignment (and every completion recorded
 // without one, such as offline attendance) with its exact revision, lessons,
 // quiz attempts, practical decision, completion, certificate and expiry. The
@@ -69,8 +70,7 @@ export async function trainingReport(env: Bindings, actor: Actor, filters: Filte
       a.status AS assignmentStatus, a.due_at AS dueAt, a.timezone, a.reason, a.access_opens_at AS accessOpensAt, a.access_closes_at AS accessClosesAt,
       (SELECT json_object('days', SUM(e.days), 'reason', (SELECT x.reason FROM beam_access_extensions x WHERE x.assignment_id = a.id ORDER BY x.extended_at DESC, x.rowid DESC LIMIT 1), 'by', (SELECT xm.name FROM beam_access_extensions x JOIN beam_members xm ON xm.id = x.extended_by WHERE x.assignment_id = a.id ORDER BY x.extended_at DESC, x.rowid DESC LIMIT 1), 'count', COUNT(*))
         FROM beam_access_extensions e WHERE e.assignment_id = a.id HAVING COUNT(*) > 0) AS extension,
-      (SELECT COUNT(*) FROM beam_lesson_progress p WHERE p.assignment_id = a.id) AS lessonsDone,
-      (SELECT COUNT(*) FROM beam_lesson_revisions l WHERE l.course_revision_id = a.course_revision_id) AS lessonsTotal,
+      ${assignmentLessonCounts('r')},
       (SELECT COUNT(*) FROM beam_attempts t WHERE t.assignment_id = a.id AND t.kind = 'quiz' AND t.reset_id IS NULL) AS quizAttempts,
       (SELECT MAX(CASE WHEN t.max_score > 0 THEN t.score * 100 / t.max_score END) FROM beam_attempts t WHERE t.assignment_id = a.id AND t.kind = 'quiz' AND t.reset_id IS NULL) AS bestPercent,
       (SELECT MAX(t.passed) FROM beam_attempts t WHERE t.assignment_id = a.id AND t.kind = 'quiz' AND t.reset_id IS NULL) AS quizPassed,

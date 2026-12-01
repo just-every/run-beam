@@ -6,10 +6,11 @@ import type { Bindings } from '../../auth.server'
 import { dashboardAuthority, type Actor } from '../actor'
 import { requireAccess } from '../access'
 import { all, commit, insist, newId, now, one, stmt, type Row } from '../core'
-import { loadAssignment, prerequisiteMet, tryComplete } from '../learning'
+import { loadAssignment, prerequisiteMet, satisfiedScormAlternatives, tryComplete } from '../learning'
 import type { Input } from '../input'
 import { requireCourseRole } from '../units'
 import { packageRecord, revisionPackages } from './catalog'
+import { alternativeFor, scormAlternatives } from './alternatives'
 import { applyRuntime, initialState, outcome, sessionSeconds, totalTime } from './state'
 import type { PackageManifest } from './types'
 
@@ -45,12 +46,23 @@ export async function launchPackage(env: Bindings, actor: Actor, input: Input) {
     requireAccess(assignment)
     insist(await prerequisiteMet(env, assignment), 'prerequisite_incomplete', 409)
     insist(await one(env, 'SELECT 1 FROM beam_revision_packages WHERE course_revision_id=? AND package_id=?', assignment.course_revision_id, pkg.id), 'package_not_assigned', 403)
+    const alternatives = scormAlternatives(assignment.scorm_alternatives_json).filter(alternative => alternative.package === pkg.id)
+    insist(!alternatives.length || assignment.scorm_route, 'scorm_route_required', 409)
+    const substitutes = assignment.scorm_route === 'native_alternative' ? alternatives : []
+    insist(!alternativeFor(substitutes, pkg.id, scoId), 'scorm_activity_replaced', 409)
     const runs = await all(env, 'SELECT * FROM beam_package_runs WHERE assignment_id=? AND package_id=?', assignment.id, pkg.id)
-    const satisfied = (id: string) => { const prior = manifest.scos.find(item => item.id === id); const run = runs.find(item => item.sco_id === id); return !!prior && !!run && (outcome(manifest.standard, prior, JSON.parse(run.state_json)).passed && outcome(manifest.standard, prior, JSON.parse(run.state_json)).completed) }
+    const satisfiedSubstitutes = substitutes.length ? await satisfiedScormAlternatives(env, assignment, pkg.id) : new Set<string>()
+    const satisfied = (id: string) => {
+      if (satisfiedSubstitutes.has(id)) return true
+      const prior = manifest.scos.find(item => item.id === id), run = runs.find(item => item.sco_id === id)
+      if (!prior || !run) return false
+      const result = outcome(manifest.standard, prior, JSON.parse(run.state_json))
+      return result.passed && result.completed
+    }
     insist(sco.prerequisites.every(satisfied), 'sco_prerequisite_incomplete', 409)
     const position = manifest.scos.indexOf(sco)
     if (manifest.sequencing?.flow && !manifest.sequencing.choice) {
-      for (const prior of manifest.scos.slice(0, position)) insist(await one(env, 'SELECT 1 FROM beam_package_sessions s JOIN beam_package_runs r ON r.id=s.run_id WHERE r.assignment_id=? AND r.package_id=? AND r.sco_id=? AND s.ended_at IS NOT NULL', assignment.id, pkg.id, prior.id), 'sco_sequence_incomplete', 409)
+      for (const prior of manifest.scos.slice(0, position)) insist(satisfiedSubstitutes.has(prior.id) || await one(env, 'SELECT 1 FROM beam_package_sessions s JOIN beam_package_runs r ON r.id=s.run_id WHERE r.assignment_id=? AND r.package_id=? AND r.sco_id=? AND s.ended_at IS NOT NULL', assignment.id, pkg.id, prior.id), 'sco_sequence_incomplete', 409)
     }
     if (manifest.sequencing?.forwardOnly) insist(!runs.some(run => manifest.scos.findIndex(item => item.id === run.sco_id) > position), 'sco_forward_only', 409)
     run = runs.find(run => run.sco_id === scoId) ?? null
@@ -132,7 +144,10 @@ export async function saveRuntime(env: Bindings, actor: Actor, input: Input) {
       const target = navigationTarget(pkg.manifest, sco.id, state['adl.nav.request'])
       if (target?.exit) next = `/app/learn/${run!.assignment_id}`
       else if (target?.sco) next = (await launchPackage(env, actor, RuntimeInput.of({ package: pkg.id, assignment: run!.assignment_id, sco: target.sco }))).href
-    } catch (error) { navigationError = error instanceof Error ? error.message : 'package_navigation_not_available' }
+    } catch (error) {
+      if (error instanceof Error && error.message === 'scorm_activity_replaced') next = `/app/learn/${run!.assignment_id}`
+      else navigationError = error instanceof Error ? error.message : 'package_navigation_not_available'
+    }
   }
   return { version: expected + 1, ...outcome(pkg.manifest.standard, sco, state), completion, next, navigationError }
 }

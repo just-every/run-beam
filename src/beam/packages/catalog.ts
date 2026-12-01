@@ -43,7 +43,11 @@ export async function importPackage(env: Bindings, actor: Actor, input: Input) {
   return { id, course: course.id, draftVersion: edited.draftVersion, manifest }
 }
 export async function removePackage(env: Bindings, actor: Actor, input: Input) {
-  return editDraft(env, actor, input, 'package.remove', draft => { draft.packages = (draft.packages ?? []).filter(id => id !== input.text('package')) })
+  const packageId = input.text('package')
+  return editDraft(env, actor, input, 'package.remove', draft => {
+    draft.packages = (draft.packages ?? []).filter(id => id !== packageId)
+    draft.scormAlternatives = draft.scormAlternatives?.filter(alternative => alternative.package !== packageId)
+  })
 }
 export async function revisionPackages(env: Bindings, revision: string): Promise<(Row & { manifest: PackageManifest })[]> {
   return (await all(env, 'SELECT p.* FROM beam_revision_packages r JOIN beam_packages p ON p.id=r.package_id WHERE r.course_revision_id=? ORDER BY r.position', revision)).map(row => ({ ...row, manifest: JSON.parse(row.manifest_json) as PackageManifest }))

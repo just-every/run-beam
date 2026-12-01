@@ -10,18 +10,20 @@ import { BeamError, all, insist, newId, now, one, stmt } from './core'
 import { revisionDetail, type SurveyQuestion } from './courses'
 import type { Input } from './input'
 import { MIN_ANSWERS } from './questions'
+import { lessonsForScormRoute } from './packages/alternatives'
 
 export async function surveyState(env: Bindings, assignment: string, questions: SurveyQuestion[]) {
   return { questions, answered: !!questions.length && !!await one(env, 'SELECT 1 FROM beam_survey_takers WHERE assignment_id = ?', assignment) }
 }
 
 export async function answerSurvey(env: Bindings, actor: Actor, input: Input) {
-  const assignment = await one(env, 'SELECT id, course_revision_id FROM beam_assignments WHERE id = ? AND learner_id = ?', input.text('assignment'), actor.id)
+  const assignment = await one(env, 'SELECT id, course_revision_id, scorm_route FROM beam_assignments WHERE id = ? AND learner_id = ?', input.text('assignment'), actor.id)
   insist(assignment, 'assignment_not_found', 404)
-  const { survey, lessons } = await revisionDetail(env, assignment.course_revision_id)
+  const { survey, lessons, scormAlternatives } = await revisionDetail(env, assignment.course_revision_id)
   insist(survey.length, 'no_survey', 409)
-  const done = await one<{ n: number }>(env, 'SELECT COUNT(*) AS n FROM beam_lesson_progress WHERE assignment_id = ?', assignment.id)
-  insist((done?.n ?? 0) >= lessons.length, 'lessons_incomplete', 409)
+  insist(assignment.scorm_route || !scormAlternatives.length, 'scorm_route_required', 409)
+  const done = new Set((await all<{ lesson_revision_id: string }>(env, 'SELECT lesson_revision_id FROM beam_lesson_progress WHERE assignment_id = ?', assignment.id)).map(row => row.lesson_revision_id))
+  insist(lessonsForScormRoute(lessons, scormAlternatives, assignment.scorm_route).every(lesson => done.has(lesson.id)), 'lessons_incomplete', 409)
   const answers = survey.map(item => {
     if (item.kind === 'text') return input.text(`s_${item.id}`, { max: 4000, optional: true }) || null
     return input.integer(`s_${item.id}`, { min: 1, max: 5, optional: true })

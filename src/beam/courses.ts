@@ -1,6 +1,7 @@
 import { assertMicrosoftSources, assertMicrosoftRevision } from './microsoft/rights'
 import { normaliseSequence, revisionSequence, type Sequence } from './microlearning'
 import { packageRecord, revisionPackages } from './packages/catalog'
+import { alternativeFor, scormAlternatives, type ScormAlternative } from './packages/alternatives'
 import { revisionXapi } from './packages/xapi-catalog'
 import { markLocaleSourceChange } from './course-locales'
 // Flow 3: editable courses with one version-checked draft; submission freezes
@@ -22,6 +23,7 @@ export type { Question } from './question-types'
 export interface Draft {
   sequence?: Sequence
   packages?: string[]
+  scormAlternatives?: ScormAlternative[]
   xapiActivities?: string[]
   title: string
   summary: string
@@ -89,7 +91,26 @@ export async function normaliseDraft(env: Bindings, value: unknown, course: stri
   }
   const packages = draft.packages ?? []
   insist(Array.isArray(packages) && packages.length <= 20 && packages.every(id => typeof id === 'string'), 'invalid_packages')
-  for (const id of packages) insist((await packageRecord(env, id)).course_id === course, 'package_course_mismatch', 403)
+  const packageRecords = new Map<string, Awaited<ReturnType<typeof packageRecord>>>()
+  for (const id of new Set(packages)) {
+    const pkg = await packageRecord(env, id)
+    insist(pkg.course_id === course, 'package_course_mismatch', 403)
+    packageRecords.set(id, pkg)
+  }
+  const alternatives: ScormAlternative[] = []
+  const proposedAlternatives = draft.scormAlternatives ?? []
+  insist(Array.isArray(proposedAlternatives) && proposedAlternatives.length <= 60, 'invalid_scorm_alternatives')
+  for (const alternative of proposedAlternatives) {
+    insist(alternative && typeof alternative.package === 'string' && typeof alternative.sco === 'string'
+      && typeof alternative.barrier === 'string' && alternative.barrier.trim() && alternative.barrier.length <= 1000
+      && Array.isArray(alternative.lessons) && alternative.lessons.length <= lessons.length, 'invalid_scorm_alternative')
+    const pkg = packageRecords.get(alternative.package)
+    insist(pkg && pkg.standard !== 'cmi5' && pkg.manifest.scos.some(sco => sco.id === alternative.sco), 'scorm_activity_not_in_draft')
+    insist(!alternativeFor(alternatives, alternative.package, alternative.sco), 'duplicate_scorm_alternative')
+    const ids = [...new Set(alternative.lessons)]
+    insist(ids.every(id => lessons.filter(lesson => lesson.id === id).length === 1), 'alternative_lesson_not_in_draft')
+    alternatives.push({ package: alternative.package, sco: alternative.sco, barrier: alternative.barrier.trim(), lessons: ids })
+  }
   const xapiActivities = draft.xapiActivities ?? []
   insist(Array.isArray(xapiActivities) && xapiActivities.length <= 20 && xapiActivities.every(id => typeof id === 'string'), 'invalid_xapi_activities')
   for (const id of xapiActivities) insist(await one(env, 'SELECT 1 FROM beam_xapi_activities WHERE id=? AND course_id=?', id, course), 'xapi_activity_course_mismatch', 403)
@@ -121,7 +142,8 @@ export async function normaliseDraft(env: Bindings, value: unknown, course: stri
     practical = { instructions: draft.practical.instructions.trim(), assessor: draft.practical.assessor }
   }
   const sequence = normaliseSequence(draft.sequence, lessons)
-  return { ...(sequence ? { sequence } : {}), ...(xapiActivities.length ? { xapiActivities: [...new Set(xapiActivities)] } : {}), ...(packages.length ? { packages: [...new Set(packages)] } : {}), title: draft.title.trim(), summary: draft.summary.trim(), lessons, questions, passPercent, maxAttempts, timeLimitMinutes, practical, attendancePercent, drawCount, shuffle: draft.shuffle === true, feedback, assessor: practical ? null : assessor, survey }
+  insist(!sequence?.days.some(day => alternatives.some(alternative => alternative.lessons.includes(day.lesson))), 'alternative_lesson_in_sequence')
+  return { ...(sequence ? { sequence } : {}), ...(xapiActivities.length ? { xapiActivities: [...new Set(xapiActivities)] } : {}), ...(packages.length ? { packages: [...new Set(packages)] } : {}), ...(alternatives.length ? { scormAlternatives: alternatives } : {}), title: draft.title.trim(), summary: draft.summary.trim(), lessons, questions, passPercent, maxAttempts, timeLimitMinutes, practical, attendancePercent, drawCount, shuffle: draft.shuffle === true, feedback, assessor: practical ? null : assessor, survey }
 }
 
 const toolResources = (draft: Draft) => new Set(draft.lessons.flatMap(lesson => (lesson.blocks ?? []).flatMap(block => block.kind === 'lti' ? [block.resource] : [])))
@@ -202,7 +224,19 @@ export const removeLesson = (env: Bindings, actor: Actor, input: Input) => editD
   const id = input.text('lesson')
   insist(draft.lessons.some(lesson => lesson.id === id), 'lesson_not_found', 404)
   draft.lessons = draft.lessons.filter(lesson => lesson.id !== id)
+  for (const alternative of draft.scormAlternatives ?? []) alternative.lessons = alternative.lessons.filter(lesson => lesson !== id)
 })
+
+export function saveScormAlternative(env: Bindings, actor: Actor, input: Input) {
+  const packageId = input.text('package'), sco = input.text('sco', { max: 1000 })
+  return editDraft(env, actor, input, 'package.alternative', draft => {
+    const alternatives = draft.scormAlternatives ?? []
+    draft.scormAlternatives = alternatives.filter(alternative => alternative.package !== packageId || alternative.sco !== sco)
+    if (!input.flag('remove')) {
+      draft.scormAlternatives.push({ package: packageId, sco, barrier: input.text('barrier', { max: 1000 }), lessons: input.list('lessons') })
+    }
+  }, { package: packageId, sco, remove: input.flag('remove') })
+}
 
 export const moveLesson = (env: Bindings, actor: Actor, input: Input) => editDraft(env, actor, input, 'course.lesson.move', draft => {
   const index = draft.lessons.findIndex(lesson => lesson.id === input.text('lesson'))
@@ -264,6 +298,15 @@ export async function submitForReview(env: Bindings, actor: Actor, input: Input)
   insist(input.integer('draftVersion', { min: 1, max: 1_000_000 }) === course.draft_version, 'stale_draft', 409, { draftVersion: course.draft_version })
   const draft = await normaliseDraft(env, course.draft, course.id)
   insist(draft.lessons.length > 0 || draft.packages?.length || draft.xapiActivities?.length, 'lessons_required')
+  const alternatives = draft.scormAlternatives ?? []
+  if (alternatives.length) {
+    insist(alternatives.every(alternative => alternative.lessons.length > 0), 'scorm_alternative_lessons_required')
+    insist(draft.questions.length > 0, 'scorm_alternative_quiz_required')
+    const alternateLessons = new Set(alternatives.flatMap(alternative => alternative.lessons))
+    insist(draft.lessons.every(lesson => !alternateLessons.has(lesson.id) ||
+      ((lesson.body.trim() || lesson.blocks?.length) && !lesson.blocks?.some(block => block.kind === 'lti' || block.kind === 'embed'))),
+    'scorm_alternative_native_content_required')
+  }
   insist(draft.questions.length === 0 || (draft.passPercent !== null && draft.maxAttempts !== null), 'quiz_rules_required')
   insist(!draft.drawCount || draft.drawCount <= draft.questions.length, 'draw_exceeds_bank')
   insist(!draft.drawCount || draft.drawCount >= draft.questions.filter(question => question.always).length, 'draw_below_always_asked')
@@ -275,8 +318,11 @@ export async function submitForReview(env: Bindings, actor: Actor, input: Input)
   const id = newId(), number = (latest?.number ?? 0) + 1
   const assessed = draft.questions.length > 0 || draft.practical
   const lessonIds = new Map(draft.lessons.map(lesson => [lesson.id, newId()]))
+  const reviewedAlternatives = alternatives.length
+    ? JSON.stringify(alternatives.map(alternative => ({ ...alternative, lessons: alternative.lessons.map(lesson => lessonIds.get(lesson)!) })))
+    : null
   await commit(env, [
-    stmt(env, "INSERT INTO beam_course_revisions (id, course_id, number, title, summary, draft_version, state, submitted_by, submitted_at, attendance_percent, survey_json) VALUES (?, ?, ?, ?, ?, ?, 'in_review', ?, ?, ?, ?)", id, course.id, number, draft.title, draft.summary, course.draft_version, actor.id, now(), draft.attendancePercent ?? null, draft.survey?.length ? JSON.stringify(draft.survey) : null),
+    stmt(env, "INSERT INTO beam_course_revisions (id, course_id, number, title, summary, draft_version, state, submitted_by, submitted_at, attendance_percent, survey_json, scorm_alternatives_json) VALUES (?, ?, ?, ?, ?, ?, 'in_review', ?, ?, ?, ?, ?)", id, course.id, number, draft.title, draft.summary, course.draft_version, actor.id, now(), draft.attendancePercent ?? null, draft.survey?.length ? JSON.stringify(draft.survey) : null, reviewedAlternatives),
     ...(draft.sequence ? [stmt(env, 'INSERT INTO beam_revision_sequences VALUES(?,?)', id, JSON.stringify({ ...draft.sequence, days: draft.sequence.days.map(day => ({ ...day, lesson: lessonIds.get(day.lesson) })) }))] : []),
     ...(draft.xapiActivities ?? []).map((activityId, position) => stmt(env, 'INSERT INTO beam_revision_xapi(course_revision_id,activity_id,position) VALUES(?,?,?)', id, activityId, position)),
     ...(draft.packages ?? []).map((packageId, position) => stmt(env, 'INSERT INTO beam_revision_packages(course_revision_id,package_id,position) VALUES(?,?,?)', id, packageId, position)),
@@ -305,6 +351,11 @@ export async function decideRevision(env: Bindings, actor: Actor, input: Input) 
     return { id: revision.id, state: 'returned' }
   }
   insist(decision === 'publish', 'invalid_decision')
+  const alternatives = scormAlternatives(revision.scorm_alternatives_json)
+  if (alternatives.length) {
+    insist(revision.reviewer_id === actor.id, 'named_reviewer_required', 403)
+    insist(input.flag('scormAlternativesApproved'), 'scorm_alternative_approval_required', 409)
+  }
   await assertMicrosoftRevision(env, revision.id)
   const reassignment = input.text('reassignment', { optional: true }) || 'none'
   insist(['none', 'open', 'everyone'].includes(reassignment), 'invalid_reassignment')
@@ -313,7 +364,8 @@ export async function decideRevision(env: Bindings, actor: Actor, input: Input) 
     stmt(env, "UPDATE beam_course_revisions SET state = 'superseded' WHERE course_id = ? AND state = 'published' AND id NOT IN (SELECT revision_id FROM beam_course_locales WHERE revision_id IS NOT NULL)", revision.course_id),
     stmt(env, "UPDATE beam_course_revisions SET state = 'published', reviewed_by = ?, reviewed_at = ?, review_note = ?, reassignment = ?, self_reviewed = ? WHERE id = ? AND state = 'in_review'", actor.id, now(), note || null, reassignment, self, revision.id),
     stmt(env, 'UPDATE beam_courses SET published_revision_id = ? WHERE id = ?', revision.id, revision.course_id),
-  ], { actor, action: 'revision.publish', subject: revision.id, detail: { reassignment, previous: revision.published_revision_id, selfReviewed: self === 1 } })
+  ], { actor, action: 'revision.publish', subject: revision.id, detail: { reassignment, previous: revision.published_revision_id, selfReviewed: self === 1,
+    ...(alternatives.length ? { scormAlternativesApproved: true } : {}) } })
   await markLocaleSourceChange(env, { course: revision.course_id, baseRevision: revision.id })
   const reassigned = revision.published_revision_id ? await reassignAfterPublish(env, actor, revision.course_id, revision.id, reassignment, dueDays) : 0
   // AGENT-004: retraining the named reviewer required on a source change.
@@ -340,7 +392,7 @@ export async function revisionDetail(env: Bindings, id: string) {
   const lessons = (await all(env, 'SELECT id, position, title, body, source_version_ids, blocks_json FROM beam_lesson_revisions WHERE course_revision_id = ? ORDER BY position', id)).map(lesson => ({ id: lesson.id, position: lesson.position, title: lesson.title, body: lesson.body, sources: JSON.parse(lesson.source_version_ids) as string[], blocks: JSON.parse(lesson.blocks_json) as Block[] }))
   await assertMicrosoftSources(env, lessons)
   const assessment = await one(env, 'SELECT * FROM beam_assessment_revisions WHERE course_revision_id = ?', id)
-  return { revision, lessons, sequence: await revisionSequence(env, id), xapiActivities: await revisionXapi(env, id), packages: await revisionPackages(env, id), survey: revision.survey_json ? JSON.parse(revision.survey_json) as SurveyQuestion[] : [], assessment: assessment ? { ...assessment, questions: JSON.parse(assessment.questions_json) as Question[] } as Row & { questions: Question[] } : null }
+  return { revision, lessons, sequence: await revisionSequence(env, id), xapiActivities: await revisionXapi(env, id), packages: await revisionPackages(env, id), scormAlternatives: scormAlternatives(revision.scorm_alternatives_json), survey: revision.survey_json ? JSON.parse(revision.survey_json) as SurveyQuestion[] : [], assessment: assessment ? { ...assessment, questions: JSON.parse(assessment.questions_json) as Question[] } as Row & { questions: Question[] } : null }
 }
 
 export async function courseDetail(env: Bindings, actor: Actor, id: string) {
