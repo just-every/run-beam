@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
 import { emittedWorker } from './runtime.mjs'
 import { configurationCheck } from './configuration.mjs'
 
-const worker = await emittedWorker()
+const clock = Date.now()
+const worker = await emittedWorker({ clock })
 const { origin, vars } = worker
 const post = (path, body, cookie) => worker.fetch(path, { method: 'POST', headers: { origin, 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) })
 try {
@@ -74,8 +75,103 @@ try {
   assert.equal((await worker.fetch('/auth/session', { headers: { cookie } })).status, 401, 'OPS-007: replaying the old cookie is refused')
   assert.equal((await worker.fetch('/auth/session', { headers: { cookie: freshCookie } })).status, 200, 'OPS-007: signing out the old session leaves the fresh session live')
   console.log('Email-link sign-in passed against the emitted Worker: claim, mailed link, confirmation, session; OPS-007 partial qualification: mail refusal, safe fresh-link recovery, isolated session revocation')
+  if (!process.env.BEAM_WORKER_CHECKOUT) await languageCheck(freshCookie)
 } finally {
   await worker.close()
+}
+
+async function languageCheck(ownerCookie) {
+  const email = 'learner@example.test'
+  const invited = await post('/api/beam/person.invite', { email, name: 'Learner', roles: ['learner'] }, ownerCookie)
+  assert.equal(invited.status, 200, 'LEARN-017: owner invites a learner')
+  const invitation = worker.linkFor(email)
+  assert.ok(invitation, 'LEARN-017: learner receives their invitation')
+  assert.equal((await post('/auth/confirm', { token: invitation.searchParams.get('token') })).status, 303)
+
+  const form = (path, fields) => worker.fetch(path, {
+    method: 'POST', headers: { origin }, body: new URLSearchParams(fields),
+  })
+  const hidden = (html, name) => {
+    const value = html.match(new RegExp(`<input[^>]+name="${name}"[^>]+value="([^"]*)"`))?.[1]
+    assert.ok(value, `LEARN-017: form carries ${name}`)
+    return value
+  }
+  const action = (html, path) => {
+    const target = [...html.matchAll(/<form[^>]+action="([^"]+)"/g)]
+      .map(([, href]) => new URL(href.replaceAll('&amp;', '&'), origin))
+      .find(url => url.origin === origin && url.pathname === path)
+    assert.ok(target, `LEARN-017: page offers ${path}`)
+    return target
+  }
+  const page = async (path, lang, status = 200) => {
+    const result = await worker.fetch(path)
+    assert.equal(result.status, status, 'LEARN-017: public page responds')
+    const html = await result.text()
+    assert.ok(html.includes(`<html lang="${lang}"`), `LEARN-017: page language is ${lang}`)
+    return html
+  }
+  async function requestLink(html, lang, copy) {
+    const before = worker.mails.length
+    const sent = await form(action(html, '/auth/magic-link'), { email, returnTo: hidden(html, 'returnTo') })
+    assert.equal(sent.status, 303)
+    const receipt = await page(sent.headers.get('location'), lang)
+    assert.match(receipt, /role="status"/)
+    assert.match(receipt.match(/role="status">([^<]+)/)?.[1] ?? '', copy)
+    assert.equal(worker.mails.length, before + 1)
+    const mail = worker.mails.at(-1)
+    assert.deepEqual(mail.to, [email])
+    assert.match(mail.subject, copy)
+    assert.ok(copy.test(mail.text), `LEARN-017: plain-text email is in ${lang}`)
+    assert.ok(mail.html.includes(`<html lang="${lang}"`) && copy.test(mail.html), `LEARN-017: HTML email is in ${lang}`)
+    const link = worker.linkFor(email)
+    assert.ok(link && link.origin === origin, 'LEARN-017: email links to this installation')
+    return link
+  }
+  async function confirmation(link, lang, copy) {
+    const html = await page(link, lang)
+    assert.ok(copy.test(html), `LEARN-017: confirmation is in ${lang}`)
+    return { target: action(html, '/auth/confirm'), fields: { token: hidden(html, 'token') } }
+  }
+  async function signInAndRefuseReplay({ target, fields }, returnTo) {
+    const confirmed = await form(target, fields)
+    assert.equal(confirmed.status, 303)
+    assert.equal(confirmed.headers.get('location'), returnTo)
+    const cookie = confirmed.headers.getSetCookie().map(line => line.split(';')[0]).join('; ')
+    const session = await worker.fetch('/auth/session', { headers: { cookie } })
+    assert.equal(session.status, 200)
+    assert.equal((await session.json()).operator.email, email)
+    const replay = await post('/auth/confirm', { token: fields.token })
+    assert.equal(replay.status, 400, 'LEARN-017: a used link cannot sign in again')
+    assert.equal(replay.headers.getSetCookie().length, 0)
+  }
+
+  const english = await page('/signin?returnTo=%2Fapp%2Fcatalog', 'en-US')
+  assert.match(english, /sign.in/i)
+  const choice = english.match(/href="([^"]+)" lang="es-US"/)?.[1]
+  assert.ok(choice, 'LEARN-017: sign-in offers US Spanish')
+  const englishLink = await requestLink(english, 'en-US', /sign.in/i)
+  await signInAndRefuseReplay(await confirmation(englishLink, 'en-US', /sign.in/i), '/app/catalog')
+
+  const spanish = await page(new URL(choice.replaceAll('&amp;', '&'), `${origin}/signin`), 'es-US')
+  assert.equal(hidden(spanish, 'returnTo'), '/app/catalog')
+  assert.match(spanish, /sesión/i)
+  const spanishLink = await requestLink(spanish, 'es-US', /sesión/i)
+  const expiredForm = await confirmation(spanishLink, 'es-US', /confirmar/i)
+  await worker.setClock(clock + 24 * 60 * 60 * 1000)
+  const expiredPost = await form(expiredForm.target, expiredForm.fields)
+  assert.equal(expiredPost.status, 400, 'LEARN-017: a form left open past expiry refuses to sign in')
+  assert.equal(expiredPost.headers.getSetCookie().length, 0)
+  assert.match(await expiredPost.text(), /<html lang="es-US"/)
+
+  const expired = await page(spanishLink, 'es-US', 400)
+  assert.match(expired, /venc/i)
+  assert.doesNotMatch(expired, /<form[^>]+action="\/auth\/confirm[?"]/)
+  const recovery = expired.match(/<a class="action" href="([^"]+)"/)?.[1]
+  assert.ok(recovery?.startsWith('/signin'), 'LEARN-017: the expired page offers a fresh link')
+  const recovered = await page(recovery, 'es-US')
+  const freshLink = await requestLink(recovered, 'es-US', /sesión/i)
+  await signInAndRefuseReplay(await confirmation(freshLink, 'es-US', /confirmar/i), hidden(recovered, 'returnTo'))
+  console.log('LEARN-017 passed: English and Spanish learner sign-in, expired-link recovery, and one-time confirmation')
 }
 
 if (!process.env.BEAM_WORKER_CHECKOUT) {
