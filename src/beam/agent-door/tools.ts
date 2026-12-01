@@ -1,11 +1,14 @@
 import type { Bindings } from '../../auth.server.ts'
 import { ToolRefusal, type ToolContext, type ToolDefinition } from '../../modules/agent-door/index.ts'
-import { BeamError } from '../core.ts'
+import { BeamError, insist } from '../core.ts'
+import { assignTeamEnrollment, requireEnrollmentTeam, teamEnrollment, type TeamEnrollment } from '../assignments.ts'
+import { Input } from '../input.ts'
 import { actorFor } from './actor.ts'
 import { nativeFacts } from './tool-facts.ts'
 import { admitNative, runNative } from './tool-native.ts'
 import { nativeRecord, nativeSummary, nativeTargetFor } from './tool-records.ts'
-import { toolSpecs } from './tool-specs.ts'
+import { requireLocalMaterial } from './tool-material.ts'
+import { toolSpecs, type ToolSpec } from './tool-specs.ts'
 
 export { toolSpecs, legacyMcpScopes } from './tool-specs.ts'
 
@@ -20,10 +23,57 @@ async function refusal<T>(operation: () => Promise<T>): Promise<T> {
   }
 }
 
+function enrollmentTool(env: Bindings, spec: ToolSpec): ToolDefinition {
+  // The door instance is request-local. Reuse the snapshot from classification
+  // for the approval summary and check it again before the native write.
+  const plans = new Map<string, TeamEnrollment>()
+  async function resolve(args: Record<string, unknown>, actor: Awaited<ReturnType<typeof actorFor>>) {
+    const plan = await teamEnrollment(env, actor, Input.of(args))
+    await requireLocalMaterial(env, spec, { revisions: [plan.revision, ...new Set(plan.learners.map(learner => learner.revision))] })
+    return plan
+  }
+  return {
+    ...spec,
+    target: args => ({ kind: 'beam.team', id: String(args.team) }),
+    classify: (args, ctx, completed) => refusal(async () => {
+      const actor = await actorFor(env, ctx, spec.name)
+      if (completed) {
+        await requireEnrollmentTeam(env, actor, String(args.team))
+        return [...completed]
+      }
+      const plan = await resolve(args, actor)
+      // When approval is attempted after the last learner leaves, let the
+      // shared door compare the empty roster to the saved policy evidence.
+      insist(plan.learners.length || ctx.approvers.length, 'learners_required')
+      plans.set(ctx.operationId, plan)
+      return [{ class: 'standard', facts: { measure: plan.learners.length } }]
+    }),
+    summary: (_args, ctx) => {
+      const plan = plans.get(ctx.operationId)!
+      return {
+        target: { id: plan.team, name: plan.teamName },
+        items: [
+          `Course: ${plan.title} (${plan.course}), published revision ${plan.revision}`,
+          `Due ${plan.dueDate} at ${plan.dueTime} (${plan.timezone})`,
+          ...plan.learners.map(learner => `${learner.name} (${learner.id}), revision ${learner.revision}`),
+        ],
+      }
+    },
+    run: (args, ctx) => refusal(async () => {
+      const actor = await actorFor(env, ctx, spec.name)
+      const approved = plans.get(ctx.operationId)
+      const current = await resolve(args, actor)
+      insist(approved && JSON.stringify(current) === JSON.stringify(approved), 'approval_evidence_changed', 409)
+      return { result: await assignTeamEnrollment(env, actor, approved) }
+    }),
+  }
+}
+
 /** The shared door supplies policy, pause, named approval, replay and audit.
  * Native Beam services remain the sole authority and mutation chokepoints. */
 export function createTools(env: Bindings): ToolDefinition[] {
   return toolSpecs.map(spec => {
+    if (spec.name === 'beam.enrollment.assign_team') return enrollmentTool(env, spec)
     const { action: _action, view: _view, record: _record, material: _material, privacy: _privacy, draft: _draft, ...metadata } = spec
     const authorized = async (args: Record<string, unknown>, ctx: ToolContext) => {
       const actor = await actorFor(env, ctx, spec.name)

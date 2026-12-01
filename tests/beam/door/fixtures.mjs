@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { prepareCourse } from './course-fixture.mjs'
-import { installation, nativeHttp } from './native.mjs'
+import { futureDay, installation, nativeHttp } from './native.mjs'
 import { prepareDiagnosis, prepareQuestions, prepareWork } from './work-fixture.mjs'
 
 // Each policy round receives fresh native course, source, proposal, question,
@@ -24,6 +24,7 @@ export default async function prepareFixtures(context) {
     values: {
       identity: { owner: state.owner, reviewer: state.reviewer.id, learners: state.learners.map(person => person.id), team: state.team, jobRole: state.jobRole },
       ...content, ...work, questions: { id: questions.id },
+      enrollment: { dueDate: futureDay(14) },
       diagnosis: diagnosis.diagnosis, intervention: diagnosis.intervention, outcome: diagnosis.outcome, path: { id: path.id },
       draftProposal: {
         course: content.course.id, draftVersion: content.course.draftVersion,

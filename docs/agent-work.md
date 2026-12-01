@@ -1,4 +1,4 @@
-Your own AI agent can prepare work in Beam. Its preparation stays separate from publishing, assigning learning and deciding assessments. People use the existing Beam screens to decide prepared work. Model-assisted features have their own owner-configured provider and consent requirements; this agent door does not authorize provider calls.
+Your own AI agent can prepare work in Beam and enroll a managed team in published training. People use the existing Beam screens to decide prepared work. Model-assisted features have their own owner-configured provider and consent requirements; this agent door does not authorize provider calls.
 
 ## What an agent can prepare
 
@@ -13,15 +13,30 @@ Your own AI agent can prepare work in Beam. Its preparation stays separate from 
 
 ## Give your agent access
 
-Connect an MCP client to this installation's `/mcp` endpoint, supporting MCP 2026-07-28 and 2025-11-25. `/api/beam/mcp` is an alias of the same shared door. The bounded surface exposes existing preparation jobs and the existing scoped material search, report and course-proposal jobs. Each call still checks the sponsoring person's current Beam roles, content rights and team scope. A credential cannot add authority its sponsor lacks.
+Connect an MCP client to this installation's `/mcp` endpoint, supporting MCP 2026-07-28 and 2025-11-25. `/api/beam/mcp` is an alias of the same shared door. The bounded surface exposes preparation, team enrollment and the existing scoped material search, report and course-proposal jobs. Each call still checks the sponsoring person's current Beam roles, content rights and team scope. A credential cannot add authority its sponsor lacks.
 
 On a paired installation, Business supplies the short-lived, audience-bound credential after its person-to-account mapping is in place. Local compatibility credentials remain narrowly scoped: a preparation credential issued from an ordinary email-link or OIDC session lasts no more than an hour or its parent session, and signing out or removing access revokes it. An application credential keeps only its existing named MCP jobs and teams. Neither grants publication, assessment decisions, people administration, provider access or policy control. Dev and review sessions cannot issue preparation credentials. Keep bearer credentials private and separate from browser cookies. The existing JSON preparation API remains described in [AGENTS.md](https://github.com/just-every/run-beam/blob/main/AGENTS.md).
 
-The owner must explicitly choose the company policy on `/agents` before agent preparation can run; no disposition is preset. Preparation REST calls use the same shared invocation policy as MCP calls. An unset policy returns `policy_unset` and a setup link without changing learning state. A policy can allow preparation to run, add it to review, hold it for exact approval or block it. An approval of an MCP preparation call permits that preparation only; it does not approve the resulting native proposal or publish the draft.
+The owner must explicitly choose the company policy on `/agents` before agent work can run; no disposition is preset. Preparation REST calls use the same shared invocation policy as MCP calls. An unset policy returns `policy_unset` and a setup link without changing learning state. A policy can allow preparation to run, add it to review, hold it for exact approval or block it. An approval of an MCP preparation call permits that preparation only; it does not approve the resulting native proposal or publish the draft.
 
 Use **Agents** for the shared policy, invocation audit, pending approvals and review feed. Only a signed-in person can answer policy questions, approve exact saved work, mark it reviewed, or pause and resume agents. **Pause agents** stops agent calls; ordinary human learning and the separate native automation controls retain their own behavior. A mutating tool requires an `idempotency_key`; reuse it for the same work after an interrupted response. Reusing it with changed arguments is a conflict. Where a tool exposes `expected_revision`, stale work must be prepared again against the current revision.
 
-The agent door runtime is pinned to Base `2135c394939f4a737adabdc8003b0e667b31ac5a`, with the released `@runeditrun/rer` 0.2.91 CLI. The declared Core journey passed all 3,651 BASE-AGENT points through normal `rer verify` on 29 October 2026. The runtime also passed the focused native sponsor-recovery journey. The broader ct surface remains partial. Record resources, prompts, events and subscriptions are undeclared and return a typed capability refusal. Publication, enrollment, native decisions, automation and provider tools remain outside this preparation registry. The full ct learning-coordinator week, its broader native job catalogue, optional families, provider budgets and stranger-specialist acceptance remain work in the contract. Multi-sponsor Business delivery, mail edges, resource refresh, timed and queued lifecycles, dual host and owner-native administration are unscoped by this subset.
+The agent door runtime is pinned to Base `2135c394939f4a737adabdc8003b0e667b31ac5a`, with the released `@runeditrun/rer` 0.2.91 CLI. The declared Core journey passed all 3,651 BASE-AGENT points through normal `rer verify` on 29 October 2026. The runtime also passed the focused native sponsor-recovery journey. The broader ct surface remains partial. Record resources, prompts, events and subscriptions are undeclared and return a typed capability refusal. Publication, assessment and proposal decisions, automation and provider tools remain outside this registry. The full ct learning-coordinator week, its broader native job catalogue, optional families, provider budgets and stranger-specialist acceptance remain work in the contract. Multi-sponsor Business delivery, mail edges, resource refresh, timed and queued lifecycles, dual host and owner-native administration are unscoped by this subset.
+
+## Enroll a team
+
+A manager’s agent calls `beam.enrollment.assign_team` through `/mcp` with
+`{ team, course, dueDate, dueTime?, timezone?, idempotency_key }`. Use the team
+and course IDs from `beam.people.list` and `beam.courses.list`. Supply a
+calendar date as YYYY-MM-DD. Beam defaults to 17:00 in the business time zone.
+
+Beam uses the current team roster, excluding terminated and erased learners.
+The policy sees the number of eligible learners. If it asks for approval,
+**Agents** shows the learner list, their published course revisions and the
+deadline. Approval executes that exact work. If the roster or a revision
+changes while the request is held, make a fresh call with a new key and review
+its details again. An identical replay returns the saved result. Any existing
+open assignment for the same learner and course keeps its revision and deadline.
 
 ## MCP tool inventory
 
@@ -44,6 +59,7 @@ schemas under the current credential and policy.
 | `beam.revision.read` | Read | `standard` | `BEAM-03`, `BEAM-07` |
 | `beam.source.read` | Read | `standard` | `BEAM-02` |
 | `beam.people.list` | Read | `sensitive` | `BEAM-01`, `ORG-004` |
+| `beam.enrollment.assign_team` | Write | `standard` | `BEAM-05`, `SURFACE-002`, `SURFACE-003` |
 | `beam.paths.list` | Read | `standard` | `BEAM-04` |
 | `beam.report.read` | Read | `sensitive` | `BEAM-13`, `BEAM-17`, `REPORT-001`, `CONNECT-016` |
 | `beam.proposals.list` | Read | `sensitive` | `AGENT-001` |

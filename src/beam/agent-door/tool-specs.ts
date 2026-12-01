@@ -1,5 +1,5 @@
 import type { ToolDefinition } from '../../modules/agent-door/index.ts'
-import { array, choice, draftVersion, editing, flag, id, integer, listOutput, nullable, object, recordOutput, text } from './schema.ts'
+import { array, choice, date, draftVersion, editing, flag, id, integer, listOutput, nullable, object, recordOutput, text, time } from './schema.ts'
 import { blockSchema, draftProposal } from './schema-draft.ts'
 import { outcomeSchema, preparationSchema } from './schema-preparation.ts'
 
@@ -37,6 +37,8 @@ export const toolSpecs: ToolSpec[] = [
   read('revision.read', 'Read an immutable revision', 'Read exact revision lessons, citations and assessment rules within native course authority.', 'revisions/:id', ['BEAM-03', 'BEAM-07'], object({ id }), { material: true, record: { kind: 'revision', argument: 'id' } }),
   { ...read('source.read', 'Read source bytes', 'Read checksummed immutable source bytes through the native source-file custody check; encoded as base64 inert data.', 'source-files/:id', ['BEAM-02'], object({ id }), { material: true, record: { kind: 'source_version', argument: 'id' } }), outputSchema: object({ id, filename: text(200), mediaType: text(200), size: integer(1, 25_000_000), sha256: text(64), base64: text(34_000_000) }) },
   read('people.list', 'Read scoped people', 'Read people and teams under current native manager authority. Personal directory records are sensitive.', 'people', ['BEAM-01', 'ORG-004'], object({}), { privacy: 'people' }),
+  { ...spec('enrollment.assign_team', 'Enroll a team', 'Assign the current published course to the eligible learners of one managed team. Existing open assignments are kept.', ['BEAM-05', 'SURFACE-002', 'SURFACE-003'],
+    object({ team: id, course: id, dueDate: date, dueTime: time, timezone: text(200) }, ['team', 'course', 'dueDate']), { material: true }), readOnly: false },
   read('paths.list', 'List role paths', 'Read native paths and their immutable revisions as a manager.', 'paths', ['BEAM-04'], object({}), {}, true),
   read('report.read', 'Read the training report', 'Read scoped personal training records and totals. Native expired-attempt closure still applies; no assessment decision tool is exposed.', 'report', ['BEAM-13', 'BEAM-17', 'REPORT-001', 'CONNECT-016'], object({ team: id, course: id, status: choice('all', 'open', 'overdue', 'completed', 'expiring', 'deferred', 'exempt', 'missing') }, []), { privacy: 'report' }),
   read('proposals.list', 'List prepared work', 'Read the sponsor’s visible prepared work, reasons, exclusions and human decisions.', 'proposals', ['AGENT-001'], object({ state: choice('waiting', 'approved', 'declined') }, []), { privacy: 'proposals' }, true),

@@ -331,11 +331,11 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "e14d956db35a4f19c7e3e547c5774dd2323ca66eeb93849e22a03971b30a7ce3",
+      "sha256": "3bfcb8fa13bbc00e39e514aa32623b0152acc0f6f9c5f0a56eb62caba2464151",
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "5a17690ba77690485ace568b8948f04ff50ebc81e01108fca4daecbe8eae188e",
+      "sha256": "dd48f1b78feebbb40cba75a368e2a860517ff3e95aa5fddf2dade44635d766a0",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -343,7 +343,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "edaa81bafd6c7dd7bb1d635e1c77bb02add7b3ad8124e36d700050f5463380b4",
+      "sha256": "8110fe05eaf53df5ad52153e45f1d3fbc271944373f61eb47b75201a6922e96b",
       "executable": false
     },
     "base-copies.json": {
@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "600103dc1bdf7b223ba387d03129ef2cc493a583e3590bb9c47815c9b52632fb",
+      "sha256": "03307ccf5569383d56e4d42e206b860429b7b30aa88b6c33098816b4fd533a30",
       "executable": false
     },
     "DEMO.md": {
@@ -379,7 +379,7 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "a6422fc56ae8a4c90c94a1a1641ee44d71f658e514f102289bc8a85a80e87e6d",
+      "sha256": "6f27914cca07b654be139934e173f03f72a73d62a9b2978a405626923bd5355f",
       "executable": false
     },
     "docs/assign.md": {
@@ -2263,11 +2263,11 @@
       "executable": false
     },
     "src/beam/agent-door/tool-specs.ts": {
-      "sha256": "a34a823cc3e36764d193017a45ee32df6a3c272aa53ba3a377bd1f2f6605000b",
+      "sha256": "a923fea053a94db7c0a00ea4afdeef444ee21f3c2d640800c83a8eee13382eac",
       "executable": false
     },
     "src/beam/agent-door/tools.ts": {
-      "sha256": "fbf114539df8499cdea0dd1b4e493662fa62211743bf678172927f55e5197fd7",
+      "sha256": "16b64e38e76fdc71cc3e83c81bf2543b424bf18183b109af15589d067497e07b",
       "executable": false
     },
     "src/beam/agent-work.ts": {
@@ -2291,7 +2291,7 @@
       "executable": false
     },
     "src/beam/assignments.ts": {
-      "sha256": "a99c89f1c0fa1855937eef8a54764201714ee4fb070abf307f07cc0e63f2c4a2",
+      "sha256": "6ac09c9e73237250cd72f728728a6484a92cc4ca73e99c2170ece0a116f075c0",
       "executable": false
     },
     "src/beam/attendance.ts": {
@@ -5787,7 +5787,7 @@
       "executable": false
     },
     "tests/beam/door/fixtures.mjs": {
-      "sha256": "5fa9e34ff8682912024b479cfad436bd37e171962eff600414bc30a47db06185",
+      "sha256": "743654250ddeeda7e59f110ef5c10530b88f91d281eb7f32ab759d4786f76901",
       "executable": false
     },
     "tests/beam/door/journey.mjs": {

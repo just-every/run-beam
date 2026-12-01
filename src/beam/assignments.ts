@@ -6,7 +6,7 @@ import { moveOpenAssignments } from './moves'
 import type { Bindings } from '../auth.server'
 import { accessRule, enrolmentWindow, type Window } from './access'
 import { isManager, requireRole, type Actor } from './actor'
-import { all, commit, insist, newId, now, one, stmt } from './core'
+import { all, auditVia, commit, insist, newId, now, one, stmt } from './core'
 import type { Input } from './input'
 import { requireBusiness } from './people'
 import { DAY, addDays, localDate, validTimezone, zonedInstant } from './time'
@@ -34,26 +34,59 @@ export interface NewAssignment {
   dueDays?: number
 }
 
+async function publishedCourse(env: Bindings, id: string) {
+  const course = await one<{ published_revision_id: string | null; retired_at: number | null; title: string }>(env, 'SELECT published_revision_id, retired_at, title FROM beam_courses WHERE id = ?', id)
+  insist(course, 'course_not_found', 404)
+  insist(course.published_revision_id, 'course_not_published', 409)
+  insist(!course.retired_at, 'course_retired', 409, { course: id, title: course.title })
+  return { title: course.title, revision: course.published_revision_id }
+}
+
+async function assignmentRow(env: Bindings, item: NewAssignment, revision: string) {
+  await assertMicrosoftRevision(env, revision)
+  const dueAt = zonedInstant(item.dueDate, item.dueTime, item.timezone)
+  const id = item.id ?? newId(), at = now()
+  const window = item.access ?? await enrolmentWindow(env, item.course, item.pathRevision, at)
+  return { id, item, revision, dueAt, at, window }
+}
+
+type AssignmentRow = Awaited<ReturnType<typeof assignmentRow>>
+
+/** A team plan uses a single guarded statement, so a concurrent roster or publication change cannot split enrollment. */
+async function writeAssignments(env: Bindings, actor: Actor, rows: AssignmentRow[], action: string, guard?: { sql: string; params: unknown[] }) {
+  const data = JSON.stringify(rows)
+  const [inserted, , valid] = await env.DB.batch<{ id: string }>([
+    stmt(env, `INSERT OR IGNORE INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days,
+      due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days)
+      SELECT value->>'$.id', value->>'$.item.learner', value->>'$.item.course', value->>'$.revision',
+        value->>'$.item.pathRevision', value->>'$.item.prerequisite', value->>'$.item.renewalDays',
+        value->>'$.item.dueDate', value->>'$.item.dueTime', value->>'$.item.timezone', value->>'$.dueAt', 'open',
+        value->>'$.item.reason', ?, value->>'$.at', value->>'$.window.opensAt', value->>'$.window.closesAt',
+        value->>'$.window.rule', value->>'$.item.dueAnchor', value->>'$.item.dueDays'
+      FROM json_each(?) ${guard ? `WHERE ${guard.sql}` : ''} RETURNING id`, actor.id, data, ...(guard?.params ?? [])),
+    stmt(env, `INSERT INTO beam_audit (at, actor, action, subject, detail, via)
+      SELECT ?, ?, ?, a.id, value->'$.item', ? FROM json_each(?) JOIN beam_assignments a ON a.id=value->>'$.id'
+      WHERE changes()>0`, now(), actor.id, action, auditVia(actor), data),
+    ...(guard ? [stmt(env, `SELECT 1 WHERE ${guard.sql}`, ...guard.params)] : []),
+  ])
+  insist(!guard || valid.results.length === 1, 'approval_evidence_changed', 409)
+  const written = new Set(inserted.results.map(row => row.id))
+  return {
+    created: rows.filter(row => written.has(row.id)).map(row => row.id),
+    kept: rows.filter(row => !written.has(row.id)).map(({ item }) => `${item.learner}:${item.course}`),
+  }
+}
+
 /** Inserts assignments bound to each course's published revision; an open one for the same learner and course is kept.
  * Each new enrollment runs the AUTO-005 enrollment rules of its course; `depth` counts rule-made steps in a chain. */
 export async function insertAssignments(env: Bindings, actor: Actor, items: NewAssignment[], action: string, depth = 0) {
   const created: string[] = [], kept: string[] = []
   for (const item of items) {
-    const course = await one<{ published_revision_id: string | null; retired_at: number | null; title: string }>(env, 'SELECT published_revision_id, retired_at, title FROM beam_courses WHERE id = ?', item.course)
-    insist(course, 'course_not_found', 404)
-    insist(course.published_revision_id, 'course_not_published', 409)
-    // AUTHOR-005: a retired course is never newly assigned, by any door (person, team, path or renewal).
-    insist(!course.retired_at, 'course_retired', 409, { course: item.course, title: course.title })
-    const revision = await localizedRevision(env, course.published_revision_id, item.learner)
-    await assertMicrosoftRevision(env, revision)
-    const dueAt = zonedInstant(item.dueDate, item.dueTime, item.timezone)
-    const id = item.id ?? newId(), at = now()
-    const window = item.access ?? await enrolmentWindow(env, item.course, item.pathRevision, at)
-    const [result] = await env.DB.batch([
-      stmt(env, "INSERT OR IGNORE INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", id, item.learner, item.course, revision, item.pathRevision ?? null, item.prerequisite ?? null, item.renewalDays ?? null, item.dueDate, item.dueTime, item.timezone, dueAt, item.reason, actor.id, at, window.opensAt, window.closesAt, window.rule, item.dueAnchor ?? null, item.dueDays ?? null),
-      stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, action, id, JSON.stringify(item)),
-    ])
-    ;(result.results.length === 1 ? created : kept).push(result.results.length === 1 ? id : `${item.learner}:${item.course}`)
+    const course = await publishedCourse(env, item.course)
+    const revision = await localizedRevision(env, course.revision, item.learner)
+    const result = await writeAssignments(env, actor, [await assignmentRow(env, item, revision)], action)
+    created.push(...result.created)
+    kept.push(...result.kept)
   }
   for (const id of created) await followOn(env, 'enrollment', { assignment: id }, depth)
   return { created, kept }
@@ -70,20 +103,64 @@ async function learnersFrom(env: Bindings, input: Input) {
   return [...learners]
 }
 
+async function assignmentDue(env: Bindings, input: Input) {
+  const business = await requireBusiness(env)
+  const timezone = input.text('timezone', { optional: true }) || business.timezone
+  insist(validTimezone(timezone), 'invalid_timezone')
+  const dueDate = input.text('dueDate'), dueTime = input.text('dueTime', { optional: true }) || '17:00'
+  return { dueDate, dueTime, timezone, dueAt: zonedInstant(dueDate, dueTime, timezone) }
+}
+
 export async function assignCourse(env: Bindings, actor: Actor, input: Input) {
   insist(permits(actor, 'enrollment'), 'forbidden', 403)
-  const business = await requireBusiness(env)
   const course = input.text('course')
   // A learning administrator enrolls only their units' people in their units' courses (ORG-002); an enrollment
   // permission (ORG-010) reaches any course for its own people.
   if (!actor.grants.enrollment) await requireCourseRole(env, actor, course, 'manager')
-  const timezone = input.text('timezone', { optional: true }) || business.timezone
-  insist(validTimezone(timezone), 'invalid_timezone')
-  const dueDate = input.text('dueDate'), dueTime = input.text('dueTime', { optional: true }) || '17:00'
-  zonedInstant(dueDate, dueTime, timezone)
+  const { dueDate, dueTime, timezone } = await assignmentDue(env, input)
   const learners = await learnersFrom(env, input)
   for (const learner of learners) requireLearnerScope(actor, learner, 'enrollment')
   return await insertAssignments(env, actor, learners.map(learner => ({ learner, course, dueDate, dueTime, timezone, reason: 'assigned' })), 'assignment.create')
+}
+
+const teamLearners = `SELECT m.id, m.name FROM beam_team_members tm JOIN beam_members m ON m.id=tm.member_id
+  WHERE tm.team_id=? AND m.employment<>'terminated' AND m.erased_at IS NULL AND m.erasure_pending=0`
+
+export async function requireEnrollmentTeam(env: Bindings, actor: Actor, team: string) {
+  requireRole(actor, 'manager')
+  requireTeamScope(actor, team, 'enrollment')
+  const row = await one<{ name: string }>(env, 'SELECT name FROM beam_teams WHERE id=?', team)
+  insist(row, 'team_not_found', 404)
+  return row
+}
+
+export async function teamEnrollment(env: Bindings, actor: Actor, input: Input) {
+  const team = input.text('team'), course = input.text('course')
+  const teamRow = await requireEnrollmentTeam(env, actor, team)
+  const published = await publishedCourse(env, course)
+  const due = await assignmentDue(env, input)
+  const members = await all<{ id: string; name: string }>(env, `${teamLearners} ORDER BY m.id`, team)
+  const learners = await Promise.all(members.map(async ({ id, name }) => ({
+    id, name, revision: await localizedRevision(env, published.revision, id),
+  })))
+  return { team, teamName: teamRow.name, course, ...published, ...due, learners }
+}
+
+export type TeamEnrollment = Awaited<ReturnType<typeof teamEnrollment>>
+
+export async function assignTeamEnrollment(env: Bindings, actor: Actor, plan: TeamEnrollment) {
+  const { team, course, revision, dueDate, dueTime, timezone, learners } = plan
+  const rows = await Promise.all(learners.map(learner => assignmentRow(env, {
+    learner: learner.id, course, dueDate, dueTime, timezone, reason: 'assigned',
+  }, learner.revision)))
+  const result = await writeAssignments(env, actor, rows, 'assignment.create', {
+    sql: `EXISTS (SELECT 1 FROM beam_courses WHERE id=? AND published_revision_id=? AND retired_at IS NULL)
+      AND (? OR EXISTS (SELECT 1 FROM beam_team_managers WHERE team_id=? AND member_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)))
+      AND (SELECT json_group_array(id) FROM (SELECT id FROM (${teamLearners}) ORDER BY id))=?`,
+    params: [course, revision, Number(actor.owner), team, actor.id, now(), team, JSON.stringify(learners.map(learner => learner.id))],
+  })
+  for (const id of result.created) await followOn(env, 'enrollment', { assignment: id })
+  return result
 }
 
 export async function createPath(env: Bindings, actor: Actor, input: Input) {

@@ -118,10 +118,10 @@ Every preparation write needs an `idempotency_key`; include it alongside the
 payloads below and reuse it only for the identical work. Draft edits retain
 their native `draftVersion` checks.
 
-This is a bounded CORE adoption for existing preparation actions/reads and
-the three existing application MCP jobs. Resources, prompts, events and
+This is a bounded CORE adoption for preparation actions and reads, team
+enrollment, and the three existing application MCP jobs. Resources, prompts, events and
 subscriptions are undeclared and return typed capability refusals. Publication,
-assessment and proposal decisions, enrollment, workforce administration,
+assessment and proposal decisions, workforce administration,
 automation and provider tools remain outside the registry. Full Core coverage,
 the specialist week and provider budgets remain contract gaps. The exact
 tool names, possible classes and clause mappings are in
@@ -148,8 +148,15 @@ native reader's authority. They can also read permitted `impact/:id` and
 blocks, questions, assessment rules and surveys, submit drafts for review,
 create course-draft and source-impact proposals, and prepare `agent.propose`,
 `diagnosis.prepare` and `outcome.plan` work.
-They cannot decide proposals, publish, assign, record completions, administer
-people, issue more credentials, or use any form/auth route.
+Managers can call `beam.enrollment.assign_team` through `/mcp` with
+`{ team, course, dueDate, dueTime?, timezone?, idempotency_key }` for a team
+they currently manage. The default due time is 17:00 in the business time zone.
+An approval on `/agents` binds the eligible learners, their resolved published
+revisions and the deadline. Use a new key for a fresh request after a change.
+Existing open assignments keep their original revision and deadline.
+
+Proposal decisions, publication, completions, people administration, credential
+issuance and forms still require their existing human or application authority.
 
 Humans retain the broader JSON reads and actions below. Publication is the
 exception: only the human publication form `/app/do/revision.decide` publishes,

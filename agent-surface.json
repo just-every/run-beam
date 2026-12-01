@@ -104,6 +104,19 @@
       ]
     },
     {
+      "name": "beam.enrollment.assign_team",
+      "scope": "beam.enrollment.assign_team",
+      "readOnly": false,
+      "classes": [
+        "standard"
+      ],
+      "clauses": [
+        "BEAM-05",
+        "SURFACE-002",
+        "SURFACE-003"
+      ]
+    },
+    {
       "name": "beam.paths.list",
       "scope": "beam.paths.list",
       "readOnly": true,
@@ -2291,6 +2304,39 @@
         "id": {
           "$fixture": "course",
           "pointer": "/id"
+        }
+      }
+    },
+    {
+      "id": "enroll_team",
+      "tool": "beam.enrollment.assign_team",
+      "args": {
+        "team": {
+          "$fixture": "identity",
+          "pointer": "/team"
+        },
+        "course": {
+          "$fixture": "course",
+          "pointer": "/id"
+        },
+        "dueDate": {
+          "$fixture": "enrollment",
+          "pointer": "/dueDate"
+        }
+      },
+      "expect": [
+        {
+          "class": "standard",
+          "facts": {
+            "measure": 3
+          }
+        }
+      ],
+      "target": {
+        "kind": "beam.team",
+        "id": {
+          "$fixture": "identity",
+          "pointer": "/team"
         }
       }
     }
