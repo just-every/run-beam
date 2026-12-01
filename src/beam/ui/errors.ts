@@ -125,6 +125,7 @@ const ERRORS: Record<string, string> = {
   already_registered: "you are already registered for this session. It is listed in your agenda.",
   already_waitlisted: "you are already on this session’s waitlist. Check Sessions for your place or seat offer.",
   no_open_offer: "you have no current seat offer for this session. Check Sessions for your waitlist status.",
+  session_registration_changed: "your registration or waitlist status changed. Check Sessions and try again.",
   not_registered: "you are not registered or waitlisted for this session. Reload Sessions to see your agenda.",
   registration_closed: "registration for this session has closed. Choose another available session.",
   no_survey: "this course has no survey. Return to the course to continue learning.",

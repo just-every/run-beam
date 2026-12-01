@@ -11,7 +11,7 @@ export async function seatsCheck() {
 }
 
 async function checkSeats(f, start) {
-  const { api, h, cookies, ids, course } = f
+  const { api, h, cookies, ids, course, request } = f
   const hour = 3_600_000, minute = 60_000
   const tick = () => h.scheduled('*/5 * * * *')
   const overlappingTicks = async () => assert.deepEqual((await Promise.all([tick(), tick()])).map(run => run.outcome), ['ok', 'ok'])
@@ -75,7 +75,7 @@ async function checkSeats(f, start) {
   assert.deepEqual([state.registered, state.offered, state.waiting], [2, 0, 1])
   const kinds = async role => (await api(role, 'sessions')).history.filter(row => row.session === forkliftSession).map(row => row.kind)
   assert.deepEqual([await kinds('learner'), await kinds('author'), await kinds('reviewer')], [['registered', 'left'], ['waitlisted', 'offered', 'offer_expired'], ['waitlisted', 'offered', 'accepted']])
-  assert.deepEqual(state.history.map(row => [row.learner, row.kind]), [[ids.learner, 'registered'], [ids.assessor, 'registered'], [ids.author, 'waitlisted'], [ids.reviewer, 'waitlisted'], [ids.other, 'waitlisted'], [ids.learner, 'left'], [ids.author, 'offered'], [ids.author, 'offer_expired'], [ids.reviewer, 'offered'], [ids.reviewer, 'accepted']])
+  assert.deepEqual(state.history.map(row => [row.learnerName, row.kind]), [['learner', 'registered'], ['assessor', 'registered'], ['author', 'waitlisted'], ['reviewer', 'waitlisted'], ['other', 'waitlisted'], ['learner', 'left'], ['author', 'offered'], ['author', 'offer_expired'], ['reviewer', 'offered'], ['reviewer', 'accepted']])
   assert.ok((await page('/app/sessions', 'owner')).includes('Roster history'))
 
   // After the registration deadline nobody new registers or joins the waitlist.
@@ -102,7 +102,7 @@ async function checkSeats(f, start) {
   assert.deepEqual([state.registered, state.waiting, state.capacity], [3, 1, 3])
   await api('learner', 'session.seats', { session: ladderSession, capacity: 5 }, 403)
 
-  // Change the policy while an offer is held. On expiry, skip the now-closed assignment and assign by due date.
+  // Change the policy while an offer is held. On expiry, skip learners whose assignment or access was removed.
   const replacementSession = (await api('owner', 'session.schedule', { ...when, course: ladder.id, title: 'Ladder refresher', capacity: 1, policy: 'offer', order: 'due', offerHours: 1 })).id
   for (const person of people) await api(person, 'session.register', { session: replacementSession })
   await api('learner', 'session.leave', { session: replacementSession })
@@ -110,14 +110,32 @@ async function checkSeats(f, start) {
   assert.equal(held.state, 'offered')
   await api('owner', 'session.seats', { session: replacementSession, capacity: 1, policy: 'assign', order: 'due' })
   await api('owner', 'assignment.cancel', { assignment: ladderAssignments.reviewer, reason: 'No longer needs the refresher.' })
+  await api('owner', 'person.access', { member: ids.author, status: 'inactive' })
   await h.setClock(held.offerExpiresAt)
   await overlappingTicks()
   await h.setClock(held.offerExpiresAt + minute)
   state = await session(replacementSession)
-  assert.deepEqual([state.registered, state.offered, state.waiting, state.full], [1, 0, 1, true])
-  assert.deepEqual(state.history.filter(row => row.at >= held.offerExpiresAt).map(row => [row.learner, row.kind, row.at]), [
-    [ids.other, 'offer_expired', held.offerExpiresAt], [ids.reviewer, 'closed', held.offerExpiresAt], [ids.author, 'assigned', held.offerExpiresAt],
+  assert.deepEqual([state.registered, state.offered, state.waiting, state.full], [1, 0, 0, true])
+  assert.deepEqual(state.history.filter(row => row.at >= held.offerExpiresAt).map(row => [row.learnerName, row.kind, row.at]), [
+    ['other', 'offer_expired', held.offerExpiresAt], ['reviewer', 'closed', held.offerExpiresAt],
+    ['author', 'closed', held.offerExpiresAt], ['assessor', 'assigned', held.offerExpiresAt],
   ])
-  assert.ok((await api('author', 'sessions')).agenda.some(row => row.id === replacementSession))
-  assert.ok((await page('/app/sessions', 'author')).includes('Moved from the waitlist into the session'))
+  assert.ok((await api('assessor', 'sessions')).agenda.some(row => row.id === replacementSession))
+  assert.ok((await page('/app/sessions', 'assessor')).includes('Moved from the waitlist into the session'))
+
+  const leave = () => request('/api/beam/session.leave', { role: 'assessor', body: { session: replacementSession } })
+  const departures = (await Promise.all([leave(), leave()])).sort((a, b) => a.status - b.status)
+  assert.equal(departures[0].status, 200)
+  assert.ok([404, 409].includes(departures[1].status))
+  state = await session(replacementSession)
+  assert.equal(state.registered, 0)
+  assert.deepEqual(state.history.filter(row => row.learner === ids.assessor).map(row => row.kind), ['waitlisted', 'assigned', 'left'])
+
+  const register = () => request('/api/beam/session.register', { role: 'assessor', body: { session: replacementSession } })
+  const bookings = (await Promise.all([register(), register()])).sort((a, b) => a.status - b.status)
+  assert.deepEqual(bookings.map(result => result.status), [200, 409])
+  assert.equal(bookings[0].data.outcome, 'registered')
+  assert.equal(bookings[1].data.error, 'already_registered')
+  state = await session(replacementSession)
+  assert.deepEqual([state.registered, state.waiting], [1, 0])
 }

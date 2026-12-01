@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "9911ddc39821defa7cb7cd6ae3484d6b965de92045f7b79d7b36bea86493dca9",
+      "sha256": "3b00c1b3a63b19ba375cdb7b32c4343e1d5a6ac0861114fe5434c9244d14afda",
       "executable": false
     },
     "DEMO.md": {
@@ -2603,7 +2603,7 @@
       "executable": false
     },
     "src/beam/learning.ts": {
-      "sha256": "ee4c9a5150954360f30c24a4789c5b6b3c50407d75a146f11a1d1bae544dde14",
+      "sha256": "8f25dce990caa3c9f8abd616a8af09ade67a7e531bc0ec07d8b2a052e2d965ba",
       "executable": false
     },
     "src/beam/lesson-tables.ts": {
@@ -2927,7 +2927,7 @@
       "executable": false
     },
     "src/beam/registrations.ts": {
-      "sha256": "18b91388445ec27e1a1c38e10a43f6a5f7fd77582ac1099a816fcb43507f62f4",
+      "sha256": "9243657cc6e980d4839ba93ccc5aefb3b6c7d111b12d5114708b8e562b2b6d1b",
       "executable": false
     },
     "src/beam/renewal-notice-content.ts": {
@@ -3183,7 +3183,7 @@
       "executable": false
     },
     "src/beam/ui/errors.ts": {
-      "sha256": "50ee7e1d8448191eb1f638ed106bdae3107c3d02a318499cc76c5f3323c11b7c",
+      "sha256": "28c093025e328f468b6893eba2cf620464f24a4b532e657db0a4b93236a9bc43",
       "executable": false
     },
     "src/beam/ui/evidence.ts": {
@@ -6215,7 +6215,7 @@
       "executable": false
     },
     "tests/beam/regression-seats.mjs": {
-      "sha256": "9ab99192ece4f9d1f075cd9e21d484721e1ae415c47046b40781bab47e449412",
+      "sha256": "a2136bf24a423cce7dfd66e9c5482d4c43e337e12e7cd5d973c4814f07fe764f",
       "executable": false
     },
     "tests/beam/regression-skills.mjs": {

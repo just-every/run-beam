@@ -36,9 +36,12 @@ export async function loadAssignment(env: Bindings, actor: Actor, id: string, { 
   return assignment
 }
 
+export const currentCompletion = (learner: string, course: string, at: string) =>
+  `SELECT 1 FROM beam_completions WHERE learner_id = ${learner} AND course_id = ${course} AND (expires_at IS NULL OR expires_at > ${at})`
+
 export async function prerequisiteMet(env: Bindings, assignment: any) {
   if (!assignment.prerequisite_course_id) return true
-  return !!await one(env, 'SELECT 1 FROM beam_completions WHERE learner_id = ? AND course_id = ? AND (expires_at IS NULL OR expires_at > ?)', assignment.learner_id, assignment.prerequisite_course_id, now())
+  return !!await one(env, currentCompletion('?', '?', '?'), assignment.learner_id, assignment.prerequisite_course_id, now())
 }
 
 async function progress(env: Bindings, assignment: any) {
