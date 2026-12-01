@@ -1,7 +1,6 @@
-# Learning data export
-
 The owner opens **Settings → Data export → Download learning data**. This is
-open-format interchange (OPS-002); use `rer export` for an installation backup.
+open-format interchange (OPS-002). For a restorable archive, use the
+[backup guide](/docs/backup).
 The file is ordinary UTF-8 JSON and needs no Beam library to read. Keep it private.
 
 `format` identifies `beam.learning-export.v1`. `exportedAt` is a UTC ISO timestamp.
@@ -13,7 +12,7 @@ their stored values; fields ending in `_id` join those IDs. Embedded JSON fields
 parsed independently. Integer timestamps are Unix milliseconds; calendar-day
 strings and named IANA time zones retain their stored meaning. Null means absent.
 
-The inventory covers the directory and teams; every course draft, published and
+The inventory covers the directory and teams, plus the course catalog folders and tags; every course draft, published and
 superseded revision, lesson, source version and assessment rule; paths and
 requirements; assignments, progress and reset history; every quiz/practical
 attempt, answer and assessor decision (including reset attempts); signature and

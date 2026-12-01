@@ -1,37 +1,77 @@
-Beam exports durable learning records to an archive you keep and restores them into a fresh copy. Private tutor questions and answered caches are deliberately excluded.
+Beam has two export paths. Use an installation archive to keep a restorable
+copy. Use [Learning data export](/docs/data-export) when moving records to a
+different system or reading them without Beam.
 
-## Export
+## Back up a local installation
 
-Stop Beam first, then export:
+Stop dev or preview if running, pause writes, and run from the installation's
+checkout. Use a new filename for each archive.
 
 ```sh
-rer dev --stop
-rer export --output exports/beam.rer
+rer export --output exports/beam-before-upgrade.rer
+git rev-parse HEAD
+git status --short
 ```
 
-The archive holds durable Beam records (your business, people and teams, sources and every version, courses and revisions, paths, assignments, progress, attempts, decisions, completions, certificates, imported history and the audit trail) and every stored file. It excludes tutor questions and answers, sign-in accounts, sessions, authentication secrets and private settings. Tutor source grants restore disabled and require a fresh owner grant; model and OCR connections require fresh provisioning and consent. Keep it somewhere safe: it contains your staff's names, email addresses and records.
+Keep the archive, its integrity receipt, the exact source commit and any
+uncommitted business source changes. Store private runtime configuration
+separately so you can reconfigure providers. Keep these materials in protected
+storage outside any served or tracked directories. An archive contains staff
+records, evidence and retained original files.
 
-Save archives in the `exports` folder or anywhere outside the Beam folder. Beam refuses to write one where it would be served to visitors.
+The archive includes durable business settings (including the employee portal
+theme), the directory, courses, assignments, revision history, completions,
+audit and import journals, plus retained content-addressed files. App branding
+in `src/branding.json` comes from source. Sign-in accounts, sessions, provider
+secrets and private configuration do not travel with the archive. Some
+short-lived or private records, including tutor questions and answers, are
+excluded. Restored grants for features such as application credentials and
+report links keep their history and require reissue. Export's receipt lists its
+exclusions. This command covers the local installation. Verify hosted resource
+coverage separately before relying on a hosted backup.
 
-## Restore
+## Restore into a fresh copy
 
-Restore into an empty copy of Beam, such as a fresh clone on a new computer:
+Start with a fresh clone at the source commit you recorded, including your
+business changes. Install dependencies and import **before** running setup,
+starting dev, or configuring this copy. Keep the source installation intact
+while you verify the restore.
 
 ```sh
-npx -y @runeditrun/rer install just-every/run-beam --dir beam
-cd beam
-mkdir -p exports && cp /path/to/your/beam.rer exports/
-rer import --input exports/beam.rer --yes
-rer setup --owner-email you@example.com
+rer install
+rer import --input /private/backups/beam-before-upgrade.rer --yes
+rer export --output exports/beam-restore-check.rer
+rer setup --owner-email owner@example.com
 rer dev
 ```
 
-The import checks the archive and restores it all at once, or not at all; it refuses a copy that already holds data. `rer setup` makes you the owner of the restored copy, and `rer dev` opens it signed in. Finish setup again: the confirmation belongs to each installation, not the archive.
+Compare the portable record and file inventories in the two export receipts
+and review differences against the exclusions and restore policy. Archive
+metadata and restored access state can differ. Finish first-run confirmation,
+then open a few known records and download a source or evidence file. Compare
+its SHA-256 with the original. Check your business settings, course
+categories, rule revisions and scoped reports. Reinvite a staff member and
+verify both their access and a boundary they should still have. Keep the
+pre-restore archive until those checks pass.
+
+If your installation processed erasure after the backup, supply the later
+trusted archive from the same installation using `--journal`. See the
+[restore command contract](https://github.com/just-every/run-beam/blob/main/SEED-COMMAND-CONTRACT.md#commands-and-flags)
+for compatibility and legacy recovery flags. Import validates the archive and
+refuses a populated destination. Keep that data and use a separate checkout
+for the restore.
 
 ## Let your staff back in
 
-Because archives carry no sign-in accounts, every restored staff member shows **Needs an invitation** on **People**. Press **Restore access** for each person: Beam sends them an ordinary invitation, and when they sign in their assignments, completions and certificates are all there.
+People whose accounts need reconnecting show **Needs an invitation** on
+**People**. The owner presses **Restore access** and the person accepts the
+fresh invitation. Their assignments, completions and certificates stay with
+the original staff record. For a local recovery drill, use **Sign in as**
+on the keyed dev sign-in screen. A hosted installation needs working mail or
+another provisioned staff sign-in method.
 
 ## Start over
 
-`rer reset --yes` removes all local data, the owner and the private settings from this copy. It cannot be undone: export first if you want the data back. Archives in the `exports` folder are kept.
+`rer reset --yes` removes all local data, the owner and the private settings
+from this copy. Export first if you want the data back. Archives in the
+`exports` folder are kept.

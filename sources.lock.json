@@ -387,7 +387,7 @@
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "b8b713e0bcde2f42d808e1275f7a31cc70ce77977270553ce3c4db9d79cd4063",
+      "sha256": "047e6cad24e9a9ffe4f9c7da7b58717158fce79c97360136361bd4427424cbad",
       "executable": false
     },
     "docs/courses.md": {
@@ -395,7 +395,7 @@
       "executable": false
     },
     "docs/data-export.md": {
-      "sha256": "4321f8fd7b1e54ee9fd4652f9ec18f33796cfb055f387b06a8a8cef059ba28b4",
+      "sha256": "cfdf1f2429b96fa1ac1fe3bdb823788b4f796ef44137bfb067c659a58d97456e",
       "executable": false
     },
     "docs/enterprise-portals.md": {
@@ -435,7 +435,7 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "47111a51d310836046b7541137a6d579a96fd7c76f6a93487d0f4fb3932d1119",
+      "sha256": "7227d6a2fe211f1c85fff1fcd2f9a3533d46d56764c27f324e98ea25d95c361d",
       "executable": false
     },
     "docs/webhooks.md": {
@@ -979,7 +979,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "296e1fc2ba83e1629c6067e91fbd75800b5a599a0927c857c601d6104888d884",
+      "sha256": "89f231efed986158bffbc5e6682ad5eecba6ffbb8da03d9d966afeeefa37ffe5",
       "executable": false
     },
     "package.json": {
@@ -1251,7 +1251,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "9c53d954854fe20a697b2bca890534740e1c8816ed1c62470e6bec5d68d7b308",
+      "sha256": "4f9a3c6f6b13bb2331752a6cc7a7415651f4a154a8e1a071d1866d29181cd322",
       "executable": false
     },
     "release-history/0.1.0.json": {

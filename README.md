@@ -55,7 +55,7 @@ and nothing leaves this computer. Stop `dev` with
 ```sh
 rer verify                                   # build, typecheck, email-link and flow proofs
 rer reset --yes                              # removes local data, owner and settings
-rer export --output exports/installation.rer # every Beam table and stored file
+rer export --output exports/installation.rer # portable records and retained files
 rer import --input exports/installation.rer --yes  # into an empty checkout only
 rer deploy --dry-run                         # validates and builds; no provider request
 rer describe                                 # the commands and flags this checkout supports
@@ -121,6 +121,14 @@ The first move-in kit reads a TalentLMS course list (CSV) and course reports
 to the reviewed preview; imported completions stay labelled as TalentLMS
 history; undo keeps anything a manager reviewed after import. See
 [CONTRACT.md](CONTRACT.md) (BEAM-15).
+
+## Adapt, upgrade and recover
+
+Use the [Fernleaf Field Services example](examples/fernleaf-field-services/)
+to configure a business and verify a second staff member’s access. The
+[upgrade guide](UPGRADING.md) covers rehearsing a release merge with your data.
+Use the [backup guide](docs/backup.md) to recover an installation and
+[Learning data export](docs/data-export.md) to take records and files elsewhere.
 
 ## Documents
 

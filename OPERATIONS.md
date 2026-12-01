@@ -39,18 +39,12 @@ sign-in answers only a request holding the checkout key in `.rer/local/`. Any
 process with access to the machine can read that key and sign in as the owner. Private settings are
 kept in `.dev.vars` with mode 0600 and are not copied into build output.
 
-Local export creates a private archive with an integrity receipt and explicit
-exclusions. Beam's archive holds every `beam_*` table (business, members, teams,
-sources, courses and revisions, paths, assignments, progress, attempts,
-decisions, completions, certificates, notices, proposals, imported history and
-audit), the import kit's `ik_*` journal with retained originals, and every
-object in the `FILES` bucket (source versions and evidence files, keyed by
-SHA-256). Beam has no background jobs. Owner/auth, outbox, bookkeeping, private settings and
-transient runtime state are excluded. Import validates and restores atomically
-into an empty destination; confirmed reset preserves export archives. Run setup
-after restore to establish a fresh owner. Each first-party seed verifies local
-export/import/export equivalence across its supported resources. Remote transfer
-is available only when the adapter declares complete resource coverage.
+Use the [backup and restore guide](docs/backup.md) for the local recovery drill,
+including its archive boundaries and account recovery. Beam's archive policy is
+in `scripts/installer/portability-policy.mjs`; it includes the import kit's
+retained journal and originals, and content-addressed objects in the `FILES`
+bucket. [Learning data export](docs/data-export.md) describes read-only
+interchange. Rehearse new releases with the [upgrade guide](UPGRADING.md).
 
 Preserve ambiguous state and applied migration history. Never place a remote
 credential, owner secret or local resource ID in source. A schema change needs
