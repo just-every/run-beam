@@ -11,7 +11,7 @@
 import type { Bindings } from '../auth.server'
 import type { Actor } from './actor'
 import { commit, insist, newId, now, one, stmt } from './core'
-import { loadCourse } from './courses'
+import { loadCourse, readCourseFolder } from './courses'
 import type { Input } from './input'
 import { requireCourseRole } from './units'
 
@@ -66,7 +66,7 @@ const LANGUAGE = /^[a-z]{2,3}(-[A-Z]{2})?$/
 export async function setCatalog(env: Bindings, actor: Actor, input: Input) {
   const course = await loadCourse(env, input.text('course'))
   await requireCourseRole(env, actor, course.id)
-  const folder = input.text('folder', { optional: true, max: 80 }) || null
+  const folder = readCourseFolder(input)
   const tags = tagList(input.text('tags', { optional: true, max: 1000 }))
   insist(tags.length <= 20 && tags.every(tag => tag.length <= 40), 'invalid_tags')
   const objectives = input.text('objectives', { optional: true, max: 3000 }).split('\n').map(line => line.trim()).filter(Boolean)

@@ -55,14 +55,17 @@ export interface SurveyQuestion { id: string; kind: 'rating' | 'text'; prompt: s
 
 export const emptyDraft = (title: string, summary: string): Draft => ({ title, summary, lessons: [], questions: [], passPercent: null, maxAttempts: null, timeLimitMinutes: null, practical: null, attendancePercent: null, drawCount: null, shuffle: false, feedback: 'attempt', assessor: null, survey: [] })
 
+export const readCourseFolder = (input: Input) => input.text('folder', { optional: true, max: 80 }) || null
+
 export async function createCourse(env: Bindings, actor: Actor, input: Input) {
   const unit = await newCourseUnit(env, actor, input)
   const title = input.text('title', { max: 160 })
   const summary = input.text('summary', { max: 1000, optional: true })
   const reviewer = input.text('reviewer')
+  const folder = readCourseFolder(input)
   insist(await one(env, 'SELECT 1 FROM beam_members WHERE id = ?', reviewer), 'reviewer_not_found', 404)
   const id = newId()
-  await commit(env, [stmt(env, 'INSERT INTO beam_courses (id, title, reviewer_id, created_by, created_at, draft_json, draft_version, unit_id) VALUES (?, ?, ?, ?, ?, ?, 1, ?)', id, title, reviewer, actor.id, now(), JSON.stringify(emptyDraft(title, summary)), unit)], { actor, action: 'course.create', subject: id, detail: { title, reviewer } })
+  await commit(env, [stmt(env, 'INSERT INTO beam_courses (id, title, reviewer_id, created_by, created_at, draft_json, draft_version, unit_id, folder) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)', id, title, reviewer, actor.id, now(), JSON.stringify(emptyDraft(title, summary)), unit, folder)], { actor, action: 'course.create', subject: id, detail: { title, reviewer, folder } })
   return { id, draftVersion: 1 }
 }
 

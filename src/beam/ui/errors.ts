@@ -218,6 +218,7 @@ const ERRORS: Record<string, string> = {
   too_long_number: "the certificate number is too long. Shorten it before submitting.",
   too_long_name: "the name is too long. Shorten it before submitting.",
   too_long_title: "the title is too long. Shorten it before submitting.",
+  too_long_folder: "enter a folder name of 80 characters or fewer.",
   internal_error: "Beam could not finish this request. Reload the page and check the current status before trying again.",
   not_found: "this item is not available to you. Return to My learning and open your current assignment.",
   assignment_not_found: "this assignment is not available to you. Open an assignment from My learning.",

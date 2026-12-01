@@ -52,11 +52,19 @@ export async function reportBlocker(env: Bindings, actor: Actor, input: Input) {
 /** Whoever may cancel this assignment may decide on it (the same authority as assignment.cancel). */
 async function decidable(env: Bindings, actor: Actor, assignmentId: string) {
   insist(permits(actor, 'enrollment'), 'forbidden', 403)
-  const assignment = await one(env, 'SELECT id, learner_id, course_id, status, timezone FROM beam_assignments WHERE id = ?', assignmentId)
+  const assignment = await one(env, 'SELECT a.id, a.learner_id, a.course_id, a.status, a.timezone, c.unit_id FROM beam_assignments a JOIN beam_courses c ON c.id = a.course_id WHERE a.id = ?', assignmentId)
   insist(assignment, 'assignment_not_found', 404)
   if (!actor.grants.enrollment) await requireCourseRole(env, actor, assignment.course_id, 'manager')
   requireLearnerScope(actor, assignment.learner_id, 'enrollment')
   return assignment
+}
+
+/** An exemption can use administrator authority only where that grant reaches the assignment. */
+async function mayExemptAsAdministrator(env: Bindings, actor: Actor, unit: string | null, learner: string) {
+  if (actor.owner || actor.grants.enrollment?.learners.includes(learner)) return true
+  if (!unit || !actor.adminUnits.includes(unit)) return false
+  return !!await one(env, `SELECT 1 FROM beam_team_members m JOIN beam_teams t ON t.id = m.team_id
+    WHERE m.member_id = ? AND t.unit_id IN (SELECT value FROM json_each(?)) LIMIT 1`, learner, JSON.stringify(actor.adminUnits))
 }
 
 /** Defers or exempts one open assignment until the end of a date in the assignment's own zone, within the policy. */
@@ -66,9 +74,7 @@ export async function grantException(env: Bindings, actor: Actor, input: Input) 
   const kind = input.text('kind')
   insist((EXCEPTION_KINDS as readonly string[]).includes(kind), 'invalid_kind')
   const policy = await exceptionPolicy(env)
-  // A manager's own authority exempts only when the owner's policy allows it; administrators always may.
-  const administrator = actor.owner || actor.adminUnits.length > 0 || !!actor.grants.enrollment
-  insist(kind === 'deferral' || administrator || policy.managerExemptions, 'exemption_not_allowed', 403)
+  insist(kind === 'deferral' || policy.managerExemptions || await mayExemptAsAdministrator(env, actor, assignment.unit_id, assignment.learner_id), 'exemption_not_allowed', 403)
   const endsOn = input.text('endsOn', { max: 10 })
   const today = localDate(now(), assignment.timezone)
   const endsAt = zonedInstant(addDays(endsOn, 1), '00:00', assignment.timezone)

@@ -339,7 +339,16 @@
       },
       "originFiles": [
         "export/RUN-LOCALLY.md"
-      ]
+      ],
+      "adapted": {
+        "RUN-LOCALLY.md": "8b925fa5ffaa577df9f2e4ebab6ede8af5155baa"
+      },
+      "acknowledged": {
+        "RUN-LOCALLY.md": {
+          "sha256": "87c3e245abae974cc46f49d103fd7baea7c755f9ce2ff8324e8524193aee1995",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "scripts/delivery/base/artifact.mjs",

@@ -14,10 +14,14 @@ To start Beam again later, run the same line from the same folder, or `cd run-be
 
 `rer dev` installs everything, makes you the owner and prints a link that opens Beam signed in. The link is a key to your copy of Beam: open it on this computer and do not share it.
 
-If you want to choose the owner's email address yourself first, run `npx -y @runeditrun/rer install just-every/run-beam`, then setup from the checkout before `rer dev`:
+If you have a checkout and want to choose the owner's email address, run these
+from its root. The first `rer dev` can take a few minutes to apply migrations,
+warm the app and check owner sign-in with Playwright's headless Chromium.
 
 ```sh
-rer setup --owner-email you@example.com
+rer install
+rer setup --owner-email you@example.com --non-interactive
+rer dev
 ```
 
 ## Finish setup
@@ -30,7 +34,16 @@ US time zones are listed first, and daylight saving time is applied for you. **B
 
 ## Make Beam yours
 
-Under **Business settings → Employee portal theme**, set the primary and accent colours, sign-in heading and text, and email sender display name. Both colours must contrast with white at 4.5:1 or better. Check the colours in the running app. To see the ordinary sign-in wording locally, stop `dev`, run `rer build` and `rer preview`, then open `/signin` at the `RER_READY` origin in a signed-out browser. Dev serves its own local entry at that path. The application name in the browser title and header comes from `APP_NAME` in the initial `rer setup` answers. The business name and time zone are saved independently in **Business settings**.
+At installation, the `APP_NAME` and `PRIMARY_COLOR` answers supply the name in
+the app header and browser title and the initial brand colour. After confirming
+the owner and naming your business, open **Settings → Employee portal theme**
+to change the primary and accent colours, sign-in heading and text, email
+sender display name, logo and favicon. Both colours need at least 4.5:1
+contrast with white text. The theme uses your existing sender mailbox.
+The business name and time zone are saved independently in **Business settings**.
+To check the public sign-in page locally, stop `rer dev`, run `rer build` and `rer preview`,
+and open `/signin` at the address in `RER_READY` in a signed-out browser.
+The dev sign-in page uses the local persona picker.
 
 Under **Business settings → Deferrals and exemptions**, choose how long each type can last and whether team managers may grant exemptions. Managers can still defer within the saved limit. The owner and learning administrators can still exempt within their existing authority.
 

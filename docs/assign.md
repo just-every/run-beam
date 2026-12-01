@@ -6,6 +6,17 @@ Under **Assign a course**, choose the **Course**, tick **People** or whole **Tea
 
 Every assignment names the course revision that was published when it was made.
 
+## Deferrals and exemptions
+
+The owner opens **Settings → Deferrals and exemptions** to set the longest
+deferral and exemption in days and choose whether managers can exempt people
+they manage. By default, deferrals can last 90 days, exemptions can last 365
+days and managers can grant exemptions. Clear **Managers may exempt** to reserve
+exemptions for the owner, learning administrators and custom roles with
+enrollment authority, within their existing scope. Managers can still grant
+deferrals. Each decision records a reason and an end
+date alongside the original deadline and completion evidence.
+
 ## Role paths
 
 A role path lists the courses a team needs, in order. Open **Paths**, use **New path** to name it and pick its team, then **Edit requirements**: for each course, choose an optional **Prerequisite**, when it is **Due** (a number of days after enrollment, the person's hire date, their transfer date or completing the prerequisite, or on a fixed date) and how often to **Renew every (days)**. **Save as new revision** keeps earlier assignments on the path revision they came from, with their dates.

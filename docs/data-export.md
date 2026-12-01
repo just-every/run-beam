@@ -1,7 +1,9 @@
 # Learning data export
 
 The owner opens **Settings → Data export → Download learning data**. This is
-open-format interchange (OPS-002); use `rer export` for an installation backup.
+open-format interchange (OPS-002) for reading and processing outside Beam.
+Beam has no importer for this JSON. To move or restore an installation, use
+`rer export` and `rer import` with an [installation archive](/docs/backup).
 The file is ordinary UTF-8 JSON and needs no Beam library to read. Keep it private.
 
 `format` identifies `beam.learning-export.v1`. `exportedAt` is a UTC ISO timestamp.
@@ -12,6 +14,8 @@ their stored values; fields ending in `_id` join those IDs. Embedded JSON fields
 (such as draft content and assessment rules) remain JSON strings and can be
 parsed independently. Integer timestamps are Unix milliseconds; calendar-day
 strings and named IANA time zones retain their stored meaning. Null means absent.
+Course categories are in `records.beam_courses.rows`. Each row carries its
+`folder` and JSON-encoded `tags` alongside the course ID and title.
 
 `beam_video_checkpoints` joins an assignment and its immutable lesson revision
 to the video's zero-based position in the lesson's block array and its last

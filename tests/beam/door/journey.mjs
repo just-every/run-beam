@@ -15,11 +15,13 @@ function completed(answer) {
 export default async function nativeJourney(context) {
   const { request, origin, tool } = context, http = nativeHttp(context)
   const person = await http.api('me')
-  const args = { title: 'Sierra Lakes revised dispatch preparation', reviewer: person.id, idempotency_key: randomUUID() }
+  const args = { title: 'Sierra Lakes revised dispatch preparation', reviewer: person.id, folder: 'Dispatch operations', idempotency_key: randomUUID() }
   const created = completed(await tool('beam.course.create', args))
   assert.deepEqual(completed(await tool('beam.course.create', args)), created)
   assert.equal(code(await tool('beam.course.create', { ...args, title: 'Changed retained preparation' })), 'idempotency_conflict')
+  assert.equal(code(await tool('beam.course.create', { ...args, folder: 'Different folder' })), 'idempotency_conflict')
   const before = completed(await tool('beam.course.read', { id: created.id }))
+  assert.equal(before.catalog.folder, args.folder)
   const edit = { course: created.id, draftVersion: before.draftVersion, title: 'Sierra Lakes dispatch handover', expected_revision: before.draftVersion, idempotency_key: randomUUID() }
   assert.equal(code(await tool('beam.course.save_details', { ...edit, expected_revision: before.draftVersion - 1 })), 'revision_conflict')
   assert.deepEqual(completed(await tool('beam.course.read', { id: created.id })), before)

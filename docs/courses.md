@@ -13,7 +13,9 @@ Every version is kept unchanged. When the document changes, open it and use **Up
 
 ## Create a course
 
-Open **Courses** and use **New course**: give it a **Title**, an optional **Summary**, and the **Reviewer who publishes it**. You land on the course's draft.
+Open **Courses** and use **New course**. Enter a **Title**, pick the **Reviewer who
+publishes it**, and add a **Summary** or **Folder** if you need them. You land on
+the course's draft.
 
 ### Lessons
 
@@ -52,7 +54,20 @@ On a course's page, **Retire this course** with a reason when it should no longe
 
 ## Organize the catalog
 
-On a course's page, **Catalog details** sets its **Folder**, **Tags**, **Learning objectives**, **Language**, **Expected duration in minutes** and **Course owner**; tick **Offer this course as a template** to let authors **Start from a template** on **Courses**. On **Courses**, filter by **Folder** and **Tag**, use **Change tags on several courses** to add or remove tags in one go, and tick **Archived courses** to see courses you have archived. Only a retired course can be archived; it stays readable, and reinstating it brings it back.
+In **Courses → New course**, enter a **Folder** to group the course from the
+start. Use the same name for related courses, up to 80 characters. The folder
+appears in the course list and the **Folder** filter. Learners find courses
+offered to them under that name in the catalog's **Subject** filter. Owners can
+find it in **Settings → Data export → Download learning data**.
+
+On a course's page, **Catalog details** lets the owner or course administrator
+change its **Folder**, **Tags**, **Learning objectives**, **Language**,
+**Expected duration in minutes** and **Course owner**. Tick **Offer this course
+as a template** to let authors **Start from a template** on **Courses**. Filter
+by **Tag**, use **Change tags on several courses** to add or remove tags in one
+go, and tick **Archived courses** to see courses you have archived. Only a
+retired course can be archived. It stays readable, and reinstating it brings it
+back.
 
 ## Working together on a draft
 

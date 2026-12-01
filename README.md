@@ -18,55 +18,62 @@ curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-beam
 
 Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-beam` also clones and starts Beam.
 
+To start it again later, run `cd run-beam && rer dev`.
+
+<a id="start-from-an-existing-checkout"></a>
+
 ### Run an existing checkout
 
-Run these from the repository root. If the installer has already run and `rer`
-is missing from PATH, use `~/.local/bin/rer` or add `~/.local/bin` to PATH in
-this shell.
+Run these commands at the repository root. If the installer has already run and
+`rer` is missing from PATH, use `~/.local/bin/rer` or add `~/.local/bin` to PATH.
 
 ```sh
 rer install
-rer setup --owner-email you@example.com
 rer dev
 ```
 
-On a fresh Cloud shell with npm, use the following if `rer` is missing or its
-automatic Node or pnpm downloads fail. With the npm registry available, this
-uses the exact Node, pnpm and rer versions declared in `package.json`.
+On a fresh shell with npm, use this function when `rer` is missing or cannot
+download the pinned runtime directly. It uses Beam's pinned runtime and CLI
+through the npm registry.
 
 ```sh
 rer_beam() {
-  npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 \
-    --package=@runeditrun/rer@0.2.134 -- rer "$@"
+  if [ -x node_modules/.bin/rer ]; then
+    npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 -- pnpm exec rer "$@"
+  else
+    npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 \
+      --package="@runeditrun/rer@$(node -p 'require("./package.json").devDependencies["@runeditrun/rer"]')" -- rer "$@"
+  fi
 }
 rer_beam install
-rer_beam setup --owner-email you@example.com
 rer_beam dev
 ```
 
-Use `rer_beam` for the other commands below in the same shell, including
-`rer_beam dev --stop` and `rer_beam verify`. Refresh the package versions in
-the function if your checkout changes its pins.
+Use `rer_beam` for the remaining commands in that shell. Update the Node and
+pnpm versions in the function if your checkout changes its pins.
 
-`setup` builds the app, applies every local migration and claims the first
-owner; it exits with nothing running. Use the setup prompt instead of `--owner-email` to enter
-the real owner mailbox, or pass a private mode-0600 answers file inside the
-checkout: `rer setup --answers exports/answers.json --non-interactive`
-with `{"OWNER_EMAIL":"you@example.com"}`. No external email is sent; nothing
-needs a provider account.
+For a specific owner mailbox, run setup after install and before the first dev.
 
-On Codex Cloud with rer 0.2.134, `setup` can report `Your application is
-running locally failed (Error).` after `First owner claimed`. The owner and
-migrations have already been saved at that point. Run `rer dev --detach` and
-check for `RER_READY` before continuing. If setup fails before the claim, resolve
-the indicated step and rerun setup.
+```sh
+rer setup --owner-email you@example.com --non-interactive
+```
 
-After `RER_READY`, `dev` prints `RER_SIGNED_IN` and `RER_OPEN URL`. Open that
-URL on this computer. It signs you in as the owner. On the first visit, finish
-setup at `/setup`, then save the business name and time zone. Treat `RER_OPEN`
-as a credential and keep it out of shared logs. In a non-interactive shell,
-`dev` leaves the ready server running in the background. Try the other roles
-with dev personas, each a real local member:
+Setup builds the app, applies local migrations, claims the first owner and
+prints `RER_SETUP_READY` on success. Use the interactive setup prompt or a
+private mode-0600 answers file if preferred. Pass that file with
+`rer setup --answers exports/answers.json --non-interactive`. Local setup
+requires no provider account.
+
+Some Linux containers leave exited worker processes unreaped. If setup reports
+a shutdown error after `First owner claimed`, start `rer dev --detach` and check
+the owner and branding. A child-reaping init, such as Docker's `--init`, lets
+setup finish cleanly in those containers. For a failure before the owner claim,
+resolve the reported step and rerun setup.
+
+The first launch may apply migrations and download Chromium to verify owner
+entry. Wait for `RER_READY`. Open the printed `RER_OPEN` URL on this computer,
+finish first-run setup, and save the business name and time zone. Keep that URL
+out of shared logs. Use dev personas to try the other roles.
 
 ```sh
 rer dev --as learner    # Sam Lee, new staff
@@ -107,11 +114,28 @@ and pnpm 10.12.4, selected automatically. `RUN-LOCALLY.md` and
 
 ## Adapt Beam to your business
 
-Use the setup manifest for the application name and the owner's settings for the
-business name, due-date time zone, employee portal theme and training policies.
-Define custom employee fields on **People** and populate them with a roster.
-They are available on the People list and in search within your directory access.
-The owner can download the filtered People workbook.
+- **Installation name and colour.** Supply `APP_NAME` and `PRIMARY_COLOR`
+  (six-digit hex) in the private setup answers. Setup writes `src/branding.json`
+  before building the app. Use a separate checkout to try a customer brand and
+  keep the seed's default branding in the shared branch. If you keep the new
+  brand in your own edition, run `node scripts/edition-authoring/cli.mjs lock`
+  before verifying that edition.
+- **Workplace identity and wording.** Confirm the owner at `/setup` and enter
+  the business name and time zone. Under **Settings → Employee portal theme**,
+  set accessible colours, sign-in wording and the mail sender display name.
+- **Course categories.** Set **Folder** on a new course. **Courses** lists and
+  filters it, the learner catalog calls it **Subject**, and **Settings → Data
+  export** includes it in every course record.
+- **Assignment exceptions.** Under **Settings → Deferrals and exemptions**,
+  choose how long exceptions may last and whether team managers can grant an
+  exemption.
+
+- **Custom employee fields.** Define fields in People and populate them with a
+  roster import. Authorized people can view and search those fields. The owner
+  can download the filtered People workbook.
+
+[Atlas Robotics](examples/atlas-robotics/README.md) walks through those settings
+in a fresh local Beam installation.
 
 The [Brightpath Physio example](examples/brightpath-physio/README.md) walks
 through setup, branding, a custom field and a change to the deferral workflow.
