@@ -84,7 +84,7 @@ and pnpm 10.12.4, selected automatically. `RUN-LOCALLY.md` and
 - **Manager:** builds role paths with prerequisites and renewal intervals,
   assigns courses and paths with due dates in an explicit time zone, works the
   overdue, retry and renewal queues, records attested offline training and reads
-  any learner's record.
+  records for the teams they manage.
 - **Learner:** resumes lessons on any device, takes quizzes, submits practical
   evidence and keeps certificates for completed revisions.
 - **Assessor:** accepts or returns practical evidence sent to them by name.

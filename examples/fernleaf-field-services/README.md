@@ -1,9 +1,9 @@
 # Fernleaf Field Services
 
 Fernleaf is a fictional 40-person Portland, Oregon landscaping company. It
-runs three crews: North Grounds (13), River Properties (12) and East
-Enhancements (12). Three people handle dispatch, scheduling and training.
-Use a few invented staff records for a local rehearsal.
+runs North Grounds (13), River Properties (12) and East Enhancements (12).
+Three people handle dispatch, scheduling and training. The rehearsal uses
+two invented staff records.
 
 ## Owner setup
 

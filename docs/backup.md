@@ -13,8 +13,8 @@ git rev-parse HEAD
 git status --short
 ```
 
-Keep the archive, its integrity receipt, the exact source commit and any
-uncommitted business source changes. Store private runtime configuration
+Keep the archive with its embedded integrity receipt, the exact source commit
+and any uncommitted business source changes. Store private runtime configuration
 separately so you can reconfigure providers. Keep these materials in protected
 storage outside any served or tracked directories. An archive contains staff
 records, evidence and retained original files.
@@ -26,7 +26,7 @@ in `src/branding.json` comes from source. Sign-in accounts, sessions, provider
 secrets and private configuration do not travel with the archive. Some
 short-lived or private records, including tutor questions and answers, are
 excluded. Restored grants for features such as application credentials and
-report links keep their history and require reissue. Export's receipt lists its
+report links keep their history and require reissue. The archive manifest lists its
 exclusions. This command covers the local installation. Verify hosted resource
 coverage separately before relying on a hosted backup.
 
@@ -34,14 +34,15 @@ coverage separately before relying on a hosted backup.
 
 Start with a fresh clone at the source commit you recorded, including your
 business changes. Install dependencies and import **before** running setup,
-starting dev, or configuring this copy. Keep the source installation intact
+starting dev, or configuring this copy. In the example, the private archive
+is in a sibling `backups` directory. Keep the source installation intact
 while you verify the restore.
 
 ```sh
 rer install
-rer import --input /private/backups/beam-before-upgrade.rer --yes
+rer import --input ../backups/beam-before-upgrade.rer --yes
 rer export --output exports/beam-restore-check.rer
-rer archive diff /private/backups/beam-before-upgrade.rer exports/beam-restore-check.rer
+rer archive diff ../backups/beam-before-upgrade.rer exports/beam-restore-check.rer
 rer setup --owner-email owner@example.com
 rer dev
 ```

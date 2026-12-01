@@ -387,7 +387,7 @@
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "cb7fcb1c47812e1c99fef926ca5a97270576cce67429880d0856db8505a79de3",
+      "sha256": "b906df61b51cc83b927c15947d044196da5d98ce130b50bc3219ddd9d1a64dc7",
       "executable": false
     },
     "docs/courses.md": {
@@ -459,7 +459,7 @@
       "executable": false
     },
     "examples/fernleaf-field-services/README.md": {
-      "sha256": "be29ef353849e0358c0f34e74dee85476452e91a405474d90a4b5686aa1afe05",
+      "sha256": "bc48cdc757c82b54ffe64d072a707da813f10ce8a5dbfdcedcbaf8dd7c70dcbf",
       "executable": false
     },
     "examples/fernleaf-field-services/rehearsal.mjs": {
@@ -1267,7 +1267,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "4f9a3c6f6b13bb2331752a6cc7a7415651f4a154a8e1a071d1866d29181cd322",
+      "sha256": "2ee3041b3a8993c6d09fda5af2661a9447f5315d129c074f4c4f2746f147df31",
       "executable": false
     },
     "release-history/0.1.0.json": {
