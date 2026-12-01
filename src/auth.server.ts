@@ -1,6 +1,8 @@
 import { entraAuth, entraSessionAllowed } from './beam/entra'
 import { entraProviderConfig } from './beam/entra/oidc'
 import { frontlineResponse } from './beam/frontline-auth'
+import { hasTabletSession, tabletSession } from './beam/shared-tablets'
+import { sharedTabletResponse } from './beam/tablet-auth'
 import { createDependencies } from './modules/dependencies/index.mjs'
 import { createIdpOwnerClaimHandler, createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
 import { firstRunResponse } from './base/setup'
@@ -119,7 +121,11 @@ export function operatorAuth(env: Bindings, scheduledPolicies?: () => ScheduledP
   } : {}),
   identitySettings: async (request: Request) => (await providerControls()).identitySettings(request),
   setIdentitySettings: async (request: Request, input: { idpSignIn: boolean }) => (await providerControls()).setIdentitySettings(request, input),
-  getSession: async (request: Request) => { const session = await auth.getSession(request); return session && await entraSessionAllowed(env, session.operator.id) ? session : null } }
+  async hasTabletSession(request: Request) {
+   const session = await auth.getSession(request)
+   return session?.kind === 'password' && await hasTabletSession(env, session.id)
+  },
+  getSession: async (request: Request) => { const session = await auth.getSession(request); return session && await entraSessionAllowed(env, session.operator.id) ? tabletSession(env, request, session) : null } }
 }
 
 export async function authResponse(request: Request, original: Bindings): Promise<Response | null> {
@@ -131,6 +137,8 @@ export async function authResponse(request: Request, original: Bindings): Promis
 
 async function configuredAuthResponse(request: Request, original: Bindings): Promise<Response | null> {
  const env = runtimeBindings(original), url = new URL(request.url)
+ const tablet = await sharedTabletResponse(env, request)
+ if (tablet) return tablet
  const settings = await businessSettings(env).handle(request)
  if (settings) return settings
  if (url.pathname.startsWith('/.well-known/rer-') || url.pathname.startsWith('/auth/dependencies/')) {

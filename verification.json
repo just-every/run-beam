@@ -70,7 +70,8 @@
         "node tests/beam/erasure-browser.mjs",
         "node tests/beam/mobile-learning-browser.mjs",
         "node tests/beam/offline-learning-browser.mjs",
-        "node tests/beam/regressions.mjs --only=LIB-003 --browser"
+        "node tests/beam/regressions.mjs --only=LIB-003 --browser",
+        "node tests/beam/shared-tablet-browser.mjs"
       ]
     },
     {

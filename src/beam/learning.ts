@@ -424,6 +424,7 @@ const choiceQuiz = (assessment: (Row & { questions: Question[] }) | null) =>
 /** The signed scope is held by the learner; the download never carries an answer key. */
 export async function downloadLearning(env: Bindings, actor: Actor, input: Input) {
   insist(!actor.agent && !actor.viewAs, 'human_session_required', 403)
+  insist(!actor.tabletSessionId, 'offline_personal_device_required', 403)
   const assignment = await learnerAssignment(env, actor, input)
   const resets = await resetCount(env, assignment.id)
   const state = await progress(env, assignment)
@@ -471,6 +472,7 @@ async function offlineAssignment(env: Bindings, actor: Actor, ticket: OfflineTic
 
 async function readOfflineTicket(env: Bindings, actor: Actor, input: Input) {
   insist(!actor.agent && !actor.viewAs, 'human_session_required', 403)
+  insist(!actor.tabletSessionId, 'offline_personal_device_required', 403)
   let ticket: OfflineTicket
   try { ticket = JSON.parse(await openSecret(env, input.text('ticket', { max: 2000 }), offlinePurpose(env))) }
   catch { throw new BeamError('offline_download_invalid', 409) }

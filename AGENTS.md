@@ -496,7 +496,7 @@ due date and assessment evidence stay intact.
 
 ## Frontline web credentials (ORG-011, partial)
 
-The human owner enables the JSON-only web method with `frontline.policy` and
+The human owner enables the web method with `frontline.policy` and
 `{ enabled: true }`; it starts disabled. The owner provisions a person who has
 an employee id using `frontline.issue` with `member`, `username` and
 `mode: password` or `pin`. It returns one initial secret once, expiring after
@@ -510,7 +510,7 @@ Post JSON to `/auth/frontline` with exact Origin, `username` and `secret`.
 First use also requires `newPassword`: at least fifteen characters for a password
 or six numeric digits for a PIN. The initial secret is consumed atomically.
 The returned Base cookie signs the learner into the ordinary learning doors;
-there is no new sign-in screen yet. The owner may set `passwordEnabled` and
+the dedicated tablet form uses the same verifier. The owner may set `passwordEnabled` and
 `pinEnabled` independently through `frontline.policy`, and `initialDays` from
 1 to 30. Disabling a method revokes its existing sessions permanently. The global
 `enabled` switch remains the kill switch. Five failed guesses lock the person for
@@ -522,8 +522,21 @@ old credential. Accounts without email use a non-deliverable internal key and
 never receive magic-link mail. Archives exclude credential rows and method
 activation; learning exports use their existing explicit inventory.
 
-People and sign-in UI, sheets and QR codes, device throttling, SMS, shared tablets, native apps and HRIS
-enrollment remain gaps; this is not the complete ORG-011 journey.
+Access → Shared tablets lets the owner enable frontline PIN sign-in, issue a
+PIN setup code for someone without work email, register a named tablet and
+revoke it. The device pairs at `/auth/tablet/pair` with one code valid for
+15 minutes. It signs in through `/auth/tablet`, and the first use sets a PIN
+through the same verifier as the JSON door. Each registered browser has one
+live session. Switching accounts revokes it and clears other open tablet pages.
+Private pages recheck the session on history restore, and five idle minutes end
+it at the server. User interaction renews the deadline. Tablet sessions require
+the pairing cookie at both Beam and Base account routes. Registrations are local
+to the installation and excluded from archives. The Chromium flow is
+`node tests/beam/shared-tablet-browser.mjs`.
+
+Ordinary sign-in and People credential UI, sheets and QR codes, device
+throttling outside registered tablets, automatic course-exit sign-out, offline
+download restrictions, SMS, native apps and HRIS enrollment remain gaps.
 
 ## Roster feed preparation (CONNECT-019, partial)
 

@@ -95,7 +95,8 @@ export async function learnOverview(env: Bindings, actor: Actor, id: string, url
   const a = view.assignment
   const tutor = a.learner === actor.id && !actor.viewAs ? card('Learning questions', h`<p>Find exact company passages or ask the responsible expert. Questions never count toward completion.</p><a href="/app/tutor?assignment=${id}">Ask a learning question</a>`) : ''
   const launchable = a.status === 'open' && view.access.state === 'open'
-  const offline = a.learner === actor.id && !actor.viewAs && launchable && !view.blocked
+  const offline = a.learner === actor.id && !actor.viewAs && !actor.tabletSessionId && launchable && !view.blocked
+    && (!view.scormAlternatives.length || view.scormRoute)
   const resume = view.resumeLesson ? `/app/learn/${id}/lessons/${view.resumeLesson}` : null
   // Practice is private to the learner: a read-only view (ORG-012) does not list it.
   const practice = a.learner === actor.id && !actor.viewAs ? await scenariosFor(env, a.revision) : []

@@ -8,6 +8,7 @@ import { runLocaleModel } from './model-locale'
 import { runCourseModel } from './model-course'
 import { saveTheme } from './portal-theme'
 import { createRosterFeed, receiveRosterFeed } from './connect/roster-feeds'
+import { registerTablet, revokeTablet } from './shared-tablets'
 import { configureFrontline, issueFrontline, unlockFrontline } from './frontline-auth'
 import { withdrawSourceDrafts } from './erasure-source-drafts'
 import { withdrawProposalSnapshots } from './erasure-proposals'
@@ -158,6 +159,8 @@ export const actions: Record<string, Handler> = {
   'business.configure': (env, actor, input) => configureBusiness(env, actor, input),
   'person.invite': (env, actor, input, request) => invitePerson(env, request, actor, input),
   'person.roles': (env, actor, input) => setRoles(env, actor, input),
+  'tablet.register': (env, actor, input) => registerTablet(env, actor, input),
+  'tablet.revoke': (env, actor, input) => revokeTablet(env, actor, input),
   'frontline.policy': (env, actor, input) => configureFrontline(env, actor, input),
   'frontline.issue': (env, actor, input) => issueFrontline(env, actor, input),
   'frontline.unlock': (env, actor, input) => unlockFrontline(env, actor, input),

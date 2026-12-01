@@ -838,6 +838,12 @@
       "name": "0138_beam_practical_checklists.sql",
       "sha256": "5ad678ea7edfbd3f512ff89ab9f00e07cdc4430e1463ec0047e00988f9476ba1",
       "sql": "ALTER TABLE beam_assessment_revisions ADD COLUMN practical_checklist_json TEXT NOT NULL DEFAULT '[]';\nALTER TABLE beam_review_decisions ADD COLUMN checklist_scores_json TEXT;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0139_beam_shared_tablets.sql",
+      "sha256": "ec60ddc9ef4bc6e47cab113025164df072edf64972248fdb6bfdc8f9df505bcf",
+      "sql": "-- ORG-011: installation-local devices. Pairing and browser verifiers are never archived.\nCREATE TABLE beam_shared_tablets (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  pair_hash TEXT UNIQUE,\n  pair_expires_at INTEGER NOT NULL,\n  browser_hash TEXT UNIQUE,\n  paired_at INTEGER,\n  revoked_at INTEGER,\n  session_id TEXT UNIQUE REFERENCES oa_sessions(id) ON DELETE SET NULL,\n  switched_at INTEGER\n);\n\n-- The old session ends in the same write that gives the tablet a new session.\nCREATE TRIGGER beam_shared_tablet_switch AFTER UPDATE OF session_id ON beam_shared_tablets\nWHEN OLD.session_id IS NOT NULL AND OLD.session_id IS NOT NEW.session_id\nBEGIN\n  UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,NEW.switched_at)\n  WHERE id=OLD.session_id;\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

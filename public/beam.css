@@ -487,3 +487,6 @@ summary[data-tooltip]:focus-visible::after { opacity: 1; visibility: visible; tr
 /* Complete tutor payload review stays readable under the application CSP. */
 .tutor-digest { overflow-wrap: anywhere; }
 .tutor-request { max-width: 100%; margin: 12px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
+
+/* Shared tablet pages remain covered until the original session is checked. */
+html[data-tablet-session]:not([data-tablet-active]) body { visibility: hidden; }

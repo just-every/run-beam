@@ -17,6 +17,7 @@ import { setupStateResponse } from './base/setup-state'
 import { authResponse, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
 import { beamResponse } from './beam/http'
+import { tabletCookie } from './beam/shared-tablets'
 import { seedDemo } from './demo'
 import { scheduledInactivity } from './beam/inactivity-scheduled'
 import { runUpkeep } from './beam/upkeep'
@@ -45,7 +46,7 @@ export default withDemo({
     const agent = await beamAgentDoor(bindings).handle(request)
     if (agent) return agent
     const entraPath = new URL(request.url).pathname
-    if (entraPath === '/scim/v2' || entraPath.startsWith('/scim/v2/') || entraPath.startsWith('/auth/oidc/beam-entra/') || entraPath === '/api/beam/entra' || entraPath.startsWith('/api/beam/entra/')) {
+    if (entraPath === '/scim/v2' || entraPath.startsWith('/scim/v2/') || (entraPath.startsWith('/auth/oidc/beam-entra/') && !tabletCookie(request, bindings)) || entraPath === '/api/beam/entra' || entraPath.startsWith('/api/beam/entra/')) {
       const response = await entraResponse(runtimeBindings(env), request, operatorAuth(runtimeBindings(env)))
       if (response) return response
     }

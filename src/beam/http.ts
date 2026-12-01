@@ -41,6 +41,7 @@ import { exemptFromOriginCheck, requireAppScope } from './app-credentials'
 import { applicationCall } from './app-api'
 import { legacyPreparation } from './agent-door/legacy'
 import { accessPage, issuedPage, issueAndRedirect } from './ui/app-access'
+import { issueTabletPinForm, registerTabletForm, tabletSettingsPage } from './ui/tablets'
 import { actions } from './actions'
 import { currentActor, isManager, type Actor } from './actor'
 import { BeamError, insist, one } from './core'
@@ -270,6 +271,8 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
   if (path === '/app/learning-connectivity.js' && request.method === 'GET') return learningConnectivityResponse()
   if (path === '/app/import/client.js' && request.method === 'GET') return importBrowserResponse()
   if (request.method === 'POST') {
+    if (path === '/app/tablets/issue-pin') return issueTabletPinForm(env, actor, await Input.from(request))
+    if (path === '/app/tablets/register') return registerTabletForm(env, actor, await Input.from(request))
     if (path === '/app/dashboards/link') return dashboardLinkAndRedirect(env, actor, await Input.from(request))
     if (path === '/app/access/issue' || path === '/app/access/rotate') return await issueAndRedirect(env, actor, await Input.from(request), path.endsWith('rotate'))
     if (path === '/app/import/preview') return await previewPage(env, actor, await Input.from(request), url, request)
@@ -311,6 +314,7 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
     return page('Not ready', actor, h`<h1>Beam is not set up yet</h1><p>The owner needs to name the business first.</p>`)
   }
   actor.shell = await shellFacts(env, actor)
+  if (path === '/app/tablets' || path === '/app/tablets/registered' || path === '/app/tablets/pin-issued') return tabletSettingsPage(env, actor, request, url)
   if (path === '/app/access/issued') return issuedPage(env, actor, request, url)
   if (path === '/app/dashboards/link') return dashboardLinkPage(env, actor, request, url)
   let match: RegExpMatchArray | null
