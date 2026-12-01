@@ -39,7 +39,7 @@ export async function store(env: Bindings, file: { filename: string; bytes: Uint
   return { filename: file.filename, mediaType, size: file.bytes.length, sha256 }
 }
 
-export async function serve(env: Bindings, file: Stored, { download = false, range = null }: { download?: boolean; range?: string | null } = {}): Promise<Response> {
+export async function serve(env: Bindings, file: Stored, { download = false, range }: { download?: boolean; range?: string | null } = {}): Promise<Response> {
   await assertMicrosoftFile(env, file.sha256)
   const object = await env.FILES.get(`sha256/${file.sha256}`)
   insist(object, 'file_missing', 503)
@@ -54,7 +54,7 @@ export async function serve(env: Bindings, file: Stored, { download = false, ran
     'cache-control': 'private, no-store',
   })
   // Native video seeking uses a single byte range. Verify the original before serving a slice.
-  if (inline && file.mediaType.startsWith('video/')) {
+  if (range !== undefined && inline && file.mediaType.startsWith('video/')) {
     headers.set('accept-ranges', 'bytes')
     const match = range?.match(/^bytes=(\d*)-(\d*)$/)
     if (match && (match[1] || match[2])) {

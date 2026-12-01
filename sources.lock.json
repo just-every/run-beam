@@ -2557,7 +2557,7 @@
       "executable": false
     },
     "src/beam/files.ts": {
-      "sha256": "e03fc756089aa75cad35a6600f4bc64fbbb0fc26a1117bd1f4d59f1e1dd7e295",
+      "sha256": "f5a6f618487b0c60994b26f81ba643e32ead506ee8d54e65c3d4903d57cb8a93",
       "executable": false
     },
     "src/beam/frontline-auth.ts": {
@@ -3265,7 +3265,7 @@
       "executable": false
     },
     "src/beam/ui/media.ts": {
-      "sha256": "3867eb09becb07e89fa92100f1c51c7d3ebb818cc81b57420a95694a7f51b9f8",
+      "sha256": "bce51df2309cf12d938e61a1163bd5b452a3f1f979d653f06d525b39118b73e7",
       "executable": false
     },
     "src/beam/ui/microlearning.ts": {
