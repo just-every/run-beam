@@ -460,7 +460,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "67629364f09e50687468f3af7cfc742751026e7c8bb247eb4dfec9c36279515f",
+      "sha256": "26e68930c3e4225bc6400af3eee15da331db44f4cf7428e54a36109febfea957",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -972,7 +972,7 @@
       "executable": false
     },
     "migrations/core/0128_beam_hire_enrollment.sql": {
-      "sha256": "b7a08c2c15e627c7a56b13d6e4ccea18655225b5032a31afca5160967267cf7b",
+      "sha256": "37116bc86b9e9861b5d3d1ccf2d8d8ed812f658f40d8433d7aefabe17bd80fa2",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -2492,7 +2492,7 @@
       "executable": false
     },
     "src/beam/erasure-custody.ts": {
-      "sha256": "7a1804bdd8c6955608b34bfb866742122a4b8d71002520a0020a963fcaf98f29",
+      "sha256": "5491268e73db15d982337e8d0222958f759858ba2815a5b382f4199db94c31e9",
       "executable": false
     },
     "src/beam/erasure-fence.ts": {
@@ -6044,7 +6044,7 @@
       "executable": false
     },
     "tests/beam/regression-archive.mjs": {
-      "sha256": "96c78d6fde6288515f69ff00f00c4cd0164d74f3e1ae8d6e661d7affd7b2f816",
+      "sha256": "2a003dc31508b0579ae89eff2d1505c361e1a75e1e95615313677514cb48cc64",
       "executable": false
     },
     "tests/beam/regression-attendance.mjs": {
@@ -6136,7 +6136,7 @@
       "executable": false
     },
     "tests/beam/regression-hires.mjs": {
-      "sha256": "191ab9a2fa8d891c7ae191421eda6c781b778760fdd3a77e89eea3a0225d5fd0",
+      "sha256": "e600030fd213f18fa56ca5a5461065cab03d991ae6e4eabbf822ec58477e1c53",
       "executable": false
     },
     "tests/beam/regression-hris-language.mjs": {
@@ -6176,7 +6176,7 @@
       "executable": false
     },
     "tests/beam/regression-microsoft.mjs": {
-      "sha256": "56fbf31e069eb8291765836bd4090fc9c124af521536724c1f3a0bd74af9dfc5",
+      "sha256": "a42914600041ad450b1e8faa2fbf83b4b7b105f4af0d951c29febc09a7633a38",
       "executable": false
     },
     "tests/beam/regression-model-budget.mjs": {

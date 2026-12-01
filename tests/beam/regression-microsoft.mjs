@@ -47,6 +47,38 @@ export async function microsoftSourceCheck() {
     assert.equal((await api('author', `courses/${c.id}`)).publishedRevision, null)
     const revision = await api('author', 'course.submit', { course: c.id, draftVersion: converted.draftVersion })
     await f.publish(revision.id)
+    const { id: path } = await api('owner', 'path.create', { name: 'Opening path', team: ids.team })
+    const revise = course => api('owner', 'path.revise', { path, courses: [course], dueDays: ['7'] })
+    await revise(c.id)
+    const hire = { type: 'hire', eventId: 'opening-hire', employeeId: 'OPENING-HIRE', name: 'Opening hire', jobRole: 'Opener', location: 'North plant', hireDate: '2026-12-01' }
+    await api('owner', 'hire-mapping.save', { jobRole: hire.jobRole, location: hire.location, path })
+    const { token } = await api('owner', 'app.issue', { name: 'Employer HR', audience: 'hires.write', teams: [ids.team] })
+    const deliver = () => f.request('/api/beam/v1/hire-events', { token, body: hire })
+    const beforeHire = state.requests.length
+    const blocked = await deliver()
+    assert.deepEqual([blocked.status, blocked.data.error], [409, 'hire_path_provider_check_required'])
+    assert.equal(state.requests.length, beforeHire)
+    assert.ok(!(await api('owner', 'people')).members.some(member => member.employeeId === hire.employeeId))
+
+    const induction = await f.course('Local hire induction')
+    await revise(induction.id)
+    const { id: rule } = await api('owner', 'automation.save', {
+      name: 'Opening after induction', trigger: 'enrollment', sourceCourse: induction.id, targetCourse: c.id, team: ids.team, dueDays: 7,
+    })
+    await api('owner', 'automation.preview', { rule })
+    await api('owner', 'automation.state', { rule, state: 'active' })
+    const beforeFollowOn = state.requests.length
+    const accepted = await deliver()
+    assert.equal(accepted.status, 200)
+    assert.equal(state.requests.length, beforeFollowOn)
+    const execution = (await api('owner', 'automation-controls')).executions.find(row => row.rule_id === rule)
+    assert.equal(execution.outcome, 'failed')
+    assert.match(execution.failure, /hire_path_provider_check_required/)
+    assert.deepEqual((await api('owner', 'automation.replay', { rule })).results, { assigned: 1 })
+    assert.ok(state.requests.length > beforeFollowOn)
+    const hired = await api('owner', `records/${accepted.data.member}`)
+    assert.deepEqual(hired.assignments.map(row => row.course).sort(), [c.id, induction.id].sort())
+
     const assignment = await f.assign({ id: c.id, revision: revision.id })
     assert.equal((await f.view(assignment)).lessons[0].body, 'Wash hands & inspect tools.')
     const original = await h.raw(`/api/beam/source-files/${source.versionId}`, { cookie: cookies.author })

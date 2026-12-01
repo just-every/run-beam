@@ -40,6 +40,19 @@ export async function archiveCheck(f) {
   const bearer = (worker, token) => worker.fetch('/api/beam/v1/report', { headers: { authorization: `Bearer ${token}` } })
   assert.equal((await bearer(h, app.token)).status, 200)
   const c = await course('Archive certificate course')
+  const { id: hirePath } = await api('owner', 'path.create', { name: 'Archive hire path', team: ids.team })
+  await api('owner', 'path.revise', { path: hirePath, courses: [c.id], dueDays: ['10'] })
+  const mapping = { jobRole: 'Stock handler', location: 'North plant', path: hirePath }
+  await api('owner', 'hire-mapping.save', mapping)
+  const hr = await api('owner', 'app.issue', { name: 'Employer HR', audience: 'hires.write', teams: [ids.team] })
+  const hire = { type: 'hire', eventId: 'archive-hire-1', employeeId: 'ARCHIVE-HIRE-1', name: 'Alex Singh', jobRole: mapping.jobRole, location: mapping.location, hireDate: '2026-10-01' }
+  const deliver = (worker, token) => worker.fetch('/api/beam/v1/hire-events', {
+    method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(hire),
+  })
+  const delivered = await deliver(h, hr.token)
+  assert.equal(delivered.status, 200)
+  const receipt = await delivered.json()
+  const originalHireAssignment = (await api('owner', `assignments/${receipt.assignments[0]}`)).assignment
   await api('owner', 'theme.save', { primary: '#173f5f', accent: '#325f8b', signinHeading: 'Training', signinText: 'Welcome', senderName: 'Training' })
   const portal = await api('owner', 'portal.create', { kind: 'partner', name: 'Archive partner', consentText: 'Partner training', confirm: true })
   await api('owner', 'portal.notice', { portal: portal.id, version: 0, ...portalNotice })
@@ -70,7 +83,7 @@ export async function archiveCheck(f) {
   const share = await api('owner', 'dashboard.link', { dashboard: dashboard.id, viewer: ids.owner, expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString() })
   const key = new URL(share.url, h.origin).searchParams.get('key')
   await api('owner', `dashboards/${dashboard.id}?key=${key}`)
-  const verifiers = [sha(app.token.split('.')[2]), sha(link.id), sha(key), ocrCipher, modelCipher]
+  const verifiers = [sha(app.token.split('.')[2]), sha(hr.token.split('.')[2]), sha(link.id), sha(key), ocrCipher, modelCipher]
 
   const scratch = await mkdtemp(join(tmpdir(), 'beam-archive-'))
   try {
@@ -126,6 +139,14 @@ export async function archiveCheck(f) {
         assert.deepEqual([restored.state, restored.audience, restored.issuedAt, restored.expiresAt, typeof restored.restoredAt], ['restored', 'reports.read', credential.issued_at, app.expiresAt, 'number'], `OPS-007: the restored credential is disabled with its lineage (${withheld ? 'withheld' : 'legacy'} archive)`)
         assert.ok((await (await t.raw('/app/access', { cookie: owner })).text()).includes('restored from an archive: disabled until you rotate it'))
         assert.equal((await bearer(t, app.token)).status, 401, 'OPS-007: the restored token never authenticates')
+        assert.equal((await deliver(t, hr.token)).status, 401)
+        assert.deepEqual((await t.api('hire-mappings', owner)).map(({ jobRole, location, path }) => ({ jobRole, location, path })), [mapping])
+        const reissued = await t.api('app.rotate', owner, { credential: hr.id })
+        const replayed = await deliver(t, reissued.token)
+        assert.equal(replayed.status, 200)
+        assert.deepEqual(await replayed.json(), { ...receipt, replayed: true })
+        const restoredHireAssignment = (await t.api(`assignments/${receipt.assignments[0]}`, owner)).assignment
+        for (const field of ['learner', 'course', 'revision', 'pathRevision', 'dueDate', 'dueTime', 'timezone', 'dueAt']) assert.equal(restoredHireAssignment[field], originalHireAssignment[field])
         assert.equal((await t.fetch(link.path)).status, 404, 'OPS-007: the restored verification link never verifies')
         assert.equal((await t.raw(`/api/beam/dashboards/${dashboard.id}?key=${key}`, { cookie: owner })).status, 404, 'OPS-007: the restored report link never opens')
         const links = (await t.api(`certificates/${certificate}`, owner)).links

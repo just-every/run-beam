@@ -148,7 +148,10 @@ export async function personCustody(env: Bindings, memberId: string, aliases: st
   for (const [table, refs] of Object.entries(authored)) await count(`beam_${table}`, refs.split(' ').map(column => `${column}=?1`).join(' OR '), 'authored')
   for (const [table, fields] of Object.entries(snapshots)) for (const column of fields.split(' ')) {
     const before = rows.length
-    await count(`beam_${table}`, nested(column), 'personal', { column, unsupported: true })
+    // The learner's own execution and its attempts are already deleted by the
+    // personal custody rules. Only references in someone else's execution block.
+    const where = table === 'automation_executions' ? `learner_id IS NOT ?1 AND ${nested(column)}` : nested(column)
+    await count(`beam_${table}`, where, 'personal', { column, unsupported: true })
     if (rows.length > before) unsupported.push(`beam_${table}.${column}`)
   }
   const explicit = new Map<string, Set<string>>()

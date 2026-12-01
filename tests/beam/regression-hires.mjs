@@ -91,6 +91,21 @@ export async function hireEnrollmentCheck(f) {
   const companyZoneAssignment = (await api('owner', `assignments/${inCompanyZone.assignments[0]}`)).assignment
   assert.deepEqual([companyZoneAssignment.timezone, companyZoneAssignment.dueAt], ['UTC', Date.parse('2030-03-10T17:00:00Z')])
   assert.equal(h.mails.length, mails)
+
+  await api('owner', 'erasure.policy', { assessmentDays: 0, justification: 'Erase new-hire records on approved request.', consent: true })
+  const subject = { kind: 'person', subject: person.id }
+  const preview = await api('owner', 'erasure.preview', subject)
+  assert.deepEqual(preview.inventory.unsupported, [])
+  assert.ok(preview.inventory.rows.some(row => row.table === 'beam_hire_receipts'))
+  const job = await api('owner', 'erasure.begin', { ...subject, digest: preview.digest, justification: 'Approved hire erasure.', consent: true })
+  for (let step = 0; step < 60; step++) {
+    const report = await api('owner', 'erasure.resume', { job: job.id })
+    assert.notEqual(report.state, 'failed', report.failure)
+    if (report.state === 'complete') break
+    assert.notEqual(step, 59, 'New-hire erasure completes')
+  }
+  assert.equal((await send(event, 409)).error, 'erased_identity')
+  assert.deepEqual(await hires(), [])
   await api('owner', 'app.revoke', { credential: hr.id })
   assert.equal((await send(event, 401)).error, 'invalid_application_credential')
 }
