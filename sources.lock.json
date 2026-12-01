@@ -344,7 +344,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "778b45add320fb93e02f4b2aeffd937b5c772dd778f14547cf3b820d45f42538",
+      "sha256": "296b43b93c1522c350e8dd666c88ba4ebfd789bbdff7527cd19206d0a4d09ccd",
       "executable": false
     },
     "base-copies.json": {
@@ -3292,11 +3292,11 @@
       "executable": false
     },
     "src/beam/ui/offline-learning-browser.ts": {
-      "sha256": "b0b1bf79241ec66728b21e4d4dc08adae41e44db8896d4671e9dd78288725bfb",
+      "sha256": "e5bf227feeae6b5cda966f7240de7b0861c4c406619f77a866ddcd8e15a20e17",
       "executable": false
     },
     "src/beam/ui/offline-learning-copy.ts": {
-      "sha256": "89be5fae92a1445d2da90d37763afa6e7cf4e116e74e6e8260759c02108ee42d",
+      "sha256": "81a736d6a8477fba23bcac483148efc1c50c86a09834437a3142769f91fbce52",
       "executable": false
     },
     "src/beam/ui/operations.ts": {
@@ -5980,7 +5980,7 @@
       "executable": false
     },
     "tests/beam/offline-learning-browser.mjs": {
-      "sha256": "7f03ce7c81e2f6950890bf52112c57436629b212e026ea3edad6f81e6711fe42",
+      "sha256": "02452b9bfa0f524d447c9eeef712cd5ffa33fb27a0bbdf21ae6147569b49e179",
       "executable": false
     },
     "tests/beam/package-browser.mjs": {

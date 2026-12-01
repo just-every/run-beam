@@ -143,7 +143,11 @@ try {
   await context.setOffline(false)
   await page.getByText('This assignment moved to a different revision.', { exact: false }).waitFor()
   assert.equal(await page.getByText(privateText, { exact: true }).count(), 0)
-  const stale = { ticket: changedManifest.ticket, lessons: changedManifest.lessons.map(lesson => lesson.id) }
+  const stale = {
+    ticket: changedManifest.ticket,
+    lessons: changedManifest.lessons.map(lesson => lesson.id),
+    answers: Object.fromEntries(changedManifest.quiz.questions.map(question => [question.id, ['0']])),
+  }
   assert.equal((await f.api('learner', 'offline.sync', stale, 409)).error, 'offline_revision_changed')
   const current = (await f.api('learner', 'records/me')).assignments.find(row => row.course === changed.id && row.status === 'open')
   assert.notEqual(current.id, changed.assignment)
@@ -164,6 +168,12 @@ try {
   await context.setOffline(false)
   await page.getByText('Access to this assignment has ended.').waitFor()
   assert.equal(await page.getByText(privateText, { exact: true }).count(), 0)
+  await context.setOffline(true)
+  await page.reload()
+  await unlock()
+  await page.getByText('Reconnect to check access to this copy.').waitFor()
+  assert.equal(await page.getByText(privateText, { exact: true }).count(), 0)
+  await context.setOffline(false)
   await page.reload()
   await unlock()
   await page.getByText('Access to this assignment has ended.').waitFor()
@@ -171,6 +181,11 @@ try {
   assert.equal(refused.error, 'access_ended')
   view = await f.view(limited.assignment)
   assert.deepEqual([view.lessonsComplete, view.attempts.length, view.completion], [false, 0, null])
+  await f.api('manager', 'access.extend', { assignment: limited.assignment, days: 3, reason: 'Give the learner time to reconnect.' })
+  await unlock()
+  await page.getByText('Quiz answers queued for Beam to score.').waitFor()
+  await sync()
+  await page.getByText('Beam recorded your completion.').waitFor()
 
   const timed = await assignedCourse(f, 'Timed check', { timed: true })
   const timedManifest = await download(timed)

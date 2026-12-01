@@ -48,7 +48,10 @@ export const offlineBrowserScript = String.raw`
     const record = { salt, iv, cipher, version: crypto.randomUUID() };
     await transaction('readwrite', (records, current, tx) => {
       if (current?.version !== previous?.version) tx.abort();
-      else records.put(record, id);
+      else {
+        if (current?.recheck) record.recheck = true;
+        records.put(record, id);
+      }
     });
     return record;
   };
@@ -146,6 +149,15 @@ export const offlineBrowserScript = String.raw`
     pass.value = '';
     status.textContent = message;
   };
+  const setRecheck = async (record, required) => {
+    record.recheck = required;
+    await transaction('readwrite', (records, current) => {
+      // Only change the original download, even if another tab has saved new work.
+      if (current && current.salt.every((byte, index) => byte === record.salt[index])) {
+        records.put({ ...current, recheck: required }, id);
+      }
+    }).catch(() => {}); // A local storage error must never override Beam's current decision.
+  };
   const refusal = async response => {
     const code = (await response.json().catch(() => ({}))).error;
     if (response.status === 401 || ['not_found', 'member_erased', 'not_a_member', 'view_as_read_only',
@@ -156,15 +168,23 @@ export const offlineBrowserScript = String.raw`
       access_ended: text.accessEnded, access_not_open: text.accessNotOpen,
       assignment_closed: text.refused, prerequisite_incomplete: text.refused,
     }[code];
-    return { message, code };
+    return { message, code, recheck: !!message };
   };
-  const checkAccess = async manifest => {
-    if (!navigator.onLine) return null;
+  const checkAccess = async (manifest, record) => {
+    const offline = record.recheck ? text.recheck : null;
+    if (!navigator.onLine) return offline;
     let response;
     try { response = await post('offline.check', { ticket: manifest.ticket }, 6000); }
-    catch { return null; } // The local passphrase still works when Beam is unreachable.
-    if (response.ok || response.status >= 500 || response.status === 429) return null;
-    return (await refusal(response)).message || text.refused;
+    catch { return offline; }
+    if (response.status >= 500 || response.status === 429) return offline;
+    if (response.ok) {
+      if ((await response.json().catch(() => null))?.available !== true) return offline;
+      if (record.recheck) await setRecheck(record, false);
+      return null;
+    }
+    const problem = await refusal(response);
+    if (problem.recheck && !record.recheck) await setRecheck(record, true);
+    return problem.message || text.refused;
   };
   const run = async work => {
     if (busy) return;
@@ -198,7 +218,7 @@ export const offlineBrowserScript = String.raw`
   const sync = () => run(async () => {
     if (!beforeExpiry()) return lock(text.expired);
     if (!navigator.onLine) { status.textContent = text.queued; return; }
-    const problem = await checkAccess(data.manifest);
+    const problem = await checkAccess(data.manifest, saved);
     if (!data) return;
     if (problem) return lock(problem);
     if (!beforeExpiry()) return lock(text.expired);
@@ -213,13 +233,20 @@ export const offlineBrowserScript = String.raw`
     catch { status.textContent = text.interrupted; return; }
     if (!data) return;
     if (!response.ok) {
-      const { message, code } = await refusal(response);
-      if (message) return lock(message);
+      const { message, code, recheck } = await refusal(response);
+      if (message) {
+        lock(message);
+        if (recheck && !saved.recheck) await setRecheck(saved, true);
+        return;
+      }
       status.textContent = code === 'offline_quiz_changed' ? text.quizChanged : response.status >= 500 ? text.interrupted : text.refused;
       return;
     }
-    await update({ result: await response.json(), pending: null });
-    render();
+    const result = await response.json();
+    if (data) {
+      await update({ result, pending: null });
+      render();
+    }
   });
   function render(message) {
     if (!data) return;
@@ -310,12 +337,14 @@ export const offlineBrowserScript = String.raw`
     run(async () => {
       const passphrase = pass.value;
       pass.value = '';
+      saved = await read();
+      if (!saved) { lock(text.none); footer(); return; }
       let decrypted, candidate;
       try {
         candidate = await derive(passphrase, saved.salt);
         decrypted = JSON.parse(decoder.decode(await crypto.subtle.decrypt(cipherOptions(saved.iv), candidate, saved.cipher)));
       } catch { status.textContent = text.unlockFailed; return; }
-      const problem = await checkAccess(decrypted.manifest);
+      const problem = await checkAccess(decrypted.manifest, saved);
       if (problem) return lock(problem);
       key = candidate;
       data = decrypted;
@@ -330,7 +359,7 @@ export const offlineBrowserScript = String.raw`
     const current = data;
     if (current && !beforeExpiry()) return lock(text.expired);
     if (!current) return;
-    const problem = await checkAccess(current.manifest);
+    const problem = await checkAccess(current.manifest, saved);
     if (problem && data?.manifest === current.manifest) lock(problem);
   };
   addEventListener('online', () => { check().catch(() => lock(text.changed)); });

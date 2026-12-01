@@ -114,8 +114,8 @@ first. Each download holds one batch of progress and one eligible quiz attempt.
 When connected, **Sync offline work** submits that batch. To continue offline
 after a partial sync or a failed quiz attempt, remove the copy and download
 the current course again. When Beam is reachable, the browser rechecks access
-on unlock and reconnect and locks the copy if access is refused. The server
-scores the quiz and applies the usual
+on unlock and reconnect. An assignment refusal locks the copy until Beam
+confirms access again. The server scores the quiz and applies the usual
 completion requirements. Timed quizzes, other assessment and media types,
 and sessions or external activities use the online course.
 
