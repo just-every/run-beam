@@ -331,7 +331,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "3bfcb8fa13bbc00e39e514aa32623b0152acc0f6f9c5f0a56eb62caba2464151",
+      "sha256": "a889d88a33b1627a9c17bff73eded9fd272ddb214b4c7f15586c6eb013e61bbc",
       "executable": false
     },
     "agent-surface.json": {
@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "03307ccf5569383d56e4d42e206b860429b7b30aa88b6c33098816b4fd533a30",
+      "sha256": "9468b387a6e39438a90ff362508579f67ee16119307afb153f0418bead9f60d6",
       "executable": false
     },
     "DEMO.md": {
@@ -2267,7 +2267,7 @@
       "executable": false
     },
     "src/beam/agent-door/tools.ts": {
-      "sha256": "16b64e38e76fdc71cc3e83c81bf2543b424bf18183b109af15589d067497e07b",
+      "sha256": "910282076476cd8813c6e1725fbab5e749c14cea76188426ffddbb9c42aaa664",
       "executable": false
     },
     "src/beam/agent-work.ts": {
@@ -2291,7 +2291,7 @@
       "executable": false
     },
     "src/beam/assignments.ts": {
-      "sha256": "6ac09c9e73237250cd72f728728a6484a92cc4ca73e99c2170ece0a116f075c0",
+      "sha256": "79acbebc859a409a0eb9bb7587b838987be5df34537c85a8e94196203242acdb",
       "executable": false
     },
     "src/beam/attendance.ts": {
@@ -6263,7 +6263,7 @@
       "executable": false
     },
     "tests/beam/regressions.mjs": {
-      "sha256": "09f722c4b2173786edaa3b581196058023514cc0cc0477529b75a3e3e49356d2",
+      "sha256": "33f23a05ef4ad4ca24c4b51b6880c35175e2c74b71a9f8d6fb24275e53200713",
       "executable": false
     },
     "tests/beam/restore.mjs": {

@@ -149,10 +149,14 @@ export async function teamEnrollment(env: Bindings, actor: Actor, input: Input) 
 export type TeamEnrollment = Awaited<ReturnType<typeof teamEnrollment>>
 
 export async function assignTeamEnrollment(env: Bindings, actor: Actor, plan: TeamEnrollment) {
-  const { team, course, revision, dueDate, dueTime, timezone, learners } = plan
-  const rows = await Promise.all(learners.map(learner => assignmentRow(env, {
-    learner: learner.id, course, dueDate, dueTime, timezone, reason: 'assigned',
-  }, learner.revision)))
+  const { team, course, revision, dueDate, dueTime, timezone, dueAt, learners } = plan
+  for (const exactRevision of new Set(learners.map(learner => learner.revision))) await assertMicrosoftRevision(env, exactRevision)
+  const at = now()
+  const window = await enrolmentWindow(env, course, undefined, at)
+  const rows = learners.map(learner => ({
+    id: newId(), revision: learner.revision, dueAt, at, window,
+    item: { learner: learner.id, course, dueDate, dueTime, timezone, reason: 'assigned' },
+  }))
   const result = await writeAssignments(env, actor, rows, 'assignment.create', {
     sql: `EXISTS (SELECT 1 FROM beam_courses WHERE id=? AND published_revision_id=? AND retired_at IS NULL)
       AND (? OR EXISTS (SELECT 1 FROM beam_team_managers WHERE team_id=? AND member_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)))

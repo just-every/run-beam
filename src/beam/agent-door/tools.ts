@@ -54,7 +54,7 @@ function enrollmentTool(env: Bindings, spec: ToolSpec): ToolDefinition {
         target: { id: plan.team, name: plan.teamName },
         items: [
           `Course: ${plan.title} (${plan.course}), published revision ${plan.revision}`,
-          `Due ${plan.dueDate} at ${plan.dueTime} (${plan.timezone})`,
+          `Due ${plan.dueDate} at ${plan.dueTime} (${plan.timezone}, ${new Date(plan.dueAt).toISOString()})`,
           ...plan.learners.map(learner => `${learner.name} (${learner.id}), revision ${learner.revision}`),
         ],
       }
