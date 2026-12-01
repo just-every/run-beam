@@ -37,7 +37,7 @@ export async function xapiFixture({ liveEndpoint, outboundService } = {}) {
     }
     const record = records.get(url.searchParams.get('statementId'))
     assert.ok(record)
-    const statement = edge.tamper ? { ...record.statement, actor: { account: { homePage: 'https://foreign.example.test', name: 'foreign' } } } : record.statement
+    const statement = edge.tamper === true || edge.tamper === record.statement.id ? { ...record.statement, actor: { account: { homePage: 'https://foreign.example.test', name: 'foreign' } } } : record.statement
     if (!record.attachments.length) return Response.json(statement, { headers })
     const body = multipart(statement, record.attachments[0].bytes)
     return new Response(body.body, { headers: { ...headers, 'content-type': body.contentType } })

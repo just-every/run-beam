@@ -212,7 +212,12 @@ export async function cmi5Check() {
       const data = await f.h.fetch(stateUrl('LMS.LaunchData'), { headers }).then(r => r.json())
       assert.equal(data.moveOn, 'CompletedAndPassed'); assert.equal(data.contextTemplate.extensions['https://w3id.org/xapi/cmi5/context/extensions/sessionid'], result.sessionId)
       const make = (verb, resultValue) => ({ id: randomUUID(), actor: JSON.parse(asset.searchParams.get('actor')), object: { objectType: 'Activity', id: au }, verb: { id: `http://adlnet.gov/expapi/verbs/${verb}` }, context: { ...structuredClone(data.contextTemplate), ...(resultValue?.success !== undefined || resultValue?.completion !== undefined ? { contextActivities: { ...data.contextTemplate.contextActivities, category: [...data.contextTemplate.contextActivities.category, { id: 'https://w3id.org/xapi/cmi5/context/categories/moveon' }] } } : {}) }, timestamp: new Date().toISOString(), ...(resultValue ? { result: resultValue } : {}) })
-      const send = async (statement, status = 200, extra = {}) => { const r = await f.h.fetch(`/api/beam/cmi5/${result.id}/statements`, { method: 'POST', headers, body: JSON.stringify(statement), ...extra }); assert.equal(r.status, status, await r.text()); return statement }
+      const send = async (statements, status = 200, extra = {}) => {
+        const response = await f.h.fetch(`/api/beam/cmi5/${result.id}/statements`, { method: 'POST', headers, body: JSON.stringify(statements), ...extra })
+        const body = await response.text()
+        assert.equal(response.status, status, body)
+        return JSON.parse(body)
+      }
       return { ...result, asset, headers, stateUrl, data, make, send }
     }
     const first = await launch()
@@ -248,16 +253,40 @@ export async function cmi5Check() {
     await resumed.send(resumed.make('terminated', { duration: 'PT1S' }))
     assert.equal((await f.view(assignment)).completion, null)
     const passing = await launch()
-    await passing.send(passing.make('initialized'))
     const completed = passing.make('completed', { completion: true, duration: 'PT1S' })
+    const passed = passing.make('passed', { success: true, duration: 'PT1S', score: { scaled: 0.9 } })
+    const results = [completed, passed], ids = results.map(statement => statement.id)
+    assert.equal((await passing.send(results, 409)).error, 'cmi5_initialize_first')
+    await passing.send(passing.make('initialized'))
+    const foreignRegistration = structuredClone(passed)
+    foreignRegistration.context.registration = randomUUID()
+    const foreignSession = structuredClone(passed)
+    foreignSession.context.extensions['https://w3id.org/xapi/cmi5/context/extensions/sessionid'] = resumed.sessionId
+    const beforeBatch = f.lrs.edge.writes
+    assert.equal((await passing.send([completed, foreignRegistration], 403)).error, 'xapi_registration_mismatch')
+    assert.equal((await passing.send([completed, foreignSession], 403)).error, 'cmi5_context_mismatch')
+    assert.equal((await passing.send([completed, completed], 409)).error, 'xapi_duplicate_statement')
+    assert.equal(f.lrs.edge.writes, beforeBatch, 'a refused batch sends neither result to the LRS')
+    assert.ok(!(await f.api('learner', `cmi5-evidence/${assignment}`)).statements.some(statement => ids.includes(statement.id)))
     f.lrs.edge.refuse = true
-    await passing.send(completed, 502)
+    await passing.send(results, 502)
     assert.equal((await f.view(assignment)).packages[0].scos[0].completed, false)
     f.lrs.edge.refuse = false
-    await passing.send(completed)
-    await passing.send(completed)
-    assert.equal((await f.view(assignment)).packages[0].scos[0].completed, false, 'CompletedAndPassed requires both distinct verbs')
-    await passing.send(passing.make('passed', { success: true, duration: 'PT1S', score: { scaled: 0.9 } }))
+    for (const id of ids) {
+      f.lrs.edge.tamper = id
+      const beforeReadback = f.lrs.edge.writes
+      assert.equal((await passing.send(results, 502)).error, 'cmi5_lrs_readback_mismatch')
+      assert.equal(f.lrs.edge.writes, beforeReadback + 1)
+      assert.ok(ids.every(id => f.lrs.records.has(id)))
+      assert.ok(!(await f.api('learner', `cmi5-evidence/${assignment}`)).statements.some(statement => ids.includes(statement.id) && statement.status === 'accepted'))
+      assert.equal((await f.view(assignment)).packages[0].scos[0].completed, false)
+    }
+    f.lrs.edge.tamper = false
+    assert.deepEqual(await passing.send(results), ids)
+    assert.equal((await f.view(assignment)).packages[0].scos[0].completed, true)
+    const afterBatch = f.lrs.edge.writes
+    assert.deepEqual(await passing.send(results), ids)
+    assert.equal(f.lrs.edge.writes, afterBatch, 'an accepted batch retry does not write to the LRS again')
     await passing.send(passing.make('terminated', { duration: 'PT1S' }))
     assert.equal((await f.view(assignment)).completion, null, 'native lesson and quiz remain required')
     await f.lessons(assignment)
@@ -266,14 +295,13 @@ export async function cmi5Check() {
     const quiz = await f.api('learner', 'quiz.submit', { assignment, [`q_${question.id}`]: ['0'] })
     assert.ok(quiz)
     assert.equal((await f.view(assignment)).completion.revision, revision)
-    await passing.send(completed)
+    assert.deepEqual(await passing.send(results), ids)
+    assert.deepEqual((await f.api('learner', 'records/me')).completions.filter(item => item.course === c.id).map(item => item.revision), [revision])
     const evidence = await f.api('learner', `cmi5-evidence/${assignment}`)
     assert.deepEqual(evidence.sessions.map(s => s.lifecycle), ['abandoned', 'terminated', 'terminated'])
     assert.equal(evidence.sessions[1].resumed, 1)
-    assert.equal(evidence.statements.filter(s => s.id === completed.id).length, 1)
-    assert.deepEqual(evidence.statements.find(s => s.id === completed.id).statement, completed)
+    assert.deepEqual(evidence.statements.filter(s => ids.includes(s.id)).map(s => s.statement), results)
     assert.equal(evidence.statements.filter(s => s.verb === 'satisfied').length, 1)
-    assert.ok(f.lrs.records.has(completed.id))
     await f.api('other', `cmi5-evidence/${assignment}`, undefined, 404)
     const exported = await f.h.raw('/app/data-export.json', { cookie: f.cookies.owner }).then(r => r.json())
     assert.ok(exported.records.beam_cmi5_statements.rows.some(s => s.id === completed.id))

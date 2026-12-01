@@ -1,30 +1,12 @@
 import type { Bindings } from '../../auth.server'
 import { BeamError, all, commit, insist, newId, now, one, stmt } from '../core'
 import { tryComplete } from '../learning'
-import { canonicalJSON, parseXapiRequest, statementDigest, validateStatement, readBoundedBytes, parseXapiJson } from './xapi-protocol'
-import { CMI5, CMI5_SESSION, cmi5Context, cmi5Hash, cmi5Session, cmi5Satisfied, type Cmi5Session } from './cmi5-runtime'
-import { cmi5Contains, recordCmi5, retainCmi5, verbs } from './cmi5-statements'
+import { canonicalJSON, parseXapiRequest, validateStatement, readBoundedBytes, parseXapiJson, type XapiStatement } from './xapi-protocol'
+import { CMI5, cmi5Context, cmi5Hash, cmi5Session, cmi5Satisfied, type Cmi5Session } from './cmi5-runtime'
+import { cmi5Contains, prepareCmi5, recordCmi5, retainCmi5, verbs } from './cmi5-statements'
 const headers = { 'cache-control': 'no-store', 'x-experience-api-version': '1.0.3', 'access-control-allow-origin': 'null', 'access-control-allow-methods': 'GET,POST,PUT,OPTIONS', 'access-control-allow-headers': 'Authorization,Content-Type,X-Experience-API-Version,If-Match,If-None-Match', 'access-control-expose-headers': 'ETag' }
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers })
-async function accept(env: Bindings, request: Request, value: Cmi5Session) {
-  const batch = await parseXapiRequest(request)
-  insist(batch.statements.length === 1 && !batch.attachments.length, 'cmi5_single_statement_without_attachments_required', 422)
-  const original = batch.statements[0], statement = validateStatement(original, { actor: value.identity, activity: value.sco.id, registration: value.session.registration })
-  if (request.method === 'PUT') insist(new URL(request.url).searchParams.get('statementId') === statement.id, 'cmi5_statement_id_mismatch', 400)
-  insist(cmi5Contains(statement.context, cmi5Context(value)), 'cmi5_context_mismatch', 403)
-  const digest = await statementDigest(statement), prior = await one(env, 'SELECT * FROM beam_cmi5_statements WHERE id=?', statement.id)
-  insist(!prior || prior.digest === digest && prior.session_id === value.session.id, 'cmi5_statement_conflict', 409)
-  if (prior?.status === 'accepted') { await reconcileCmi5(env, value); return request.method === 'PUT' ? new Response(null, { status: 204, headers }) : json([statement.id]) }
-  insist(!value.session.ended_at && !['abandoned', 'terminated', 'restored', 'launching'].includes(value.session.lifecycle), 'cmi5_session_ended', 403)
-  const verb = Object.keys(verbs).find(name => verbs[name] === statement.verb.id) ?? 'allowed'
-  insist(!['launched', 'abandoned', 'waived', 'satisfied'].includes(verb), 'cmi5_lms_verb_forbidden', 403)
-  const sessionVerbs = await all(env, "SELECT verb,id FROM beam_cmi5_statements WHERE session_id=? AND status='accepted'", value.session.id)
-  insist(verb === 'initialized' ? !sessionVerbs.some(s => s.verb !== 'launched') : sessionVerbs.some(s => s.verb === 'initialized'), 'cmi5_initialize_first', 409)
-  insist(verb === 'allowed' || !sessionVerbs.some(s => s.verb === verb), 'cmi5_duplicate_verb', 409)
-  insist(!(verb === 'passed' && sessionVerbs.some(s => s.verb === 'failed') || verb === 'failed' && sessionVerbs.some(s => s.verb === 'passed')), 'cmi5_contradictory_result', 409)
-  insist(!value.session.preview || ['initialized', 'terminated', 'allowed'].includes(verb), 'cmi5_preview_does_not_record', 409)
-  const state = JSON.parse(value.run?.state_json ?? '{}')
-  insist(!(verb === 'completed' && state.completed || verb === 'passed' && state.passed || verb === 'failed' && state.passed), 'cmi5_registration_result_already_recorded', 409)
+function validateResult(statement: XapiStatement, verb: string, value: Cmi5Session) {
   const result = statement.result
   if (verb === 'passed' || verb === 'failed') {
     insist(result?.success === (verb === 'passed') && typeof result.duration === 'string', 'cmi5_invalid_result', 422)
@@ -34,11 +16,43 @@ async function accept(env: Bindings, request: Request, value: Cmi5Session) {
   if (verb === 'terminated') insist(typeof result?.duration === 'string', 'cmi5_duration_required', 422)
   const moveon = statement.context.contextActivities?.category?.some((a: {id:string}) => a.id === `${CMI5}context/categories/moveon`)
   insist(!!moveon === (result?.success !== undefined || result?.completion !== undefined), 'cmi5_moveon_category_mismatch', 422)
-  await retainCmi5(env, value, original, verb)
-  // Current access is checked again after the external write and verified readback.
-  await cmi5Session(env, value.session.id)
+}
+
+async function accept(env: Bindings, request: Request, value: Cmi5Session, originals: XapiStatement[]) {
+  const put = request.method === 'PUT'
+  const ids = new Set<string>(), pending = []
+  const expected = { actor: value.identity, activity: value.sco.id, registration: value.session.registration }
+  const history = await all(env, "SELECT verb FROM beam_cmi5_statements WHERE session_id=? AND status='accepted'", value.session.id)
+  const sessionVerbs = new Set(history.map(row => row.verb))
+  const state = JSON.parse(value.run?.state_json ?? '{}')
+  for (const original of originals) {
+    const statement = validateStatement(original, expected)
+    if (put) insist(new URL(request.url).searchParams.get('statementId') === statement.id, 'cmi5_statement_id_mismatch', 400)
+    insist(cmi5Contains(statement.context, cmi5Context(value)), 'cmi5_context_mismatch', 403)
+    insist(!ids.has(statement.id), 'xapi_duplicate_statement', 409)
+    ids.add(statement.id)
+    const verb = Object.keys(verbs).find(name => verbs[name] === statement.verb.id) ?? 'allowed'
+    insist(!['launched', 'abandoned', 'waived', 'satisfied'].includes(verb), 'cmi5_lms_verb_forbidden', 403)
+    insist(originals.length === 1 || ['completed', 'passed', 'failed'].includes(verb), 'cmi5_batch_requires_results', 422)
+    const entry = await prepareCmi5(env, value, original, verb)
+    if (entry.accepted) continue
+    insist(!value.session.ended_at && !sessionVerbs.has('terminated') && !['abandoned', 'terminated', 'restored', 'launching'].includes(value.session.lifecycle), 'cmi5_session_ended', 403)
+    insist(verb === 'initialized' ? [...sessionVerbs].every(verb => verb === 'launched') : sessionVerbs.has('initialized'), 'cmi5_initialize_first', 409)
+    insist(verb === 'allowed' || !sessionVerbs.has(verb), 'cmi5_duplicate_verb', 409)
+    insist(!(verb === 'passed' && sessionVerbs.has('failed') || verb === 'failed' && sessionVerbs.has('passed')), 'cmi5_contradictory_result', 409)
+    insist(!value.session.preview || ['initialized', 'terminated', 'allowed'].includes(verb), 'cmi5_preview_does_not_record', 409)
+    insist(!(verb === 'completed' && state.completed || verb === 'passed' && state.passed || verb === 'failed' && state.passed), 'cmi5_registration_result_already_recorded', 409)
+    validateResult(statement, verb, value)
+    sessionVerbs.add(verb)
+    pending.push(entry)
+  }
+  await retainCmi5(env, value, pending, async () => {
+    // Check current access again after the external write and readback, before accepting evidence.
+    const current = await cmi5Session(env, value.session.id)
+    insist(current.session.busy === value.session.busy && current.session.busy > now(), 'cmi5_session_busy', 409)
+  })
   await reconcileCmi5(env, value)
-  return request.method === 'PUT' ? new Response(null, { status: 204, headers }) : json([statement.id])
+  return put ? new Response(null, { status: 204, headers }) : json([...ids])
 }
 /** Rebuild derived progress from verified originals, including an exact retry after an interrupted response. */
 async function reconcileCmi5(env: Bindings, value: Cmi5Session) {
@@ -99,9 +113,16 @@ export async function cmi5PublicResponse(env: Bindings, request: Request): Promi
     insist(request.headers.get('x-experience-api-version') === '1.0.3', 'xapi_version_required', 400)
     if (match[2] === 'activities/state') return await stateResponse(env, request, value)
     insist(['POST', 'PUT'].includes(request.method), 'method_not_allowed', 405)
-    const lock = await env.DB.prepare('UPDATE beam_cmi5_sessions SET busy=? WHERE session_id=? AND (busy=0 OR busy<?)').bind(now() + 60_000, value.session.id, now()).run()
+    const batch = await parseXapiRequest(request)
+    insist(!batch.attachments.length && (request.method !== 'PUT' || batch.statements.length === 1), 'cmi5_single_statement_without_attachments_required', 422)
+    insist(batch.statements.length <= 2, 'cmi5_batch_requires_results', 422)
+    const busyUntil = now() + 60_000
+    const lock = await env.DB.prepare('UPDATE beam_cmi5_sessions SET busy=? WHERE session_id=? AND (busy=0 OR busy<?)').bind(busyUntil, value.session.id, now()).run()
     insist(lock.meta.changes === 1, 'cmi5_session_busy', 409)
-    try { return await accept(env, request, await cmi5Session(env, value.session.id, { ended: true })) }
-    finally { await env.DB.prepare('UPDATE beam_cmi5_sessions SET busy=0 WHERE session_id=?').bind(value.session.id).run() }
+    try {
+      const current = await cmi5Session(env, value.session.id, { ended: true })
+      insist(current.session.auth_hash === value.session.auth_hash, 'cmi5_scoped_credential_required', 401)
+      return await accept(env, request, current, batch.statements)
+    } finally { await env.DB.prepare('UPDATE beam_cmi5_sessions SET busy=0 WHERE session_id=? AND busy=?').bind(value.session.id, busyUntil).run() }
   } catch (error) { return json({ error: error instanceof BeamError ? error.code : 'cmi5_refused' }, error instanceof BeamError ? error.status : 500) }
 }
