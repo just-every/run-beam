@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { file } from './harness.mjs'
 import { populateAnsweredTutor } from './tutor-custody.mjs'
 import { portalNotice, portalQuizCourse } from './regression-portals.mjs'
+import { localIdentityProvider } from './regression-saml.mjs'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises'
@@ -35,6 +36,15 @@ export async function archiveCheck(f) {
   const frontline = await api('owner', 'frontline.issue', { member: ids.learner, username: 'synthetic-beam-1' })
   await api('owner', 'frontline.policy', { enabled: true })
   cookies.learner = await h.signIn('learner@example.test')
+  const idp = await localIdentityProvider()
+  const samlSettings = '/app/integrations/saml'
+  const configured = await h.submit('saml.configure', cookies.owner, {
+    metadata: new File([idp.metadata], 'idp.xml', { type: 'application/xml' }),
+    employeeAttribute: 'employeeId',
+  }, samlSettings)
+  assert.equal(configured.searchParams.get('error'), null)
+  await api('owner', 'saml.link', { employeeId: 'synthetic-beam-1' })
+  const connection = await h.db.prepare('SELECT * FROM beam_saml_connection').first()
   const verifier = await h.db.prepare('SELECT hash,salt FROM beam_frontline_credentials WHERE member_id=?').bind(ids.learner).first()
   const app = await api('owner', 'app.issue', { name: 'Payroll report sync', audience: 'reports.read', expiresInDays: 30 })
   const bearer = (worker, token) => worker.fetch('/api/beam/v1/report', { headers: { authorization: `Bearer ${token}` } })
@@ -82,6 +92,9 @@ export async function archiveCheck(f) {
     const rows = []
     for await (const record of fileRecords(archive, readArchive)) if (record.kind === 'part') rows.push(...record.items.filter(item => item.kind === 'row'))
     assert.ok(!rows.some(item => ['beam_frontline_credentials', 'beam_frontline_policy'].includes(item.table)), 'archives omit both frontline credential rows and method activation')
+    const archivedSaml = rows.find(item => item.table === 'beam_saml_connection')?.row
+    assert.ok(archivedSaml?.enabled === 0, 'archives retain SAML settings with sign-in disabled')
+    assert.ok(!rows.some(item => item.table === 'beam_saml_links'), 'SAML learner links require fresh review after restore')
     assert.ok(!rows.some(item=>item.table==='beam_tutor_questions'),'Private tutor question caches never travel in archives')
     assert.deepEqual(rows.filter(item => item.table === 'beam_portal_attempts').map(item => [item.row.enrollment_id, item.row.assessment_revision_id, item.row.percent]), [[portalEnrollment.id, portalAttempt.assessmentRevision, 100]])
     assert.deepEqual(rows.filter(item => item.table === 'beam_portal_completions').map(item => [item.row.id, item.row.enrollment_id, item.row.attempt_id]), [[portalCompletion.id, portalEnrollment.id, portalAttempt.id]])
@@ -112,6 +125,10 @@ export async function archiveCheck(f) {
         const owner = await t.signIn('owner@example.test')
         // First-run confirmation belongs to the installation, not the archive.
         await t.raw('/setup', { cookie: owner, form: new URLSearchParams({ confirm: 'yes' }) })
+        assert.doesNotMatch(await (await t.raw('/signin')).text(), /href="\/auth\/saml"/, 'restoring settings cannot enable SAML')
+        const restoredSaml = await t.db.prepare('SELECT * FROM beam_saml_connection').first()
+        assert.ok(JSON.stringify(restoredSaml) === JSON.stringify({ ...connection, enabled: 0 }), 'all provider settings read back with sign-in disabled')
+        assert.equal((await t.db.prepare('SELECT count(*) AS count FROM beam_saml_links').first()).count, 0)
         assert.equal((await t.raw('/auth/frontline', { body: { username: frontline.username, secret: frontline.initialSecret, newPassword: 'synthetic-beam-2-password' } })).status, 403, 'restored installs require explicit fresh authentication provisioning')
         await t.api(`tutor/${tutor.id}`,owner,undefined,404)
         assert.equal((await t.raw(`/app/tutor/${tutor.id}/citation?passage=${tutor.citation}`,{cookie:owner})).status,404,'Restored answered caches cannot disclose citations')

@@ -360,7 +360,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5b00c6617034794dd0087784d5240ba80ad769aab415483ef007223865868e72",
+      "sha256": "300721c54fef5ea2715da809e3f41581c209d285526dec7b8581d75bc1f77ddd",
       "executable": false
     },
     "DEMO.md": {
@@ -2024,7 +2024,7 @@
       "executable": false
     },
     "scripts/installer/portability-policy.mjs": {
-      "sha256": "73f14d422d9c8f5f0c4dadcf036674dc060d0797f10f346026e550c908989d7e",
+      "sha256": "cd7e366375a9de7ac2213a0ea7f2675b9f8755f9b6e93d359c4361724a213e4c",
       "executable": false
     },
     "scripts/installer/seed.mjs": {
@@ -2848,7 +2848,7 @@
       "executable": false
     },
     "src/beam/people.ts": {
-      "sha256": "85033a45e172f4553d2d8d3021b29aaf43822cf65a8cbf009d53ec6d83845b27",
+      "sha256": "c4ee11e1992ef459a1f6df62d19fb96957e5ef5736358e63ee360c2eb02dade7",
       "executable": false
     },
     "src/beam/plans.ts": {
@@ -2976,7 +2976,7 @@
       "executable": false
     },
     "src/beam/saml/protocol.ts": {
-      "sha256": "2024890324282ad957ae7a7bf72813cfbb53aaf1e424381c565dfb9e074fcc53",
+      "sha256": "6dc24ef31fe5b2ccf1d3cbcedbfa44f8d27be8b634360881baab24f7e55cbcc1",
       "executable": false
     },
     "src/beam/saml/session.ts": {
@@ -3376,7 +3376,7 @@
       "executable": false
     },
     "src/beam/ui/saml.ts": {
-      "sha256": "c66872aaa724500ceaa33c8fe10e1448f2d89c22e8e26eac134c265050c85d87",
+      "sha256": "812c7618b517124263075459397b74b7c7830bd85bce536a16a38f55161376e5",
       "executable": false
     },
     "src/beam/ui/skills.ts": {
@@ -6060,7 +6060,7 @@
       "executable": false
     },
     "tests/beam/regression-archive.mjs": {
-      "sha256": "96c78d6fde6288515f69ff00f00c4cd0164d74f3e1ae8d6e661d7affd7b2f816",
+      "sha256": "90ad5cc0a495b8d13d8a0fa678e6a664f14370d52a94e1ae94093b22d970c82e",
       "executable": false
     },
     "tests/beam/regression-attendance.mjs": {
@@ -6244,7 +6244,7 @@
       "executable": false
     },
     "tests/beam/regression-saml.mjs": {
-      "sha256": "1f94fd742ac5c03ef46dcea9c0708e5ae11867e04e35a51c4d0083ec6d9f054f",
+      "sha256": "aad5fdc6fe5e1e475e059cd498bdb35b3ce15e98916b55331e0a794f756ec76c",
       "executable": false
     },
     "tests/beam/regression-seats.mjs": {

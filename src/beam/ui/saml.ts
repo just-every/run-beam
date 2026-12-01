@@ -19,6 +19,7 @@ export async function samlPage(env: Bindings, actor: Actor, url: URL) {
     ${card('Identity provider', h`
       <p>${status}${current ? h` · ${current.issuer}` : ''}</p>
       <p>Upload XML from your identity provider. To rotate signing certificates, upload updated metadata from the same provider. Changing the provider or employee ID attribute clears existing links.</p>
+      <p>Installation archives keep the provider settings with sign-in disabled and omit learner links and sign-in state. After a restore, upload the metadata again and review each learner link.</p>
       ${form('saml.configure', back, [
         fileField('Identity provider metadata (XML)', 'metadata', { required: true, accept: '.xml,application/xml,text/xml' }),
         field('Employee ID attribute name', 'employeeAttribute', { value: current?.employee_attribute ?? 'employeeId' }),

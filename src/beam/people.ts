@@ -85,7 +85,10 @@ export async function setRoles(env: Bindings, actor: Actor, input: Input) {
   const member = await memberById(env, input.text('member', { max: 64 }))
   insist(member.id !== actor.id, 'owner_roles_fixed')
   const roles = roleList(input)
-  await commit(env, [stmt(env, 'DELETE FROM beam_member_roles WHERE member_id = ?', member.id), ...roles.map(role => stmt(env, 'INSERT INTO beam_member_roles (member_id, role) VALUES (?, ?)', member.id, role))], { actor, action: 'person.roles', subject: member.id, detail: { roles } })
+  await commit(env, [
+    stmt(env, 'DELETE FROM beam_member_roles WHERE member_id=? AND role NOT IN (SELECT value FROM json_each(?))', member.id, JSON.stringify(roles)),
+    ...roles.map(role => stmt(env, 'INSERT INTO beam_member_roles (member_id, role) VALUES (?, ?) ON CONFLICT(member_id, role) DO NOTHING', member.id, role)),
+  ], { actor, action: 'person.roles', subject: member.id, detail: { roles } })
   return { id: member.id, roles }
 }
 

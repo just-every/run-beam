@@ -144,7 +144,7 @@ export function verifyResponse(input: {
 
   const conditions = single(assertion, assertionNS, 'Conditions')
   const expiry = instant(conditions.getAttribute('NotOnOrAfter'))
-  insist(Math.min(expiry, bearerExpiry) > at && Math.max(expiry, bearerExpiry) <= at + requestLifetime + skew
+  insist(Math.min(expiry, bearerExpiry) > at
     && (!conditions.hasAttribute('NotBefore') || instant(conditions.getAttribute('NotBefore')) <= at + skew), 'invalid_saml_time')
   const audiences = children(conditions, assertionNS, 'AudienceRestriction')
   insist(audiences.length === 1 && children(conditions).every(node => node.namespaceURI === assertionNS
@@ -159,6 +159,8 @@ export function verifyResponse(input: {
   insist(attributes.length === 1, 'invalid_saml_employee')
   const employeeId = textOf(single(attributes[0], assertionNS, 'AttributeValue'))
   insist(employeeId.length > 0 && employeeId.length <= 100 && employeeId === employeeId.trim(), 'invalid_saml_employee')
+  // An IdP can issue long-lived conditions. The request and issue time still
+  // bound admission, so both replay markers can expire after that window.
   return { responseId: samlId(response.getAttribute('ID')), assertionId: samlId(assertion.getAttribute('ID')),
-    employeeId, acceptedUntil: Math.min(expiry, bearerExpiry), expiresAt: Math.max(expiry, bearerExpiry), sessionExpiry }
+    employeeId, acceptedUntil: Math.min(expiry, bearerExpiry), expiresAt: at + requestLifetime + skew, sessionExpiry }
 }

@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { DOMParser } from '@xmldom/xmldom'
 import { SignedXml } from 'xml-crypto'
+import { fixture } from './regression-fixture.mjs'
 
 const issuer = 'urn:beam:test:workplace'
 const metadataNS = 'urn:oasis:names:tc:SAML:2.0:metadata'
@@ -21,7 +22,7 @@ const attribute = 'urn:beam:test:employeeId'
 const employeeId = 'E-SAML-018'
 const parse = xml => new DOMParser().parseFromString(xml, 'application/xml').documentElement
 
-async function localIdentityProvider({ browser = false } = {}) {
+export async function localIdentityProvider({ browser = false } = {}) {
   // Generate a private signing key only for this synthetic provider.
   mkdirSync('.cache', { recursive: true })
   const directory = mkdtempSync(join('.cache', 'saml-idp-'))
@@ -37,7 +38,10 @@ async function localIdentityProvider({ browser = false } = {}) {
     rmSync(directory, { recursive: true, force: true })
   }
   function respond({ id, acs, audience }, { signed = true, assertedAudience = audience, assertedEmployee = employeeId, assertionId = '_' + randomUUID() } = {}) {
-    const at = new Date().toISOString(), expiry = new Date(Date.now() + 120_000).toISOString()
+    const now = Date.now()
+    const at = new Date(now).toISOString()
+    const expiry = new Date(now + 120_000).toISOString()
+    const conditionsExpiry = new Date(now + 3_600_000).toISOString()
     const xml = `<samlp:Response xmlns:samlp="${protocolNS}" xmlns:saml="${assertionNS}" ID="_${randomUUID()}" Version="2.0" IssueInstant="${at}" InResponseTo="${id}" Destination="${acs}">
       <saml:Issuer>${issuer}</saml:Issuer>
       <samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>
@@ -48,7 +52,7 @@ async function localIdentityProvider({ browser = false } = {}) {
             <saml:SubjectConfirmationData InResponseTo="${id}" Recipient="${acs}" NotOnOrAfter="${expiry}"/>
           </saml:SubjectConfirmation>
         </saml:Subject>
-        <saml:Conditions NotOnOrAfter="${expiry}"><saml:AudienceRestriction><saml:Audience>${assertedAudience}</saml:Audience></saml:AudienceRestriction></saml:Conditions>
+        <saml:Conditions NotOnOrAfter="${conditionsExpiry}"><saml:AudienceRestriction><saml:Audience>${assertedAudience}</saml:Audience></saml:AudienceRestriction></saml:Conditions>
         <saml:AuthnStatement AuthnInstant="${at}"><saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>
         <saml:AttributeStatement>
           <saml:Attribute Name="${attribute}"><saml:AttributeValue>${assertedEmployee}</saml:AttributeValue></saml:Attribute>
@@ -127,10 +131,12 @@ async function browserSignIn(h, member) {
   }
 }
 
-export async function samlCheck(fixture) {
+export async function samlCheck() {
   const provider = await localIdentityProvider({ browser: process.argv.includes('--browser') })
   try {
-    await checkSignIn(fixture, provider)
+    const isolated = await fixture()
+    try { await checkSignIn(isolated, provider) }
+    finally { await isolated.h.close() }
   } finally {
     await provider.close()
   }
@@ -193,6 +199,8 @@ async function checkSignIn({ h, api, cookies, ids }, provider) {
   const learning = await h.raw('/app/learning', { cookie: session })
   assert.equal(learning.status, 200)
   assert.match(await learning.text(), /<h1>My learning<\/h1>/)
+  await api('owner', 'person.roles', { member: ids.learner, roles: ['learner', 'assessor'] })
+  assert.equal((await h.api('me', session)).id, ids.learner, 'retaining the learner role keeps the SAML session')
   await refused(state, signed)
   const newState = await start()
   await refused(newState, provider.respond(newState, { assertionId }))
