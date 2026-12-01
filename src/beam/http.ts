@@ -56,7 +56,7 @@ import { attemptPage, businessPage, pathsPage, peoplePage } from './ui/managing'
 import { operationsPage } from './ui/operations'
 import { managePage } from './ui/compliance'
 import { importBrowserResponse } from './movein/browser'
-import { importPage, previewPage, importProgressPage } from './ui/movein'
+import { importPage, previewPage, importProgressPage, coursePreviewPage } from './ui/movein'
 import { bankFileResponse, bankPreviewPage } from './ui/bank'
 import { agentPage } from './ui/agent'
 import { evidencePage } from './ui/evidence'
@@ -264,6 +264,7 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
   if (request.method === 'POST') {
     if (path === '/app/dashboards/link') return dashboardLinkAndRedirect(env, actor, await Input.from(request))
     if (path === '/app/access/issue' || path === '/app/access/rotate') return await issueAndRedirect(env, actor, await Input.from(request), path.endsWith('rotate'))
+    if (path === '/app/import/course/preview') return coursePreviewPage(actor, await Input.from(request), url)
     if (path === '/app/import/preview') return await previewPage(env, actor, await Input.from(request), url, request)
     const importAction = path.match(/^\/app\/import\/(apply|reconcile|undo)$/)?.[1]
     if (importAction) return await importProgressPage(env, actor, await Input.from(request), url, request, importAction)

@@ -2559,7 +2559,7 @@
       "executable": false
     },
     "src/beam/http.ts": {
-      "sha256": "a9a2039afae476ee1e9cd3f5d4b6fad7c1c0ce18b54898a6712a56b0d20252eb",
+      "sha256": "e2003624ef4e07c6ab24798040cc99fbf528e457376219c895eb7628f193ff32",
       "executable": false
     },
     "src/beam/ics.ts": {
@@ -2700,6 +2700,10 @@
     },
     "src/beam/movein/client.ts": {
       "sha256": "4c46f7dd76a1f9551fe887760820d78f8556a1c6bbe2ef00c447248569465d54",
+      "executable": false
+    },
+    "src/beam/movein/course-material.ts": {
+      "sha256": "918f73880acd68e9d7a28dc6f080c0d625ee914c6040a808cd15897dce9c8885",
       "executable": false
     },
     "src/beam/movein/door.ts": {
@@ -3279,7 +3283,7 @@
       "executable": false
     },
     "src/beam/ui/movein.ts": {
-      "sha256": "a06af088e9e3e2c3a27e130100935d5d32d6854db9adc355fc832efe651755ec",
+      "sha256": "70b470182e2d60b4d39fbdc3288b8f804d00a36cb9f59f34222112d85e14f6f7",
       "executable": false
     },
     "src/beam/ui/notifications.ts": {
