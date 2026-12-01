@@ -372,8 +372,9 @@ The AU initializes first, records Completed/Passed/Failed with the cmi5 category
 session, grouping, result and duration, and terminates last. In an initialized
 session, POST can carry a two-statement array with Completed and either Passed
 or Failed. Beam validates both before sending either to the LRS, verifies each
-by id, and applies their progress together. POST returns the ids in request
-order. PUT takes a single statement with a matching `statementId`.
+by id, and applies their progress together. If verification fails, retry both
+original statement IDs together before terminating the session. POST returns
+the ids in request order. PUT takes a single statement with a matching `statementId`.
 Launched, Abandoned, Waived and Satisfied are Beam's own LMS statements; an AU
 that posts one is refused (`cmi5_lms_verb_forbidden`) before the LRS write.
 Verbs cannot be duplicated with new ids; exact UUID retries deduplicate and

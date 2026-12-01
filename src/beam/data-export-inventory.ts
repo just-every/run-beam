@@ -52,7 +52,7 @@ export const LEARNING_INVENTORY = {
   beam_cmi5_packages: 'package_id, connection_id, consent_by, consent_at',
   beam_cmi5_registrations: 'assignment_id, package_id, registration',
   beam_cmi5_sessions: 'registration, session_uuid, lifecycle, resumed',
-  beam_cmi5_statements: 'id, (SELECT session_uuid FROM beam_cmi5_sessions WHERE session_id=beam_cmi5_statements.session_id) AS session_uuid, digest, original_json, verb, status, received_at, accepted_at, lrs_stored, failure',
+  beam_cmi5_statements: 'id, (SELECT session_uuid FROM beam_cmi5_sessions WHERE session_id=beam_cmi5_statements.session_id) AS session_uuid, digest, original_json, verb, status, received_at, accepted_at, lrs_stored, failure, result_batch',
   beam_cmi5_state: 'assignment_id, package_id, sco_id, state_id, body, etag',
   beam_packages: 'id, course_id, standard, title, manifest_json, source_version_ids, licence, licence_evidence, export_restriction, original_filename, original_sha256, original_size, created_by, created_at',
   beam_package_assets: 'package_id, path, sha256, size, media_type',

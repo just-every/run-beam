@@ -32,7 +32,10 @@ export async function xapiFixture({ liveEndpoint, outboundService } = {}) {
       edge.writes++
       if (edge.refuse) return Response.json({ error: 'synthetic-beam-5' }, { status: 503, headers })
       const batch = parseBody(Buffer.from(await request.arrayBuffer()), request.headers.get('content-type'))
-      for (const statement of batch.statements) records.set(statement.id, { statement: { ...statement, stored: new Date().toISOString(), authority: { objectType: 'Agent', account: { homePage: 'https://lrs.example.test', name: 'synthetic-beam-1' } } }, attachments: batch.attachments })
+      for (const statement of batch.statements) {
+        const id = statement.id.toLowerCase()
+        records.set(id, { statement: { ...statement, id, stored: new Date().toISOString(), authority: { objectType: 'Agent', account: { homePage: 'https://lrs.example.test', name: 'synthetic-beam-1' } } }, attachments: batch.attachments })
+      }
       return Response.json(batch.statements.map(s => s.id), { headers })
     }
     const record = records.get(url.searchParams.get('statementId'))

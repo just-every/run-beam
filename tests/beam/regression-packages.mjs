@@ -212,18 +212,20 @@ export async function cmi5Check() {
       const data = await f.h.fetch(stateUrl('LMS.LaunchData'), { headers }).then(r => r.json())
       assert.equal(data.moveOn, 'CompletedAndPassed'); assert.equal(data.contextTemplate.extensions['https://w3id.org/xapi/cmi5/context/extensions/sessionid'], result.sessionId)
       const make = (verb, resultValue) => ({ id: randomUUID(), actor: JSON.parse(asset.searchParams.get('actor')), object: { objectType: 'Activity', id: au }, verb: { id: `http://adlnet.gov/expapi/verbs/${verb}` }, context: { ...structuredClone(data.contextTemplate), ...(resultValue?.success !== undefined || resultValue?.completion !== undefined ? { contextActivities: { ...data.contextTemplate.contextActivities, category: [...data.contextTemplate.contextActivities.category, { id: 'https://w3id.org/xapi/cmi5/context/categories/moveon' }] } } : {}) }, timestamp: new Date().toISOString(), ...(resultValue ? { result: resultValue } : {}) })
-      const send = async (statements, status = 200, extra = {}) => {
-        const response = await f.h.fetch(`/api/beam/cmi5/${result.id}/statements`, { method: 'POST', headers, body: JSON.stringify(statements), ...extra })
+      const send = async (statements, status = 200, { query = '', ...options } = {}) => {
+        const response = await f.h.fetch(`/api/beam/cmi5/${result.id}/statements${query}`, { method: 'POST', headers, body: JSON.stringify(statements), ...options })
         const body = await response.text()
         assert.equal(response.status, status, body)
-        return JSON.parse(body)
+        if (body) return JSON.parse(body)
       }
       return { ...result, asset, headers, stateUrl, data, make, send }
     }
     const first = await launch()
     await first.send(first.make('completed', { completion: true, duration: 'PT1S' }), 409)
     await first.send(first.make('initialized'), 401, { headers: { ...first.headers, authorization: 'Basic ' + Buffer.from('synthetic-beam-7').toString('base64') } })
-    await first.send(first.make('initialized'))
+    const initialized = first.make('initialized')
+    await first.send(initialized, 204, { method: 'PUT', query: `?statementId=${initialized.id}` })
+    assert.deepEqual(await first.send(initialized), [initialized.id])
     const foreign = first.make('completed', { completion: true, duration: 'PT1S' }); foreign.actor.account.name = 'synthetic-beam-99'
     await first.send(foreign, 403)
     const wrongSession = first.make('completed', { completion: true, duration: 'PT1S' }); wrongSession.context.extensions['https://w3id.org/xapi/cmi5/context/extensions/sessionid'] = randomUUID()
@@ -254,8 +256,9 @@ export async function cmi5Check() {
     assert.equal((await f.view(assignment)).completion, null)
     const passing = await launch()
     const completed = passing.make('completed', { completion: true, duration: 'PT1S' })
+    completed.id = completed.id.toUpperCase()
     const passed = passing.make('passed', { success: true, duration: 'PT1S', score: { scaled: 0.9 } })
-    const results = [completed, passed], ids = results.map(statement => statement.id)
+    const results = [completed, passed], ids = results.map(statement => statement.id.toLowerCase())
     assert.equal((await passing.send(results, 409)).error, 'cmi5_initialize_first')
     await passing.send(passing.make('initialized'))
     const foreignRegistration = structuredClone(passed)
@@ -266,6 +269,9 @@ export async function cmi5Check() {
     assert.equal((await passing.send([completed, foreignRegistration], 403)).error, 'xapi_registration_mismatch')
     assert.equal((await passing.send([completed, foreignSession], 403)).error, 'cmi5_context_mismatch')
     assert.equal((await passing.send([completed, completed], 409)).error, 'xapi_duplicate_statement')
+    const failed = passing.make('failed', { success: false, duration: 'PT1S', score: { scaled: 0.4 } })
+    assert.equal((await passing.send([passed, failed], 422)).error, 'cmi5_batch_requires_results')
+    assert.equal((await passing.send(results, 422, { method: 'PUT', query: `?statementId=${ids[0]}` })).error, 'cmi5_single_statement_without_attachments_required')
     assert.equal(f.lrs.edge.writes, beforeBatch, 'a refused batch sends neither result to the LRS')
     assert.ok(!(await f.api('learner', `cmi5-evidence/${assignment}`)).statements.some(statement => ids.includes(statement.id)))
     f.lrs.edge.refuse = true
@@ -282,10 +288,14 @@ export async function cmi5Check() {
       assert.equal((await f.view(assignment)).packages[0].scos[0].completed, false)
     }
     f.lrs.edge.tamper = false
+    const beforeRetry = f.lrs.edge.writes
+    assert.equal((await passing.send(completed, 409)).error, 'cmi5_result_batch_retry_required')
+    assert.equal((await passing.send([completed, { ...passed, id: randomUUID() }], 409)).error, 'cmi5_result_batch_retry_required')
+    assert.equal(f.lrs.edge.writes, beforeRetry, 'an interrupted batch must be retried with both original ids')
     assert.deepEqual(await passing.send(results), ids)
     assert.equal((await f.view(assignment)).packages[0].scos[0].completed, true)
     const afterBatch = f.lrs.edge.writes
-    assert.deepEqual(await passing.send(results), ids)
+    assert.deepEqual(await passing.send([passed, { ...completed, id: ids[0] }]), [...ids].reverse())
     assert.equal(f.lrs.edge.writes, afterBatch, 'an accepted batch retry does not write to the LRS again')
     await passing.send(passing.make('terminated', { duration: 'PT1S' }))
     assert.equal((await f.view(assignment)).completion, null, 'native lesson and quiz remain required')
@@ -304,7 +314,9 @@ export async function cmi5Check() {
     assert.equal(evidence.statements.filter(s => s.verb === 'satisfied').length, 1)
     await f.api('other', `cmi5-evidence/${assignment}`, undefined, 404)
     const exported = await f.h.raw('/app/data-export.json', { cookie: f.cookies.owner }).then(r => r.json())
-    assert.ok(exported.records.beam_cmi5_statements.rows.some(s => s.id === completed.id))
+    const exportedResults = exported.records.beam_cmi5_statements.rows.filter(s => ids.includes(s.id))
+    assert.deepEqual(exportedResults.map(s => JSON.parse(s.original_json)), results)
+    assert.ok(exportedResults.every(s => s.result_batch === [...ids].sort().join('/') && s.status === 'accepted'))
     assert.ok(!JSON.stringify(exported).includes(passing.headers.authorization))
     assert.ok(!JSON.stringify(exported).includes('fetch_hash'))
     for (const session of [first, resumed, passing]) assert.ok(!JSON.stringify(exported).includes(session.id), 'playback bearer capability is not learning interchange')
@@ -328,16 +340,20 @@ export async function cmi5Check() {
       const token = await f.h.fetch(new URL(asset.searchParams.get('fetch')).pathname, { method: 'POST' }).then(r => r.json())
       const headers = { authorization: `Basic ${token['auth-token']}`, 'content-type': 'application/json', 'x-experience-api-version': '1.0.3' }
       const session = launch.sessionId
-      async function send(verb, result) {
+      function statement(verb, result) {
         const context = { registration: launch.registration, extensions: { 'https://w3id.org/xapi/cmi5/context/extensions/sessionid': session }, contextActivities: { grouping: [{ id: au }], category: [{ id: 'https://w3id.org/xapi/cmi5/context/categories/cmi5' }, ...(result?.success !== undefined || result?.completion !== undefined ? [{ id: 'https://w3id.org/xapi/cmi5/context/categories/moveon' }] : [])] } }
-        const response = await f.h.fetch(`/api/beam/cmi5/${launch.id}/statements`, { method: 'POST', headers, body: JSON.stringify({ id: randomUUID(), actor: JSON.parse(asset.searchParams.get('actor')), verb: { id: `http://adlnet.gov/expapi/verbs/${verb}` }, object: { id: au }, context, timestamp: new Date().toISOString(), ...(result ? { result } : {}) }) })
+        return { id: randomUUID(), actor: JSON.parse(asset.searchParams.get('actor')), verb: { id: `http://adlnet.gov/expapi/verbs/${verb}` }, object: { id: au }, context, timestamp: new Date().toISOString(), ...(result ? { result } : {}) }
+      }
+      async function send(body) {
+        const response = await f.h.fetch(`/api/beam/cmi5/${launch.id}/statements`, { method: 'POST', headers, body: JSON.stringify(body) })
         assert.equal(response.status, 200, await response.text())
       }
-      await send('initialized')
+      await send(statement('initialized'))
       assert.equal((await f.view(assigned)).completion, null)
-      if (rule === 'Passed') await send('passed', { success: true, duration: 'PT1S' })
-      if (rule === 'Completed' || rule === 'CompletedOrPassed') await send('completed', { completion: true, duration: 'PT1S' })
-      await send('terminated', { duration: 'PT1S' })
+      if (rule === 'Passed') await send(statement('passed', { success: true, duration: 'PT1S' }))
+      if (rule === 'Completed') await send([statement('failed', { success: false, duration: 'PT1S' }), statement('completed', { completion: true, duration: 'PT1S' })])
+      if (rule === 'CompletedOrPassed') await send(statement('completed', { completion: true, duration: 'PT1S' }))
+      await send(statement('terminated', { duration: 'PT1S' }))
       assert.equal((await f.view(assigned)).completion.revision, rev, rule)
     }
     return { assignment, revision, package: imported.id }

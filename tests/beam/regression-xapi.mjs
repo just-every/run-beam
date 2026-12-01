@@ -145,9 +145,23 @@ export async function isolatedXapiArchiveCheck() {
     const cmi5Fetch = new URL(asset.searchParams.get('fetch')).pathname
     const credential = await f.h.fetch(cmi5Fetch, { method: 'POST' }).then(r => r.json())
     assert.ok(credential['auth-token'])
+    const cmi5Headers = { authorization: `Basic ${credential['auth-token']}`, 'x-experience-api-version': '1.0.3', 'content-type': 'application/json' }
     const stateUrl = new URL(asset.searchParams.get('endpoint') + 'activities/state')
     for (const [key, value] of Object.entries({ stateId: 'bookmark', activityId: asset.searchParams.get('activityId'), agent: asset.searchParams.get('actor'), registration: cmi5Session.registration })) stateUrl.searchParams.set(key, value)
-    assert.equal((await f.h.fetch(stateUrl.pathname + stateUrl.search, { method: 'PUT', headers: { authorization: `Basic ${credential['auth-token']}`, 'x-experience-api-version': '1.0.3', 'content-type': 'application/json', 'if-none-match': '*' }, body: '{"place":"temperature-check"}' })).status, 204)
+    assert.equal((await f.h.fetch(stateUrl.pathname + stateUrl.search, { method: 'PUT', headers: { ...cmi5Headers, 'if-none-match': '*' }, body: '{"place":"temperature-check"}' })).status, 204)
+    stateUrl.searchParams.set('stateId', 'LMS.LaunchData')
+    const { contextTemplate } = await f.h.fetch(stateUrl.pathname + stateUrl.search, { headers: cmi5Headers }).then(r => r.json())
+    const cmi5Statement = (verb, result) => {
+      const context = structuredClone(contextTemplate)
+      if (result) context.contextActivities.category.push({ id: 'https://w3id.org/xapi/cmi5/context/categories/moveon' })
+      return { id: randomUUID(), actor: JSON.parse(asset.searchParams.get('actor')), verb: { id: `http://adlnet.gov/expapi/verbs/${verb}` }, object: { id: asset.searchParams.get('activityId') }, context, timestamp: new Date().toISOString(), ...(result ? { result } : {}) }
+    }
+    const resultBatch = [cmi5Statement('completed', { completion: true, duration: 'PT1S' }), cmi5Statement('passed', { success: true, duration: 'PT1S' })]
+    for (const body of [cmi5Statement('initialized'), resultBatch]) {
+      const response = await f.h.fetch(`/api/beam/cmi5/${cmi5Session.id}/statements`, { method: 'POST', headers: cmi5Headers, body: JSON.stringify(body) })
+      assert.equal(response.status, 200, await response.text())
+    }
+    assert.equal((await f.api('learner', `cmi5-evidence/${cmi5Assignment}`)).statements.filter(s => s.result_batch && s.status === 'accepted').length, 2)
     await packageArchiveCheck(f, { cmi5Assignment, cmi5Fetch, cmi5Credential: credential['auth-token'], packageAssignment: pkg.assignment, packageSession: preview.id, xapiAssignment: c.assignment, xapiConnection: c.connection, xapiActivity: c.activity, xapiStatement: statement.id, completion, packageCompletion })
   } finally { await f.h.close() }
 }

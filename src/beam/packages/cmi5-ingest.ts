@@ -6,6 +6,7 @@ import { CMI5, cmi5Context, cmi5Hash, cmi5Session, cmi5Satisfied, type Cmi5Sessi
 import { cmi5Contains, prepareCmi5, recordCmi5, retainCmi5, verbs } from './cmi5-statements'
 const headers = { 'cache-control': 'no-store', 'x-experience-api-version': '1.0.3', 'access-control-allow-origin': 'null', 'access-control-allow-methods': 'GET,POST,PUT,OPTIONS', 'access-control-allow-headers': 'Authorization,Content-Type,X-Experience-API-Version,If-Match,If-None-Match', 'access-control-expose-headers': 'ETag' }
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers })
+const resultVerbs = new Set(['completed', 'passed', 'failed'])
 function validateResult(statement: XapiStatement, verb: string, value: Cmi5Session) {
   const result = statement.result
   if (verb === 'passed' || verb === 'failed') {
@@ -22,18 +23,27 @@ async function accept(env: Bindings, request: Request, value: Cmi5Session, origi
   const put = request.method === 'PUT'
   const ids = new Set<string>(), pending = []
   const expected = { actor: value.identity, activity: value.sco.id, registration: value.session.registration }
-  const history = await all(env, "SELECT verb FROM beam_cmi5_statements WHERE session_id=? AND status='accepted'", value.session.id)
-  const sessionVerbs = new Set(history.map(row => row.verb))
-  const state = JSON.parse(value.run?.state_json ?? '{}')
-  for (const original of originals) {
+  const statements = originals.map(original => {
     const statement = validateStatement(original, expected)
-    if (put) insist(new URL(request.url).searchParams.get('statementId') === statement.id, 'cmi5_statement_id_mismatch', 400)
+    if (put) insist(new URL(request.url).searchParams.get('statementId')?.toLowerCase() === statement.id, 'cmi5_statement_id_mismatch', 400)
     insist(cmi5Contains(statement.context, cmi5Context(value)), 'cmi5_context_mismatch', 403)
     insist(!ids.has(statement.id), 'xapi_duplicate_statement', 409)
     ids.add(statement.id)
     const verb = Object.keys(verbs).find(name => verbs[name] === statement.verb.id) ?? 'allowed'
     insist(!['launched', 'abandoned', 'waived', 'satisfied'].includes(verb), 'cmi5_lms_verb_forbidden', 403)
-    insist(originals.length === 1 || ['completed', 'passed', 'failed'].includes(verb), 'cmi5_batch_requires_results', 422)
+    return { original, statement, verb }
+  })
+  let batchId: string | null = null
+  if (statements.length === 2) {
+    const batchVerbs = new Set(statements.map(item => item.verb))
+    insist(batchVerbs.has('completed') && (batchVerbs.has('passed') || batchVerbs.has('failed')), 'cmi5_batch_requires_results', 422)
+    batchId = [...ids].sort().join('/')
+  }
+  const history = await all(env, "SELECT verb,status,result_batch FROM beam_cmi5_statements WHERE session_id=? AND (status='accepted' OR result_batch IS NOT NULL)", value.session.id)
+  const sessionVerbs = new Set(history.filter(row => row.status === 'accepted').map(row => row.verb))
+  const pendingBatch = history.find(row => row.status === 'pending')?.result_batch
+  const state = JSON.parse(value.run?.state_json ?? '{}')
+  for (const { original, statement, verb } of statements) {
     const entry = await prepareCmi5(env, value, original, verb)
     if (entry.accepted) continue
     insist(!value.session.ended_at && !sessionVerbs.has('terminated') && !['abandoned', 'terminated', 'restored', 'launching'].includes(value.session.lifecycle), 'cmi5_session_ended', 403)
@@ -41,12 +51,13 @@ async function accept(env: Bindings, request: Request, value: Cmi5Session, origi
     insist(verb === 'allowed' || !sessionVerbs.has(verb), 'cmi5_duplicate_verb', 409)
     insist(!(verb === 'passed' && sessionVerbs.has('failed') || verb === 'failed' && sessionVerbs.has('passed')), 'cmi5_contradictory_result', 409)
     insist(!value.session.preview || ['initialized', 'terminated', 'allowed'].includes(verb), 'cmi5_preview_does_not_record', 409)
+    insist(!resultVerbs.has(verb) || !pendingBatch || pendingBatch === batchId, 'cmi5_result_batch_retry_required', 409)
     insist(!(verb === 'completed' && state.completed || verb === 'passed' && state.passed || verb === 'failed' && state.passed), 'cmi5_registration_result_already_recorded', 409)
     validateResult(statement, verb, value)
     sessionVerbs.add(verb)
     pending.push(entry)
   }
-  await retainCmi5(env, value, pending, async () => {
+  await retainCmi5(env, value, pending, batchId, async () => {
     // Check current access again after the external write and readback, before accepting evidence.
     const current = await cmi5Session(env, value.session.id)
     insist(current.session.busy === value.session.busy && current.session.busy > now(), 'cmi5_session_busy', 409)

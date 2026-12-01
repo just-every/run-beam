@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "learning/beam",
-  "manifest": "320f7afab48f3f571ba9870b7a92c3df8008d54bf63382bf0dbafd0a6d687a41",
+  "manifest": "f16ee4a8075ae5e76fc6ed6919eff768d0d344db86bdc62330cbae788984f9f5",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -112,7 +112,8 @@
           "migrations/core/0124_agent_door_relay.sql",
           "migrations/core/0125_agent_replay_custody.sql",
           "migrations/core/0126_agent_door_relay_privacy.sql",
-          "migrations/core/0127_business_retired.sql"
+          "migrations/core/0127_business_retired.sql",
+          "migrations/core/0128_beam_cmi5_result_batches.sql"
         ]
       },
       "baseline": null
@@ -343,7 +344,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "15229e20f7335f982646ddae71992fc96e7a9cb3eb31e03b92831849b979f508",
+      "sha256": "ae52a0aea52ad7c7e6c1b9ae0d53c176e1f1049afdbc8b1c0166377bbb0e0c41",
       "executable": false
     },
     "base-copies.json": {
@@ -359,7 +360,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "e433685e27ee1d624331b61353d85e697d0c6be9a637bdf3961351944a5c9067",
+      "sha256": "64683af25188c9b9ffbc26f57d2488524445d4f9b113eedd64f843d1697c5a85",
       "executable": false
     },
     "DEMO.md": {
@@ -447,7 +448,7 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "320f7afab48f3f571ba9870b7a92c3df8008d54bf63382bf0dbafd0a6d687a41",
+      "sha256": "f16ee4a8075ae5e76fc6ed6919eff768d0d344db86bdc62330cbae788984f9f5",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -459,7 +460,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "ec76edc5671334a597d56901b7f7abd754a39d8527beb251ecc4fb8315d1a55c",
+      "sha256": "01f3206a3bb7fa39e53080a2a9df3547599713c9390e7c08c248c464511d1a46",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -968,6 +969,10 @@
     },
     "migrations/core/0127_business_retired.sql": {
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
+      "executable": false
+    },
+    "migrations/core/0128_beam_cmi5_result_batches.sql": {
+      "sha256": "8198cea61334e97c149ade8c3f0a90fb0c2ac3ca6acc6e86e97ef05d9b7540c4",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -2415,7 +2420,7 @@
       "executable": false
     },
     "src/beam/data-export-inventory.ts": {
-      "sha256": "4bbbd9c0365fae6d65e6bd0f79bc2c2eca4ad57bc11e4c37522f59286c02f1d4",
+      "sha256": "dfe8995b2eff6265ad10da1b60bd7d47b9d33bdbcfbd23f825144633d12d89ec",
       "executable": false
     },
     "src/beam/data-export.ts": {
@@ -2767,7 +2772,7 @@
       "executable": false
     },
     "src/beam/packages/cmi5-ingest.ts": {
-      "sha256": "919412ce3518ff268d2abfd76c8123bd33a13cdc5ada96aa564cdeb8efbeffb7",
+      "sha256": "58c80db3a471e85019c8753e4e1795ff0b9640a65f8eb69bb2dcf6beb2c40c98",
       "executable": false
     },
     "src/beam/packages/cmi5-manifest.ts": {
@@ -2779,7 +2784,7 @@
       "executable": false
     },
     "src/beam/packages/cmi5-statements.ts": {
-      "sha256": "ed435e2edac4900f845737e82cf963c02b6fc489eba7deedd2e886511bcb6ba5",
+      "sha256": "966f6900645363ffe3329d7cf7c6c0d04d68496e66fdc070dff96cfb4838833a",
       "executable": false
     },
     "src/beam/packages/content.ts": {
@@ -5775,7 +5780,7 @@
       "executable": false
     },
     "tests/beam/cmi5-browser.mjs": {
-      "sha256": "f080384dce2ea0d6e34b454fb670836d4f15bbef6a1e0d7b808766360ffe1419",
+      "sha256": "e16aec93974f8787e9530d38a8bf5cd08901689ac0d9b0eca094d1073139f77e",
       "executable": false
     },
     "tests/beam/dev-personas.mjs": {
@@ -6031,7 +6036,7 @@
       "executable": false
     },
     "tests/beam/regression-archive.mjs": {
-      "sha256": "96c78d6fde6288515f69ff00f00c4cd0164d74f3e1ae8d6e661d7affd7b2f816",
+      "sha256": "42de553b1fc967c9dfb3d28a0f2a250019358f054d71d03fe8659c2b14d810f6",
       "executable": false
     },
     "tests/beam/regression-attendance.mjs": {
@@ -6183,7 +6188,7 @@
       "executable": false
     },
     "tests/beam/regression-packages.mjs": {
-      "sha256": "ca56971e0f1f45527e3da7cc5323ef36372281a8cfe3f123f333d34760cec5d1",
+      "sha256": "c77f230633e6fc38a44623eb10222de44c6913922716eb18bff80416c30c61c9",
       "executable": false
     },
     "tests/beam/regression-portal-theme.mjs": {
@@ -6259,7 +6264,7 @@
       "executable": false
     },
     "tests/beam/regression-xapi.mjs": {
-      "sha256": "54b977b95cfc46312c6b8d4970c3e00da79c3ed4e2c9a24fbf52609c1fbe4456",
+      "sha256": "da0f605a13f0a53f845e6c99abbb1b0fc525a1727a89e49c7576e18a4f6cab5e",
       "executable": false
     },
     "tests/beam/regressions.mjs": {
@@ -6271,7 +6276,7 @@
       "executable": false
     },
     "tests/beam/scorm-fixtures.mjs": {
-      "sha256": "4fa1d489e402b0920fb8e03ce4acdf75e0b54a177f2c0f49ea92793034a7b683",
+      "sha256": "14c75dafb9eb606cef9af792287fea8994e14a921432463a2585a4abec47f878",
       "executable": false
     },
     "tests/beam/source-browser.mjs": {
@@ -6323,7 +6328,7 @@
       "executable": false
     },
     "tests/beam/xapi-fixture.mjs": {
-      "sha256": "3070c9c7943defb9d83fbac9edabf3b2e1957991de811080ca370c6d42228e8e",
+      "sha256": "636889f568fccab7765f491910b0d0d4fd73c9515cbce11f7a6619e9c7dfce9c",
       "executable": false
     },
     "tests/beam/xapi-lrs.mjs": {

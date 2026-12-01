@@ -12,22 +12,28 @@ function contains(actual: any, expected: any): boolean {
 export { contains as cmi5Contains }
 export async function prepareCmi5(env: Bindings, value: Cmi5Session, original: XapiStatement, verb: string) {
   const id = normalizeUuid(original.id), digest = await statementDigest(original)
-  const prior = await one(env, 'SELECT * FROM beam_cmi5_statements WHERE id=? OR id=? ORDER BY id=? DESC LIMIT 1', id, original.id, id)
+  const prior = await one(env, "SELECT id,session_id,digest,status FROM beam_cmi5_statements WHERE id=? COLLATE NOCASE ORDER BY status='accepted' DESC, rowid LIMIT 1", id)
   insist(!prior || prior.session_id === value.session.id && prior.digest === digest, 'cmi5_statement_conflict', 409)
   return { id: prior?.id ?? id, digest, original, verb, accepted: prior?.status === 'accepted' }
 }
 
 type Cmi5Entry = Awaited<ReturnType<typeof prepareCmi5>>
 
-export async function retainCmi5(env: Bindings, value: Cmi5Session, entries: Cmi5Entry[], confirmAccess?: () => Promise<void>) {
+export async function retainCmi5(env: Bindings, value: Cmi5Session, entries: Cmi5Entry[], batchId: string | null = null, confirmAccess?: () => Promise<void>) {
   if (!entries.length) return
   const session = value.session.id, receivedAt = now()
-  await env.DB.batch(entries.map(({ id, digest, original, verb }) => stmt(env,
-    "INSERT OR IGNORE INTO beam_cmi5_statements(id,session_id,digest,original_json,verb,status,received_at) VALUES(?,?,?,?,?,'pending',?)",
-    id, session, digest, JSON.stringify(original), verb, receivedAt)))
+  // A UUID claimed by a different session must leave the entire reservation untouched.
+  await stmt(env, `WITH incoming(id,digest,original_json,verb) AS (VALUES ${entries.map(() => '(?,?,?,?)').join(',')})
+    INSERT INTO beam_cmi5_statements(id,session_id,digest,original_json,verb,status,received_at,result_batch)
+    SELECT id,?,digest,original_json,verb,'pending',?,? FROM incoming
+    WHERE NOT EXISTS (SELECT 1 FROM incoming i JOIN beam_cmi5_statements t ON t.id=i.id COLLATE NOCASE
+      WHERE t.session_id!=? OR t.digest!=i.digest OR (t.status='pending' AND t.result_batch IS NOT NULL AND t.result_batch IS NOT ?))
+    ON CONFLICT(id) DO UPDATE SET result_batch=excluded.result_batch
+      WHERE beam_cmi5_statements.status='pending' AND beam_cmi5_statements.result_batch IS NULL AND excluded.result_batch IS NOT NULL`,
+  ...entries.flatMap(({ id, digest, original, verb }) => [id, digest, JSON.stringify(original), verb]), session, receivedAt, batchId, session, batchId).run()
   const originals = await Promise.all(entries.map(async ({ id, digest }) => {
     const retained = await one(env, 'SELECT * FROM beam_cmi5_statements WHERE id=?', id)
-    insist(retained?.digest === digest && retained.session_id === session, 'cmi5_statement_conflict', 409)
+    insist(retained?.digest === digest && retained.session_id === session && retained.result_batch === batchId, 'cmi5_statement_conflict', 409)
     return JSON.parse(retained.original_json) as XapiStatement
   }))
   try {
@@ -35,7 +41,10 @@ export async function retainCmi5(env: Bindings, value: Cmi5Session, entries: Cmi
     await sendStatements(connection.endpoint, connection.authorization, originals)
     const receipts = await Promise.all(originals.map(async original => {
       const { statement } = await getStatement(connection.endpoint, connection.authorization, original.id)
-      insist(contains(statement, original), 'cmi5_lrs_readback_mismatch', 502)
+      // xAPI UUIDs are case-insensitive. Keep the submitted spelling in original_json.
+      const registration = statement.context?.registration
+      insist(typeof registration === 'string' && contains({ ...statement, id: statement.id.toLowerCase(), context: { ...statement.context, registration: registration.toLowerCase() } },
+        { ...original, id: original.id.toLowerCase(), context: { ...original.context, registration: original.context.registration.toLowerCase() } }), 'cmi5_lrs_readback_mismatch', 502)
       return statement
     }))
     await confirmAccess?.()
@@ -43,7 +52,7 @@ export async function retainCmi5(env: Bindings, value: Cmi5Session, entries: Cmi
     const acceptedAt = now()
     await env.DB.batch(entries.flatMap(({ id, digest, verb }, index) => [
       stmt(env, "UPDATE beam_cmi5_statements SET status='accepted',accepted_at=?,lrs_stored=?,failure=NULL WHERE id=? AND session_id=? AND digest=? AND status='pending'",
-        acceptedAt, receipts[index].stored ?? null, id, session, digest),
+        acceptedAt, typeof receipts[index].stored === 'string' ? receipts[index].stored : null, id, session, digest),
       stmt(env, "INSERT INTO beam_audit(at,actor,action,subject,detail,via) SELECT ?,?,'cmi5.statement',?,?,? WHERE changes()=1",
         acceptedAt, value.actor.id, id, JSON.stringify({ session: value.session.session_uuid, verb }), auditVia(value.actor)),
     ]))

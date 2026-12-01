@@ -337,7 +337,7 @@ export async function packageArchiveCheck(f, expected) {
         if (expected.cmi5Assignment) {
           const original = await f.api('owner', `cmi5-evidence/${expected.cmi5Assignment}`)
           const restored = await target.api(`cmi5-evidence/${expected.cmi5Assignment}`, owner)
-          assert.deepEqual(restored.statements.map(s => s.statement), original.statements.map(s => s.statement), 'original cmi5 statements survive modern and legacy restore')
+          assert.deepEqual(stable(restored.statements), stable(original.statements.map(s => ({ ...s, session_id: modern ? remapped.get(s.session_id) : s.session_id }))), 'all cmi5 statement fields survive modern and legacy restore')
           assert.deepEqual(restored.sessions.map(s => s.session_uuid), original.sessions.map(s => s.session_uuid))
           assert.ok(restored.sessions.every(s => s.lifecycle === 'restored'))
           assert.equal((await target.raw(expected.cmi5Fetch, { method: 'POST' })).status, 403, 'restored one-time fetch is terminal')

@@ -772,6 +772,12 @@
       "name": "0127_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0128_beam_cmi5_result_batches.sql",
+      "sha256": "8198cea61334e97c149ade8c3f0a90fb0c2ac3ca6acc6e86e97ef05d9b7540c4",
+      "sql": "ALTER TABLE beam_cmi5_statements ADD COLUMN result_batch TEXT;\nCREATE INDEX beam_cmi5_statement_uuid ON beam_cmi5_statements(id COLLATE NOCASE);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
