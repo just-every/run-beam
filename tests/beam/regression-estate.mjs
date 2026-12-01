@@ -44,9 +44,12 @@ export async function estateCheck(f) {
 
   // Catalog details through the course page, then an author builds a course from it as a template.
   const page = async path => await (await h.raw(path, { cookie: cookies.owner })).text()
-  assert.match(await page('/app/courses'), /<input[^>]+name="folder"/)
+  assert.match(await (await h.raw('/app/courses', { cookie: cookies.author })).text(), /<form[^>]+action="\/app\/do\/course\.create"[^>]*>(?:(?!<\/form>).)*<input[^>]+name="folder"/s)
+  const tooLong = await h.submit('course.create', cookies.author, { title: 'Invalid folder draft', reviewer: ids.reviewer, folder: 'x'.repeat(200) }, '/app/courses/{id}')
+  assert.equal(tooLong.searchParams.get('error'), 'too_long_folder')
   const folder = 'Warehouse equipment'
-  const created = await h.submit('course.create', cookies.author, { title: 'Equipment handover', reviewer: ids.reviewer, folder }, '/app/courses/{id}')
+  const created = await h.submit('course.create', cookies.author, { title: 'Equipment handover', reviewer: ids.reviewer, folder: ` ${folder} ` }, '/app/courses/{id}')
+  assert.equal(created.searchParams.get('error'), null)
   const createdId = created.pathname.split('/').pop()
   assert.equal((await api('author', 'courses')).find(row => row.id === createdId).folder, folder)
   const byFolder = await page(`/app/courses?${new URLSearchParams({ folder })}`)

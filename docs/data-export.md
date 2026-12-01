@@ -1,7 +1,9 @@
 # Learning data export
 
 The owner opens **Settings → Data export → Download learning data**. This is
-open-format interchange (OPS-002); use `rer export` for an installation backup.
+open-format interchange (OPS-002) for reading and processing outside Beam.
+Beam has no importer for this JSON. To move or restore an installation, use
+`rer export` and `rer import` with an [installation archive](/docs/backup).
 The file is ordinary UTF-8 JSON and needs no Beam library to read. Keep it private.
 
 `format` identifies `beam.learning-export.v1`. `exportedAt` is a UTC ISO timestamp.

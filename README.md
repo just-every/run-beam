@@ -35,7 +35,7 @@ rer() {
     npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 -- pnpm exec rer "$@"
   else
     npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 \
-      --package=@runeditrun/rer -- rer "$@"
+      --package="@runeditrun/rer@$(node -p 'require("./package.json").devDependencies["@runeditrun/rer"]')" -- rer "$@"
   fi
 }
 ```

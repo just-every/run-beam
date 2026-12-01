@@ -41,14 +41,20 @@ The app header and browser title show **Atlas Robotics Training**.
 In **Courses → New course**, create a draft named `Shift handover for field
 service` in the folder `AR-40 robot platform`. Use `Document open service work
 and hand over responsibility before the next shift.` as the summary. Choose a
-reviewer from the list. The owner can create the draft before inviting any
-reviewers.
+reviewer from the list. In this disposable installation, the owner can select
+their own name and review the course.
 
 The folder appears next to the course in **Courses**. Select it in the
-**Folder** filter to find the draft. For the learner view, follow [Review and
-publish](../../docs/review.md), then offer the published course through
-**Catalog enrollment**. Learners offered the course can choose the same folder
-under **Subject** in **Catalog**.
+**Folder** filter to find the draft. To make it visible in the learner catalog,
+open the draft and add a lesson called `Hand over an open service ticket` with
+this text: `Record the robot ID, work completed and next action in the service
+ticket. Ask the incoming lead to confirm who will own the next action.`
+Press **Submit for review**, open **Revision 1**, and choose **Publish this
+revision**. Back on the course page, set **Catalog enrollment → Offered** to
+**Anyone offered it may enroll** and press **Save enrollment**. Run
+`rer dev --as learner` and open that private
+link in a separate browser profile. In **Catalog**, choose `AR-40 robot platform`
+under **Subject** and check that the course appears.
 
 In **Settings → Data export**, download the learning data JSON. Look for the
 course by title in `records.beam_courses.rows`; its `folder` is

@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "600103dc1bdf7b223ba387d03129ef2cc493a583e3590bb9c47815c9b52632fb",
+      "sha256": "95a7255c1ee7b97f2f891b05575314cc3f33f49b5e669747ac38bbb345592dde",
       "executable": false
     },
     "DEMO.md": {
@@ -391,11 +391,11 @@
       "executable": false
     },
     "docs/courses.md": {
-      "sha256": "b8689764777e19111054b592faad64a88b5b7bdda9f9c1d1e9091ec19a7ae144",
+      "sha256": "6ab60a715320f97881731ade56a305bf3ed6c91b2865b58b30bd0527058f784f",
       "executable": false
     },
     "docs/data-export.md": {
-      "sha256": "d5bc224fe8d246f5a30d9283d1fd0e04faf3f306b531ffd0f677160042b9cb7d",
+      "sha256": "85a2e70096f4d59b3a04b77ec5f36b831146784fabca280a86d415648fbeaa48",
       "executable": false
     },
     "docs/enterprise-portals.md": {
@@ -451,7 +451,7 @@
       "executable": false
     },
     "examples/atlas-robotics/README.md": {
-      "sha256": "8b75341782bfb124c762bf9e84a9fb8c96f62ae8b26f3ec4c55b0220915a3972",
+      "sha256": "e10de77100ba80fe116e02fc435d4f30f30728bd884aca5dc11078a74acd30b8",
       "executable": false
     },
     "examples/atlas-robotics/setup.example.json": {
@@ -1259,7 +1259,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "12fb159ed8a4f6c1a8edd3af6bf65f43528eb9b5c95470afc0e5dcfd1719186e",
+      "sha256": "3f917021bfc2de9899cc61b875933d73af05afdabc2db2c0c6c316286f259a91",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -3191,7 +3191,7 @@
       "executable": false
     },
     "src/beam/ui/errors.ts": {
-      "sha256": "50ee7e1d8448191eb1f638ed106bdae3107c3d02a318499cc76c5f3323c11b7c",
+      "sha256": "f8bee86ebc851812a49b65b0b1cc72ea25b4569e32b618f5cd39093a28700f51",
       "executable": false
     },
     "src/beam/ui/evidence.ts": {
@@ -5799,7 +5799,7 @@
       "executable": false
     },
     "tests/beam/door/journey.mjs": {
-      "sha256": "8e49fc0cae18013e9404cca0caceebf73bc6eb5a67c8638c408df900af1b9af8",
+      "sha256": "d37ac784aa54d794e0a6adb268a8762ea0896133c4377be85ac9dcea9e303c36",
       "executable": false
     },
     "tests/beam/door/learners.mjs": {
@@ -6039,7 +6039,7 @@
       "executable": false
     },
     "tests/beam/regression-archive.mjs": {
-      "sha256": "96c78d6fde6288515f69ff00f00c4cd0164d74f3e1ae8d6e661d7affd7b2f816",
+      "sha256": "ad0f66a531701fc778a3acd603ccd78ae3a3ee5f7e1e30a5077991f8a6c31a10",
       "executable": false
     },
     "tests/beam/regression-attendance.mjs": {
@@ -6115,7 +6115,7 @@
       "executable": false
     },
     "tests/beam/regression-estate.mjs": {
-      "sha256": "cdf2c98b5926bbe2e3cef806f21c888aa892907b2b25403ac36e0223c184da10",
+      "sha256": "48c0c751469ef20fb2a043bfa4e42e3b2549e194b6faf96f6aacfeb6d507d69a",
       "executable": false
     },
     "tests/beam/regression-exceptions.mjs": {

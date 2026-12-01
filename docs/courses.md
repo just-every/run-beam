@@ -13,7 +13,9 @@ Every version is kept unchanged. When the document changes, open it and use **Up
 
 ## Create a course
 
-Open **Courses** and use **New course**: give it a **Title**, an optional **Summary**, and the **Reviewer who publishes it**. You land on the course's draft.
+Open **Courses** and use **New course**. Enter a **Title**, pick the **Reviewer who
+publishes it**, and add a **Summary** or **Folder** if you need them. You land on
+the course's draft.
 
 ### Lessons
 

@@ -40,6 +40,8 @@ export async function archiveCheck(f) {
   const bearer = (worker, token) => worker.fetch('/api/beam/v1/report', { headers: { authorization: `Bearer ${token}` } })
   assert.equal((await bearer(h, app.token)).status, 200)
   const c = await course('Archive certificate course')
+  const folder = 'Workshop induction'
+  await api('owner', 'course.catalog', { course: c.id, folder })
   await api('owner', 'theme.save', { primary: '#173f5f', accent: '#325f8b', signinHeading: 'Training', signinText: 'Welcome', senderName: 'Training' })
   const portal = await api('owner', 'portal.create', { kind: 'partner', name: 'Archive partner', consentText: 'Partner training', confirm: true })
   await api('owner', 'portal.notice', { portal: portal.id, version: 0, ...portalNotice })
@@ -89,6 +91,7 @@ export async function archiveCheck(f) {
     assert.equal(archivedGrants.length,1,'The enabled source grant is present in the archive')
     assert.deepEqual(archivedGrants.map(item=>[item.row.course_id,item.row.source_version_id,item.row.enabled]),[[c.id,tutorSource.versionId,0]],'The archived source grant is disabled')
     const row = (table, id) => rows.find(item => item.table === table && item.row.id === id).row
+    assert.equal(row('beam_courses', c.id).folder, folder)
     const portalRow = row('beam_portal_identities', portalIdentity.id)
     assert.deepEqual([portalRow.operator_id, portalRow.invited_operator_id, portalRow.bound_at, portalRow.consent_at, typeof portalRow.revoked_at], [null, null, null, null, 'number'])
     assert.ok(rows.filter(item => item.table === 'beam_portal_consent_events').every(item => item.row.operator_id === null))
@@ -116,6 +119,7 @@ export async function archiveCheck(f) {
         await t.api(`tutor/${tutor.id}`,owner,undefined,404)
         assert.equal((await t.raw(`/app/tutor/${tutor.id}/citation?passage=${tutor.citation}`,{cookie:owner})).status,404,'Restored answered caches cannot disclose citations')
         const restoredData=await (await t.raw('/app/data-export.json',{cookie:owner})).json()
+        assert.equal(restoredData.records.beam_courses.rows.find(course => course.id === c.id).folder, folder)
         assert.deepEqual(restoredData.records.beam_tutor_questions.rows,[],'Both current and legacy restores omit populated answered caches')
         assert.deepEqual(restoredData.records.beam_tutor_grants.rows.map(g=>[g.course_id,g.source_version_id,g.enabled]),[[c.id,tutorSource.versionId,0]],'Both current and legacy restores disable the exact tutor source grant')
         const model = await t.api('model-account', owner)
