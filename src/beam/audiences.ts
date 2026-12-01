@@ -68,13 +68,14 @@ export async function saveAudience(env: Bindings, actor: Actor, input: Input) {
 }
 
 /** Everyone the rule holds now, by id, with why the rest of the current stints would close. */
-async function matching(env: Bindings, audience: Row) {
+async function matching(env: Bindings, audience: Row, member: string | null) {
   const rule = JSON.parse(audience.rule_json) as AudienceRule
   const today = localDate(now(), (await requireBusiness(env)).timezone)
   const people = await all<Candidate>(env, `SELECT id, name, employment, job_role, location, department, manager_id, hire_date, transfer_date, custom_json FROM beam_members
-    WHERE ?1 IS NULL OR id IN (SELECT tm.member_id FROM beam_team_members tm JOIN beam_teams t ON t.id = tm.team_id WHERE t.unit_id = ?1) ORDER BY name, id`, audience.unit_id)
+    WHERE (?1 IS NULL OR id IN (SELECT tm.member_id FROM beam_team_members tm JOIN beam_teams t ON t.id = tm.team_id WHERE t.unit_id = ?1))
+      AND (?2 IS NULL OR id = ?2) ORDER BY name, id`, audience.unit_id, member)
   const teams = new Map<string, Set<string>>()
-  for (const row of await all<{ member_id: string; team_id: string }>(env, 'SELECT member_id, team_id FROM beam_team_members')) (teams.get(row.member_id) ?? teams.set(row.member_id, new Set()).get(row.member_id)!).add(row.team_id)
+  for (const row of await all<{ member_id: string; team_id: string }>(env, 'SELECT member_id, team_id FROM beam_team_members WHERE ?1 IS NULL OR member_id = ?1', member)) (teams.get(row.member_id) ?? teams.set(row.member_id, new Set()).get(row.member_id)!).add(row.team_id)
   const fold = (value: string | null) => (value ?? '').trim().toLowerCase()
   const oneOf = (wanted: string[], value: string | null) => !wanted.length || wanted.some(item => fold(item) === fold(value))
   const within = (days: number | null, date: string | null) => days === null || (!!date && date >= addDays(today, -days))
@@ -108,10 +109,10 @@ async function enrollment(env: Bindings, audience: Row, member: string): Promise
 }
 
 /** The changes a synchronization would make now: who joins (with what enrollment), who leaves and why, who stays. */
-async function plan(env: Bindings, audience: Row) {
-  const { matches, names, outside } = await matching(env, audience)
-  const current = await all<{ id: string; member_id: string; assignment_id: string | null }>(env, 'SELECT id, member_id, assignment_id FROM beam_audience_members WHERE audience_id = ? AND left_at IS NULL', audience.id)
-  const excluded = new Set((await all<{ member_id: string }>(env, 'SELECT member_id FROM beam_audience_exclusions WHERE audience_id = ? AND lifted_at IS NULL', audience.id)).map(row => row.member_id))
+async function plan(env: Bindings, audience: Row, member: string | null = null) {
+  const { matches, names, outside } = await matching(env, audience, member)
+  const current = await all<{ id: string; member_id: string; assignment_id: string | null }>(env, 'SELECT id, member_id, assignment_id FROM beam_audience_members WHERE audience_id = ?1 AND left_at IS NULL AND (?2 IS NULL OR member_id = ?2)', audience.id, member)
+  const excluded = new Set((await all<{ member_id: string }>(env, 'SELECT member_id FROM beam_audience_exclusions WHERE audience_id = ?1 AND lifted_at IS NULL AND (?2 IS NULL OR member_id = ?2)', audience.id, member)).map(row => row.member_id))
   const inside = new Set(current.map(row => row.member_id))
   const leaves = current.filter(row => excluded.has(row.member_id) || !matches.has(row.member_id))
     .map(row => ({ stint: row.id, member: row.member_id, name: names.get(row.member_id) ?? '', assignment: row.assignment_id, reason: (excluded.has(row.member_id) ? 'excluded' : outside.get(row.member_id) ?? 'no_longer_matches') as LeaveReason }))
@@ -130,9 +131,10 @@ export async function previewAudience(env: Bindings, actor: Actor, input: Input)
 
 /** Every join and departure is controlled before any membership or enrollment
  * changes. A join's reserved assignment survives a failed response and replay. */
-async function syncOne(env: Bindings, actor: Actor, audience: Row, manual: boolean) {
-  const { joins, leaves } = await plan(env, audience)
+async function syncOne(env: Bindings, actor: Actor, audience: Row, manual: boolean, hire: string | null) {
+  const { joins, leaves } = await plan(env, audience, hire)
   const at = now(), joined: Row[] = [], left: Row[] = [], held: Row[] = []
+  if (hire && !joins.length && !leaves.length) return { id: audience.id, joined, left, held }
   const business = await requireBusiness(env)
   const execute = (event: string, learner: string, input: unknown, perform: (artifact: string) => Promise<string>) => controlledExecution(env, { kind: 'audience', rule: audience.id, event, learner, authority: audience.enabled_by, unit: audience.unit_id, input, manual }, perform)
   for (const leave of leaves) {
@@ -154,7 +156,7 @@ async function syncOne(env: Bindings, actor: Actor, audience: Row, manual: boole
       const prior = await one(env, 'SELECT id FROM beam_assignments WHERE id=?', artifact)
       if (prior) { outcome = 'assigned'; assignment = prior.id }
       else if (outcome === 'assigned') {
-        const { created } = await insertAssignments(env, { id: audience.enabled_by } as Actor, [{ id: artifact, learner: join.member, course: audience.course_id, dueDate: addDays(localDate(at, business.timezone), audience.due_days), dueTime: '17:00', timezone: business.timezone, reason: `audience ${audience.id}` }], 'assignment.audience')
+        const { created } = await insertAssignments(env, { id: audience.enabled_by } as Actor, [{ id: artifact, learner: join.member, course: audience.course_id, dueDate: addDays(localDate(at, business.timezone), audience.due_days), dueTime: '17:00', timezone: business.timezone, reason: `audience ${audience.id}` }], 'assignment.audience', 0, hire !== null)
         outcome = created.length ? 'assigned' : 'already_open'
         assignment = created[0] ?? null
       }
@@ -164,14 +166,15 @@ async function syncOne(env: Bindings, actor: Actor, audience: Row, manual: boole
     })
     if (!['member','assigned','already_open','already_completed','already_ran'].includes(result)) held.push({ member: join.member, outcome: result })
   }
-  await commit(env, [stmt(env, 'UPDATE beam_audiences SET synced_at=? WHERE id=?', at, audience.id)], { actor, action: 'audience.sync', subject: audience.id, detail: { joined, left, held } })
+  const statements = hire ? [] : [stmt(env, 'UPDATE beam_audiences SET synced_at=? WHERE id=?', at, audience.id)]
+  await commit(env, statements, { actor, action: 'audience.sync', subject: audience.id, detail: { joined, left, held } })
   return { id: audience.id, joined, left, held }
 }
 
 /** Synchronizes every active audience (or one): after roster changes, on activation and from the button. */
-export async function syncAudiences(env: Bindings, actor: Actor, only?: string, manual = false) {
+export async function syncAudiences(env: Bindings, actor: Actor, only?: string, manual = false, hire: string | null = null) {
   const results = []
-  for (const audience of await all(env, "SELECT * FROM beam_audiences WHERE state = 'active' AND (? IS NULL OR id = ?) ORDER BY created_at", only ?? null, only ?? null)) results.push(await syncOne(env, actor, audience, manual))
+  for (const audience of await all(env, "SELECT * FROM beam_audiences WHERE state = 'active' AND (? IS NULL OR id = ?) ORDER BY created_at", only ?? null, only ?? null)) results.push(await syncOne(env, actor, audience, manual, hire))
   return results
 }
 

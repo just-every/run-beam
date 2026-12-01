@@ -344,7 +344,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "edaa81bafd6c7dd7bb1d635e1c77bb02add7b3ad8124e36d700050f5463380b4",
+      "sha256": "d636e0f8cc7dda7e11ee44d965c0cfa3d9c12d533d14717c5a7382f376a26dd4",
       "executable": false
     },
     "base-copies.json": {
@@ -360,7 +360,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "085c0ef4fe39d25e9dc199796cab12d7737390d219fc86dbb5f43515b72704b0",
+      "sha256": "7f26db95bc2079538992049ef0d56cb3487b91ec05fc83bd36205bb554191d7c",
       "executable": false
     },
     "DEMO.md": {
@@ -2296,7 +2296,7 @@
       "executable": false
     },
     "src/beam/assignments.ts": {
-      "sha256": "b50f4c591d4c1a923ae866f09632d408bd88390c3f3443400b4786a02a58e635",
+      "sha256": "dc11f23f7e00ecb3c8d7fe4cd9776dca03364d01e5124aeacf553316eeec1044",
       "executable": false
     },
     "src/beam/attendance.ts": {
@@ -2304,7 +2304,7 @@
       "executable": false
     },
     "src/beam/audiences.ts": {
-      "sha256": "7019e226208a623627077e63391f635578a884ddfcef2020e1071102aa4f8192",
+      "sha256": "9f026a1d8fc1806811a742f2df5aa5d3a2a28f1901053c92e456a5a832d37879",
       "executable": false
     },
     "src/beam/audit.ts": {
@@ -2328,7 +2328,7 @@
       "executable": false
     },
     "src/beam/automation.ts": {
-      "sha256": "6f8bebb7c7629dff350bc8fcbf0dd659f4a46eb308125aeb1b1d6d88b005d8fd",
+      "sha256": "0c87a2f24ffafccc62c7926536872360ffc36d7034af79504770581b6c6cf669",
       "executable": false
     },
     "src/beam/bank-import.ts": {
@@ -2372,7 +2372,7 @@
       "executable": false
     },
     "src/beam/connect/hire-events.ts": {
-      "sha256": "2240fd063d7c19ae6524b289eb7dd15563d3acb991718bfc3ba4170e6f14f31d",
+      "sha256": "2a8ff9f94bdb8527d60470262dcfd4d3a2412bdc01f2722a96fe1bcfaf69591d",
       "executable": false
     },
     "src/beam/connect/roster-feeds.ts": {
@@ -3216,7 +3216,7 @@
       "executable": false
     },
     "src/beam/ui/hire-enrollment.ts": {
-      "sha256": "c62c7b1afe6373cf47fd6ea6e4cd7d1d28e68b56bda1bab87fa4f67503ab5cc2",
+      "sha256": "a47b4ce586817676933bd0c48345399752b1b4b90e010db01edba9ca5ae7e1bd",
       "executable": false
     },
     "src/beam/ui/history-credits.ts": {
@@ -6136,7 +6136,7 @@
       "executable": false
     },
     "tests/beam/regression-hires.mjs": {
-      "sha256": "91b7ecfb2893fdcd5a218738b2d258a9b54a8be769a24dc912ed24f646cf5554",
+      "sha256": "191ab9a2fa8d891c7ae191421eda6c781b778760fdd3a77e89eea3a0225d5fd0",
       "executable": false
     },
     "tests/beam/regression-hris-language.mjs": {

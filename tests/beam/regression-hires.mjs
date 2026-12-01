@@ -50,6 +50,18 @@ export async function hireEnrollmentCheck(f) {
   assert.deepEqual(await hires(), [])
 
   const { id: revision } = await revise(equipment.id)
+  const handbook = await course('New hire site handbook')
+  const { id: audience } = await api('owner', 'audience.save', {
+    name: 'Onboarding site staff', locations: [mapping.location], teams: [onboardingTeam], course: safety.id, dueDays: 10,
+  })
+  await api('owner', 'audience.preview', { audience })
+  await api('owner', 'audience.state', { audience, state: 'active' })
+  const { id: rule } = await api('owner', 'automation.save', {
+    name: 'Handbook after hire enrollment', trigger: 'enrollment', sourceCourse: equipment.id,
+    targetCourse: handbook.id, team: onboardingTeam, dueDays: 7,
+  })
+  await api('owner', 'automation.preview', { rule })
+  await api('owner', 'automation.state', { rule, state: 'active' })
   const mails = h.mails.length
   const results = await Promise.all([send(event), send(event)])
   const applied = results.find(result => !result.replayed)
@@ -64,13 +76,20 @@ export async function hireEnrollmentCheck(f) {
   const [person, duplicate] = await hires()
   assert.equal(duplicate, undefined)
   assert.deepEqual([person.id, person.email, person.roles, person.teams], [applied.member, null, ['learner'], [onboardingTeam]])
+  const siteAudience = (await api('owner', 'audiences')).audiences.find(item => item.id === audience)
+  assert.deepEqual(siteAudience.members.map(item => [item.member, item.outcome]), [[person.id, 'already_open']])
   const records = await api('owner', `records/${person.id}`)
-  assert.deepEqual(records.assignments.map(item => item.id).sort(), [...applied.assignments].sort())
-  const assignments = await Promise.all(records.assignments.map(async item => (await api('owner', `assignments/${item.id}`)).assignment))
+  assert.deepEqual(records.assignments.filter(item => item.course === handbook.id).map(item => item.reason), [`rule ${rule}`])
+  const required = records.assignments.filter(item => item.course !== handbook.id)
+  assert.deepEqual(required.map(item => item.id).sort(), [...applied.assignments].sort())
+  const assignments = await Promise.all(required.map(async item => (await api('owner', `assignments/${item.id}`)).assignment))
   assert.deepEqual(assignments.map(item => [item.course, item.revision, item.pathRevision, item.dueDate, item.dueTime, item.timezone, item.dueAt]), [
     [safety.id, safety.revision, revision, '2030-03-10', '17:00', 'America/Chicago', Date.parse('2030-03-10T22:00:00Z')],
     [equipment.id, equipment.revision, revision, '2030-03-12', '17:00', 'America/Chicago', Date.parse('2030-03-12T22:00:00Z')],
   ])
+  const inCompanyZone = await send({ ...event, eventId: 'hire-company-zone', employeeId: 'HIRE-2', timeZone: undefined })
+  const companyZoneAssignment = (await api('owner', `assignments/${inCompanyZone.assignments[0]}`)).assignment
+  assert.deepEqual([companyZoneAssignment.timezone, companyZoneAssignment.dueAt], ['UTC', Date.parse('2030-03-10T17:00:00Z')])
   assert.equal(h.mails.length, mails)
   await api('owner', 'app.revoke', { credential: hr.id })
   assert.equal((await send(event, 401)).error, 'invalid_application_credential')

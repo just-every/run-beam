@@ -35,13 +35,13 @@ export interface NewAssignment {
   dueDays?: number
 }
 
-async function assignmentWrite(env: Bindings, actor: Actor, item: NewAssignment, action: string, hireLanguage?: Language) {
+async function assignmentWrite(env: Bindings, actor: Actor, item: NewAssignment, action: string, localOnly: boolean, hireLanguage?: Language) {
   const course = await one<{ published_revision_id: string | null; retired_at: number | null; title: string }>(env, 'SELECT published_revision_id, retired_at, title FROM beam_courses WHERE id = ?', item.course)
   insist(course, 'course_not_found', 404)
   insist(course.published_revision_id, 'course_not_published', 409)
   insist(!course.retired_at, 'course_retired', 409, { course: item.course, title: course.title })
   const revision = await localizedRevision(env, course.published_revision_id, item.learner, hireLanguage)
-  await assertMicrosoftRevision(env, revision, hireLanguage !== undefined)
+  await assertMicrosoftRevision(env, revision, localOnly)
   const dueAt = zonedInstant(item.dueDate, item.dueTime, item.timezone)
   const id = item.id ?? newId(), at = now()
   const window = item.access ?? await enrolmentWindow(env, item.course, item.pathRevision, at)
@@ -55,15 +55,15 @@ async function assignmentWrite(env: Bindings, actor: Actor, item: NewAssignment,
 
 /** Inserts assignments bound to each course's published revision; an open one for the same learner and course is kept.
  * Each new enrollment runs the AUTO-005 enrollment rules of its course; `depth` counts rule-made steps in a chain. */
-export async function insertAssignments(env: Bindings, actor: Actor, items: NewAssignment[], action: string, depth = 0) {
+export async function insertAssignments(env: Bindings, actor: Actor, items: NewAssignment[], action: string, depth = 0, localOnly = false) {
   const created: string[] = [], kept: string[] = []
   for (const item of items) {
-    const { id, statements } = await assignmentWrite(env, actor, item, action)
+    const { id, statements } = await assignmentWrite(env, actor, item, action, localOnly)
     const [result] = await env.DB.batch(statements)
     if (result.results.length === 1) created.push(id)
     else kept.push(`${item.learner}:${item.course}`)
   }
-  for (const id of created) await followOn(env, 'enrollment', { assignment: id }, depth)
+  for (const id of created) await followOn(env, 'enrollment', { assignment: id }, depth, localOnly)
   return { created, kept }
 }
 
@@ -173,7 +173,7 @@ export async function prepareHireAssignments(env: Bindings, actor: Actor, revisi
   const { language } = await languagePreference(env, person.id, placement)
   const prepared = []
   for (const item of pathAssignments(revision, plan, 'hire onboarding')) {
-    prepared.push(await assignmentWrite(env, actor, item, 'assignment.hire', language))
+    prepared.push(await assignmentWrite(env, actor, item, 'assignment.hire', true, language))
   }
   return { ids: prepared.map(item => item.id), statements: prepared.flatMap(item => item.statements) }
 }

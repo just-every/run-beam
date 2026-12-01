@@ -29,7 +29,7 @@ export async function hireEnrollmentCard(env: Bindings, actor: Actor) {
       <p>Issue a <code>hires.write</code> credential on <a href="/app/access">Access</a>. Configure your HR system or an employer-operated connector to make authenticated requests with that bearer credential.</p>
       <p><code>POST ${env.AUTH_ORIGIN}/api/beam/v1/hire-events</code></p>
       <pre>${JSON.stringify({ type: 'hire', eventId: 'hire-123', employeeId: 'E123', name: 'Sam Rivera', jobRole: 'Machine operator', location: 'North plant', hireDate: '2026-12-07' }, null, 2)}</pre>
-      <p>Send JSON. You can include <code>email</code> and <code>timeZone</code>. Keep the same <code>eventId</code> and fields when retrying. Beam uses the company’s time zone if you omit a time zone.</p>
-      <p>Use People to arrange sign-in for each new learner. Beam creates the learner’s training record as soon as it accepts the hire.</p>
+      <p>Send JSON. You can include <code>email</code> and <code>timeZone</code>. Keep the same credential, <code>eventId</code> and fields when retrying. Beam uses the company’s time zone if you omit a time zone.</p>
+      <p>Use People to arrange sign-in. Check Automation for audience and follow-on rules that need review. Courses in the mapped path must be published and available without a live Microsoft rights check.</p>
     </details>`)
 }

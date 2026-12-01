@@ -127,7 +127,7 @@ export async function setRuleState(env: Bindings, actor: Actor, input: Input) {
 
 /** The native enrollment keeps a reserved assignment id, so even an interrupted
  * response can be replayed without making the same event's assignment twice. */
-async function run(env: Bindings, rule: Row, event: Event, depth: number, replay: boolean) {
+async function run(env: Bindings, rule: Row, event: Event, depth: number, replay: boolean, localOnly = false) {
   if (await one(env, "SELECT 1 FROM beam_automation_runs WHERE rule_id=? AND event_key=? AND outcome NOT IN ('target_unavailable','failed')", rule.id, event.key)) return 'already_ran'
   return await controlledExecution(env, { kind: 'follow_on', rule: rule.id, event: event.key, learner: event.learner, authority: rule.enabled_by, unit: rule.unit_id, input: { ...event, trigger: rule.trigger, target: rule.target_course_id }, manual: replay }, async artifact => {
     const prior = await one(env, 'SELECT id FROM beam_assignments WHERE id=?', artifact)
@@ -137,7 +137,7 @@ async function run(env: Bindings, rule: Row, event: Event, depth: number, replay
     let assignment = prior?.id ?? null, final = recorded
     if (recorded === 'assigned' && !prior) {
       const business = await requireBusiness(env)
-      const { created } = await insertAssignments(env, { id: rule.enabled_by } as Actor, [{ id: artifact, learner: event.learner, course: rule.target_course_id, dueDate: addDays(localDate(now(), business.timezone), rule.due_days), dueTime: '17:00', timezone: business.timezone, reason: `rule ${rule.id}` }], 'assignment.rule', depth + 1)
+      const { created } = await insertAssignments(env, { id: rule.enabled_by } as Actor, [{ id: artifact, learner: event.learner, course: rule.target_course_id, dueDate: addDays(localDate(now(), business.timezone), rule.due_days), dueTime: '17:00', timezone: business.timezone, reason: `rule ${rule.id}` }], 'assignment.rule', depth + 1, localOnly)
       assignment = created[0] ?? null
       if (!assignment) final = 'already_open'
     }
@@ -147,11 +147,11 @@ async function run(env: Bindings, rule: Row, event: Event, depth: number, replay
 }
 
 /** A live event from enrollment, completion or a quiz attempt: every active rule on that course and trigger runs. */
-export async function followOn(env: Bindings, trigger: Trigger, only: { assignment?: string; completion?: string }, depth = 0) {
+export async function followOn(env: Bindings, trigger: Trigger, only: { assignment?: string; completion?: string }, depth = 0, localOnly = false) {
   const course = only.completion ? await one<{ course_id: string }>(env, 'SELECT course_id FROM beam_completions WHERE id = ?', only.completion) : await one<{ course_id: string }>(env, 'SELECT course_id FROM beam_assignments WHERE id = ?', only.assignment)
   if (!course) return
   for (const rule of await all(env, "SELECT * FROM beam_automation_rules WHERE source_course_id = ? AND trigger = ? AND state = 'active' ORDER BY created_at", course.course_id, trigger))
-    for (const event of await events(env, rule, only)) await run(env, rule, event, depth, false)
+    for (const event of await events(env, rule, only)) await run(env, rule, event, depth, false, localOnly)
 }
 
 /** Replays an active rule over every event in the records now; events it already acted on are left alone. */
