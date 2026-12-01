@@ -20,7 +20,7 @@ import type { Input } from './input'
 import { requireBusiness } from './people'
 import { resetHistory } from './resets'
 import { AWAITING_GRADING, type Accommodation, accommodationFor, closeSession, deadlineFor, extraMinutes, openSession, refuseLate, responseRows, retryDecision, savedAnswers, score, selectionsFrom, sessionQuestions, tally, upsertAnswers } from './timing'
-import { DAY } from './time'
+import { addMonths, DAY, localDate, zonedInstant } from './time'
 import { inScope, manages } from './scope'
 import { sharesFile } from './auditors'
 import { dueExceptions } from './assignments'
@@ -441,15 +441,21 @@ export async function recordCompletion(env: Bindings, actor: Actor | PortalLearn
     return earned ? { id: earned.id, certificate: earned.id, expiresAt: null } : null
   }
   insist(!('portal' in actor), 'employee_actor_required', 403)
+  let programCycle: { months: number; timezone: string } | null = null
   // A linked completion must describe exactly the assignment it closes.
   if (item.assignment) {
     const assignment = await one(env, 'SELECT * FROM beam_assignments WHERE id = ?', item.assignment)
     insist(assignment && assignment.status === 'open' && assignment.learner_id === item.learner && assignment.course_id === item.course && assignment.course_revision_id === item.revision, 'completion_assignment_mismatch', 409)
     item.renewalDays = assignment.renewal_days
+    if (assignment.compliance_requirement_id) {
+      const requirement = await one<{ renewal_months: number }>(env, 'SELECT renewal_months FROM beam_compliance_requirements WHERE id=?', assignment.compliance_requirement_id)
+      if (requirement) programCycle = { months: requirement.renewal_months, timezone: assignment.timezone }
+    }
   }
   const business = await requireBusiness(env)
   const id = newId(), at = item.completedAt ?? now()
-  const expires = item.renewalDays ? at + item.renewalDays * DAY : null
+  const expires = programCycle ? zonedInstant(addMonths(localDate(at, programCycle.timezone), programCycle.months), '17:00', programCycle.timezone)
+    : item.renewalDays ? at + item.renewalDays * DAY : null
   const certificate = { id: newId(), number: `${new Date(at).getUTCFullYear()}-${id.slice(0, 8).toUpperCase()}` }
   await commit(env, [
     stmt(env, 'INSERT INTO beam_completions (id, assignment_id, learner_id, course_id, course_revision_id, assessment_revision_id, method, evidence_json, completed_at, expires_at, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, item.assignment, item.learner, item.course, item.revision, item.assessmentRevision, item.method, JSON.stringify(item.evidence), at, expires, actor.id),

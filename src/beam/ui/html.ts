@@ -6,6 +6,7 @@ import type { Language } from '../language'
 // matching drag-and-drop.
 import branding from '../../branding.json'
 import type { Actor } from '../actor'
+import { canReviewPrograms } from '../compliance'
 import { formatClock, formatInstant, formatWeekday } from '../time'
 import { icon, type IconName } from './icons'
 
@@ -39,6 +40,7 @@ const NAV: NavItem[] = [
   { href: '/app/manage', label: 'Manage', icon: 'document', show: actor => manager(actor) || !!actor.grants.reports },
   { href: '/app/people', label: 'People', icon: 'people', show: actor => manager(actor) || administrator(actor) || !!actor.grants.people, count: shell => shell.people },
   { href: '/app/courses', label: 'Courses', icon: 'book', show: actor => preparer(actor) || administrator(actor) || courseAuthor(actor) || !!actor.grants.courses },
+  { href: '/app/programs', label: 'Programs', icon: 'clipboard', show: canReviewPrograms },
   { href: '/app/paths', label: 'Paths', icon: 'route', show: manager },
   { href: '/app/automation', label: 'Automation', icon: 'route', show: actor => actor.owner || administrator(actor) },
   { href: '/app/sources', label: 'Sources', icon: 'database', show: preparer },

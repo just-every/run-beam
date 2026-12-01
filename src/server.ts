@@ -2,7 +2,7 @@ import { beamAgentDoor } from './beam/agent-door/index'
 import { entraResponse } from './beam/entra'
 import { themeAsset, themeDocument } from './beam/portal-theme'
 import { runWebhooks } from './beam/webhooks'
-import { runRenewals } from './beam/renewals'
+import { runCompliancePrograms, runRenewals } from './beam/renewals'
 import { runEscalations } from './beam/escalations'
 import { withDemo } from './modules/demo/index.mjs'
 import start from '@tanstack/react-start/server-entry'
@@ -36,7 +36,7 @@ export default withDemo({
   async scheduled(_controller, env) {
     const bindings = runtimeBindings(env)
     // One job's failure never skips the other; both are still reported as failures.
-    for (const result of await Promise.allSettled([scheduledInactivity(bindings), runUpkeep(bindings), runEscalations(bindings), runRenewals(bindings), runWebhooks(bindings)])) if (result.status === 'rejected') throw result.reason
+    for (const result of await Promise.allSettled([scheduledInactivity(bindings), runUpkeep(bindings), runEscalations(bindings), runRenewals(bindings), runCompliancePrograms(bindings), runWebhooks(bindings)])) if (result.status === 'rejected') throw result.reason
   },
   async fetch(request, env, execution) {
     const bindings = runtimeBindings(env)

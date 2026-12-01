@@ -3,6 +3,7 @@
 import type { Bindings } from '../auth.server'
 import { requireOwner, type Actor } from './actor'
 import { insertAssignments } from './assignments'
+import { complianceAudience } from './audiences'
 import { controlledExecution } from './automation-execution'
 import { assignCreditRenewal, creditRenewalCandidates, creditRenewalCycles } from './credit-renewals'
 import { all, commit, insist, newId, now, one, stmt, type Row } from './core'
@@ -10,7 +11,7 @@ import type { Input } from './input'
 import { business, requireBusiness } from './people'
 import { captureRenewalNotices, renewalNoticeView } from './renewal-notice-outbox'
 import { runRenewalNotices } from './renewal-notices'
-import { addDays, DAY, localDate, zonedInstant } from './time'
+import { addDays, addMonths, DAY, localDate, zonedInstant } from './time'
 
 async function ruleFor(env: Bindings, actor: Actor, id: string) {
   requireOwner(actor)
@@ -34,6 +35,8 @@ export async function saveRenewal(env: Bindings, actor: Actor, input: Input) {
  * Audit order breaks tied offline native dates, as in BEAM-12. */
 async function candidates(env: Bindings, rule: Row): Promise<Row[]> {
   const settings = await requireBusiness(env), today = localDate(now(), settings.timezone)
+  // Reviewed programs own scheduling for their selected editions.
+  if (await one(env, `SELECT 1 FROM beam_compliance_requirements r JOIN beam_compliance_active p ON p.program_id=r.program_id WHERE r.course_id=?`, rule.course_id)) return []
   const creditItems = await creditRenewalCandidates(env, rule, settings.timezone)
   const covered = new Set(creditItems.filter(row => row.expiresAt > now() && !row.renewedAssignment && !row.nativeCurrent && !row.nativeSuperseded).map(row => row.learner))
   const records = await all(env, `SELECT c.id AS completion,c.learner_id AS learner,m.name AS learnerName,c.completed_at,c.expires_at,
@@ -44,7 +47,7 @@ async function candidates(env: Bindings, rule: Row): Promise<Row[]> {
     FROM beam_completions c JOIN beam_members m ON m.id=c.learner_id JOIN oa_operators o ON o.id=m.operator_id
       JOIN beam_courses co ON co.id=c.course_id LEFT JOIN beam_assignments a ON a.id=c.assignment_id
       LEFT JOIN beam_renewal_cycles cy ON cy.completion_id=c.id
-    WHERE c.course_id=? AND o.status='active' AND m.employment<>'terminated' AND c.id=(
+    WHERE c.course_id=? AND o.status='active' AND m.employment<>'terminated' AND a.compliance_requirement_id IS NULL AND c.id=(
       SELECT latest.id FROM beam_completions latest LEFT JOIN beam_audit recorded ON recorded.action='completion.record' AND recorded.subject=latest.id
       WHERE latest.learner_id=c.learner_id AND latest.course_id=c.course_id
       ORDER BY latest.completed_at DESC,recorded.id DESC,latest.id DESC LIMIT 1) ORDER BY m.name,c.id`, rule.course_id)
@@ -113,6 +116,95 @@ export async function runRenewals(env: Bindings, manual = false, only?: string) 
   }
   await runRenewalNotices(env, only)
   return results
+}
+
+type Placement = Awaited<ReturnType<typeof complianceAudience>>[number]
+
+function programCycle(row: Placement, at: number, businessZone: string) {
+  const nativeZone = row.nativeExpiry !== null ? row.nativeTimezone! : businessZone
+  const nativeExpiry = row.nativeExpiry ?? (row.completedAt === null ? null
+    : zonedInstant(addMonths(localDate(row.completedAt, nativeZone), row.renewalMonths), '17:00', nativeZone))
+  const useCredit = row.creditedExpiry !== null && (row.completedAt === null ||
+    (nativeExpiry !== null && nativeExpiry <= at && row.creditApprovedAt !== null && row.completedAt < row.creditApprovedAt))
+  const source = useCredit ? `credit:${row.credit}` : row.completion ? `completion:${row.completion}` : 'initial'
+  const timezone = source !== 'initial' && !useCredit ? nativeZone : businessZone
+  const today = localDate(at, timezone)
+  if (source !== 'initial') {
+    const dueDate = localDate((useCredit ? row.creditedExpiry : nativeExpiry)!, timezone)
+    return today < addDays(dueDate, -row.leadDays) ? null : { source, dueDate, timezone }
+  }
+  const change = row.state === 'CA' ? row.supervisorSince : row.transferredOn
+  const anchor = [row.hiredOn, change].filter((date): date is string => !!date).sort().at(-1)
+    ?? localDate(row.approvedAt, timezone)
+  return today < anchor ? null : { source, dueDate: addMonths(anchor, row.initialMonths), timezone }
+}
+
+function programAuthority(env: Bindings, reviewer: string) {
+  return one(env, `SELECT 1 FROM beam_members m JOIN oa_operators o ON o.id=m.operator_id
+    WHERE m.id=? AND m.employment<>'terminated' AND m.erasure_pending=0 AND o.status='active'
+      AND (o.role='owner' OR EXISTS(SELECT 1 FROM beam_member_roles r WHERE r.member_id=m.id AND r.role='reviewer'))`, reviewer)
+}
+
+export async function runCompliancePrograms(env: Bindings, manual = false) {
+  const settings = await business(env)
+  if (!settings) return []
+  const at = now(), timezone = settings.timezone
+  const results: { learner: string; requirement: string; outcome: string }[] = []
+  // Withdraw only assignments Beam created for programs. Keep completed records,
+  // unrelated assignments and applicable work during a leave of absence.
+  const stillApplies = `EXISTS(SELECT 1 FROM beam_compliance_placements p
+    WHERE p.member_id=a.learner_id AND p.revision_id=a.course_revision_id AND p.state=previous.state)`
+  const withdrawals = await all<{ id: string; member: string; placement: number; requirement: string; program: string; authority: string }>(env,
+    `SELECT a.id,a.learner_id AS member,m.compliance_placement AS placement,r.id AS requirement,active.program_id AS program,current.approved_by AS authority
+      FROM beam_assignments a JOIN beam_members m ON m.id=a.learner_id JOIN beam_compliance_requirements r ON r.id=a.compliance_requirement_id
+      JOIN beam_compliance_programs previous ON previous.id=r.program_id JOIN beam_compliance_active active ON active.state=previous.state
+      JOIN beam_compliance_programs current ON current.id=active.program_id
+      WHERE a.status='open' AND NOT ${stillApplies}`)
+  for (const row of withdrawals) {
+    const outcome = await controlledExecution(env, { kind: 'audience', rule: row.program, event: `withdraw:${row.id}:${row.placement}`,
+      learner: row.member, authority: row.authority, unit: null, manual, input: { assignment: row.id, requirement: row.requirement },
+      authorized: async () => !!await programAuthority(env, row.authority) }, async () => {
+      const [changed] = await env.DB.batch([
+        stmt(env, `UPDATE beam_assignments AS a SET status='cancelled' WHERE a.id=? AND a.status='open' AND EXISTS(
+          SELECT 1 FROM beam_compliance_requirements r JOIN beam_compliance_programs previous ON previous.id=r.program_id
+          JOIN beam_compliance_active active ON active.state=previous.state
+          WHERE r.id=a.compliance_requirement_id AND active.program_id=? AND NOT ${stillApplies})`, row.id, row.program),
+        stmt(env, `INSERT INTO beam_audit(at,actor,action,subject,detail) SELECT ?,?,'compliance.withdraw',?,? WHERE changes()=1`,
+          now(), row.authority, row.id, JSON.stringify({ requirement: row.requirement, reason: 'program no longer applies' })),
+      ])
+      return changed.meta.changes === 1 ? 'withdrawn' : 'placement_changed'
+    })
+    results.push({ learner: row.member, requirement: row.requirement, outcome })
+  }
+  for (const row of await complianceAudience(env)) {
+    const cycle = programCycle(row, at, timezone)
+    if (!cycle) continue
+    const initial = cycle.source === 'initial'
+    const outcome = await controlledExecution(env, { kind: initial ? 'audience' : 'renewal', rule: row.requirement,
+      event: `${row.member}:${row.placement}:${cycle.source}`, learner: row.member, authority: row.authority, unit: null, manual,
+      input: { course: row.course, revision: row.revision, ...cycle },
+      authorized: async () => !!await programAuthority(env, row.authority) }, async artifact => {
+      if (await one(env, 'SELECT 1 FROM beam_assignments WHERE id=?', artifact)) return 'assigned'
+      const live = (await complianceAudience(env, row.member)).find(item => item.requirement === row.requirement && item.placement === row.placement)
+      const current = live && programCycle(live, at, timezone)
+      insist(current?.source === cycle.source && current.dueDate === cycle.dueDate && current.timezone === cycle.timezone, 'program_placement_changed', 409)
+      const { created } = await insertAssignments(env, { id: row.authority } as Actor, [{
+        id: artifact, learner: row.member, course: row.course, dueDate: current.dueDate, dueTime: '17:00', timezone: current.timezone,
+        reason: `${row.state} compliance ${initial ? 'program' : 'renewal'}`,
+        compliance: { requirement: row.requirement, revision: row.revision, placement: row.placement },
+      }], initial ? 'compliance.assign' : 'compliance.renew')
+      insist(created.length, 'program_placement_changed', 409)
+      return 'assigned'
+    })
+    results.push({ learner: row.member, requirement: row.requirement, outcome })
+  }
+  return results
+}
+
+export async function replayCompliancePrograms(env: Bindings, actor: Actor) {
+  requireOwner(actor)
+  insist(!actor.agent && !actor.viewAs, 'human_session_required', 403)
+  return { results: await runCompliancePrograms(env, true) }
 }
 
 export async function replayRenewal(env: Bindings, actor: Actor, input: Input) {

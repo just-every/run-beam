@@ -1,5 +1,10 @@
 // Trusted system error descriptions, shared by learner form alerts and error pages.
 const ERRORS: Record<string, string> = {
+  invalid_program_locations: 'enter up to 30 work locations as they appear in People.',
+  program_edition_unavailable: 'choose an actively published course edition.',
+  program_editions_must_differ: 'choose separate courses for the California supervisor and non-supervisor editions.',
+  program_review_required: 'confirm your qualification and approval of the selected editions.',
+  program_approval_conflict: 'reload Programs to check for a newer approval or a work location or course already used in another state.',
   microsoft_rights_unavailable: 'Microsoft refused this document. Its source is withdrawn. Confirm current access with the tenant administrator before approving a new snapshot.',
   microsoft_source_rights_revoked: 'this Microsoft source is withdrawn. Retrieval and new distribution are stopped; restoring a permission does not reactivate it.',
   microsoft_connection_disabled: 'authorize a Microsoft document library in Settings before selecting a procedure.',

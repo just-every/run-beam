@@ -32,6 +32,8 @@ export interface NewAssignment {
   /** AUTO-003: the path rule a prerequisite completion re-applies. */
   dueAnchor?: Anchor
   dueDays?: number
+  /** LIB-002 binds enrollment to an approved revision and the current roster placement. */
+  compliance?: { requirement: string; revision: string; placement: number }
 }
 
 /** Inserts assignments bound to each course's published revision; an open one for the same learner and course is kept.
@@ -44,13 +46,19 @@ export async function insertAssignments(env: Bindings, actor: Actor, items: NewA
     insist(course.published_revision_id, 'course_not_published', 409)
     // AUTHOR-005: a retired course is never newly assigned, by any door (person, team, path or renewal).
     insist(!course.retired_at, 'course_retired', 409, { course: item.course, title: course.title })
-    const revision = await localizedRevision(env, course.published_revision_id, item.learner)
+    const revision = item.compliance?.revision ?? await localizedRevision(env, course.published_revision_id, item.learner)
     await assertMicrosoftRevision(env, revision)
     const dueAt = zonedInstant(item.dueDate, item.dueTime, item.timezone)
     const id = item.id ?? newId(), at = now()
     const window = item.access ?? await enrolmentWindow(env, item.course, item.pathRevision, at)
     const [result] = await env.DB.batch([
-      stmt(env, "INSERT OR IGNORE INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", id, item.learner, item.course, revision, item.pathRevision ?? null, item.prerequisite ?? null, item.renewalDays ?? null, item.dueDate, item.dueTime, item.timezone, dueAt, item.reason, actor.id, at, window.opensAt, window.closesAt, window.rule, item.dueAnchor ?? null, item.dueDays ?? null),
+      stmt(env, `INSERT OR IGNORE INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days, compliance_requirement_id)
+        SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,'open',?12,?13,?14,?15,?16,?17,?18,?19,?20
+        WHERE ?20 IS NULL OR EXISTS(SELECT 1 FROM beam_compliance_placements p JOIN beam_courses c ON c.id=?3
+          WHERE p.member_id=?2 AND p.requirement_id=?20 AND p.revision_id=?4 AND p.placement=?21 AND p.employment='active'
+            AND c.retired_at IS NULL AND c.archived_at IS NULL) RETURNING id`,
+        id, item.learner, item.course, revision, item.pathRevision ?? null, item.prerequisite ?? null, item.renewalDays ?? null, item.dueDate, item.dueTime, item.timezone, dueAt, item.reason, actor.id, at, window.opensAt, window.closesAt, window.rule, item.dueAnchor ?? null, item.dueDays ?? null,
+        item.compliance?.requirement ?? null, item.compliance?.placement ?? null),
       stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, action, id, JSON.stringify(item)),
     ])
     ;(result.results.length === 1 ? created : kept).push(result.results.length === 1 ? id : `${item.learner}:${item.course}`)
@@ -182,7 +190,9 @@ export async function reassignAfterPublish(env: Bindings, actor: Actor, course: 
 export async function renewalsDue(env: Bindings) {
   return await all(env, `SELECT c.id AS completion, c.learner_id AS learner, c.course_id AS course, c.expires_at AS expiresAt, origin.renewal_days AS renewalDays, origin.path_revision_id AS pathRevision, origin.prerequisite_course_id AS prerequisite
     FROM beam_completions c JOIN beam_assignments origin ON origin.id = c.assignment_id
-    WHERE c.expires_at IS NOT NULL AND c.expires_at <= ? AND c.id = (
+    WHERE c.expires_at IS NOT NULL AND c.expires_at <= ? AND origin.compliance_requirement_id IS NULL
+    AND NOT EXISTS(SELECT 1 FROM beam_compliance_requirements r JOIN beam_compliance_active p ON p.program_id=r.program_id WHERE r.course_id=c.course_id)
+    AND c.id = (
       SELECT latest.id FROM beam_completions latest LEFT JOIN beam_audit recorded ON recorded.action = 'completion.record' AND recorded.subject = latest.id
       WHERE latest.learner_id = c.learner_id AND latest.course_id = c.course_id
       ORDER BY latest.completed_at DESC, recorded.id DESC, latest.id DESC LIMIT 1)

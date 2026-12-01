@@ -2,9 +2,10 @@
 // with what each record is waiting on, coverage per course, and the agent work that touches them. Every figure is
 // counted from the same report rows, so the cards, the queue and the coverage always agree.
 import type { Bindings } from '../auth.server'
-import type { Actor } from './actor'
+import { requireRole, type Actor } from './actor'
 import { listProposals } from './agent-work'
-import { all, insist, now } from './core'
+import { all, insist, newId, now, one, stmt } from './core'
+import type { Input } from './input'
 import { queues } from './records'
 import { trainingReport } from './report'
 import { calendarDays } from './time'
@@ -100,3 +101,94 @@ export async function complianceView(env: Bindings, actor: Actor, filters: Compl
   return { filters, window: report.window, counts, total: rows.length, teams, queue, selected, detail, coverage, waiting, activity, renewals: work.renewals.length, blockers: work.blockers, excepted, at }
 }
 export type ComplianceView = Awaited<ReturnType<typeof complianceView>>
+
+// LIB-002: a human reviewer binds each state requirement to a published edition.
+const california = { initialMonths: 6, renewalMonths: 24, interactive: true }
+export const STATE_PROGRAMS = {
+  CA: { label: 'California', requirements: [
+    { ...california, audience: 'supervisor', label: 'Supervisors', minutes: 120 },
+    { ...california, audience: 'non_supervisor', label: 'Non-supervisors', minutes: 60 },
+  ] },
+  NY: { label: 'New York', requirements: [
+    { audience: 'all', label: 'All employees', minutes: 0, interactive: true, initialMonths: 12, renewalMonths: 12 },
+  ] },
+  IL: { label: 'Illinois', requirements: [
+    { audience: 'all', label: 'All employees', minutes: 0, interactive: false, initialMonths: 12, renewalMonths: 12 },
+  ] },
+} as const
+
+export function canReviewPrograms(actor: Actor) {
+  return !actor.agent && !actor.viewAs && (actor.owner || actor.roles.has('reviewer'))
+}
+
+export async function programsView(env: Bindings, actor: Actor) {
+  insist(canReviewPrograms(actor), 'forbidden', 403)
+  const [approved, editions, requirements] = await Promise.all([
+    all<{ id: string; state: string; locations: string; note: string; approvedAt: number; reviewer: string }>(env,
+      `SELECT p.id,p.state,p.locations_json AS locations,p.review_note AS note,p.approved_at AS approvedAt,m.name AS reviewer
+       FROM beam_compliance_active a JOIN beam_compliance_programs p ON p.id=a.program_id JOIN beam_members m ON m.id=p.approved_by`),
+    all<{ id: string; course: string; title: string; number: number }>(env,
+      `SELECT r.id,r.course_id AS course,r.title,r.number FROM beam_course_revisions r JOIN beam_courses c ON c.published_revision_id=r.id
+       WHERE c.retired_at IS NULL AND c.archived_at IS NULL ORDER BY r.title,r.number`),
+    all<{ program: string; audience: string; course: string; revision: string; title: string; number: number; minutes: number; interactive: number; initialMonths: number; renewalMonths: number; leadDays: number }>(env,
+      `SELECT r.program_id AS program,r.audience,r.course_id AS course,r.revision_id AS revision,v.title,v.number,r.minutes,r.interactive,
+        r.initial_months AS initialMonths,r.renewal_months AS renewalMonths,r.lead_days AS leadDays
+       FROM beam_compliance_requirements r JOIN beam_compliance_active a ON a.program_id=r.program_id
+       JOIN beam_course_revisions v ON v.id=r.revision_id`),
+  ])
+  return { templates: STATE_PROGRAMS, editions, approved: approved.map(program => ({
+    ...program, locations: JSON.parse(program.locations) as string[], requirements: requirements.filter(row => row.program === program.id),
+  })) }
+}
+
+export async function approveProgram(env: Bindings, actor: Actor, input: Input) {
+  insist(!actor.agent && !actor.viewAs, 'human_session_required', 403)
+  requireRole(actor, 'reviewer')
+  const state = input.text('state')
+  insist(Object.hasOwn(STATE_PROGRAMS, state), 'invalid_program_state')
+  const template = STATE_PROGRAMS[state as keyof typeof STATE_PROGRAMS]
+  const previous = input.text('previous', { optional: true }) || null
+  // SQLite folds ASCII in directory comparisons. Apply the same normalization here.
+  const locations = [...new Set(input.text('locations', { max: 1600 }).split(/[,\n]/)
+    .map(location => location.trim().replace(/[A-Z]/g, letter => letter.toLowerCase())).filter(Boolean))]
+  insist(locations.length && locations.length <= 30 && locations.every(location => location.length <= 80), 'invalid_program_locations')
+  insist(input.flag('qualified'), 'program_review_required')
+  const note = input.text('note', { max: 1200 })
+  const requirements = await Promise.all(template.requirements.map(async defaults => {
+    const key = defaults.audience
+    const revision = input.text(`revision_${key}`)
+    const edition = await one<{ course: string }>(env, `SELECT c.id AS course FROM beam_courses c
+      WHERE c.published_revision_id=? AND c.retired_at IS NULL AND c.archived_at IS NULL`, revision)
+    insist(edition, 'program_edition_unavailable', 409)
+    const renewalMonths = input.integer(`renewalMonths_${key}`, { min: 1, max: defaults.renewalMonths, optional: true }) ?? defaults.renewalMonths
+    const maxLead = Math.min(90, 28 * renewalMonths - 1)
+    return { id: newId(), audience: key, course: edition.course, revision,
+      minutes: input.integer(`minutes_${key}`, { min: defaults.minutes, max: 1440, optional: true }) ?? defaults.minutes,
+      interactive: defaults.interactive || input.flag(`interactive_${key}`),
+      initialMonths: input.integer(`initialMonths_${key}`, { max: defaults.initialMonths, optional: true }) ?? defaults.initialMonths,
+      renewalMonths,
+      leadDays: input.integer(`leadDays_${key}`, { max: maxLead, optional: true }) ?? Math.min(30, maxLead) }
+  }))
+  insist(new Set(requirements.map(row => row.course)).size === requirements.length, 'program_editions_must_differ')
+  const id = newId(), at = now(), locationJson = JSON.stringify(locations), courses = JSON.stringify(requirements.map(row => row.course))
+  // Fence concurrent reviews and prevent a location or course from belonging to two states.
+  const [saved] = await env.DB.batch([
+    stmt(env, `INSERT INTO beam_compliance_programs(id,state,locations_json,review_note,approved_by,approved_at)
+      SELECT ?1,?2,?3,?4,?5,?6 WHERE (SELECT program_id FROM beam_compliance_active WHERE state=?2) IS ?7
+        AND NOT EXISTS(SELECT 1 FROM beam_compliance_active a JOIN beam_compliance_programs p ON p.id=a.program_id
+          JOIN json_each(p.locations_json) l WHERE a.state<>?2 AND l.value IN (SELECT value FROM json_each(?3)))
+        AND NOT EXISTS(SELECT 1 FROM beam_compliance_active a JOIN beam_compliance_requirements r ON r.program_id=a.program_id
+          WHERE a.state<>?2 AND r.course_id IN (SELECT value FROM json_each(?8)))`,
+      id, state, locationJson, note, actor.id, at, previous, courses),
+    ...requirements.map(rule => stmt(env, `INSERT INTO beam_compliance_requirements
+      (id,program_id,audience,course_id,revision_id,minutes,interactive,initial_months,renewal_months,lead_days)
+      SELECT ?,?,?,?,?,?,?,?,?,? FROM beam_compliance_programs WHERE id=?`,
+      rule.id, id, rule.audience, rule.course, rule.revision, rule.minutes, rule.interactive ? 1 : 0, rule.initialMonths, rule.renewalMonths, rule.leadDays, id)),
+    stmt(env, `INSERT INTO beam_compliance_active(state,program_id) SELECT state,id FROM beam_compliance_programs WHERE id=?
+      ON CONFLICT(state) DO UPDATE SET program_id=excluded.program_id`, id),
+    stmt(env, `INSERT INTO beam_audit(at,actor,action,subject,detail) SELECT ?,?,'compliance.approve',?,? WHERE changes()=1`,
+      at, actor.id, id, JSON.stringify({ state, locations, requirements, note, previous })),
+  ])
+  insist(saved.meta.changes === 1, 'program_approval_conflict', 409)
+  return { id, state, requirements }
+}

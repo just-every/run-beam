@@ -97,12 +97,34 @@ Rules that hold everywhere:
 
 CONTRACT.md remains authoritative for agent statuses, evidence and gaps.
 Regenerate the final agent adoption section of the legacy ACCEPTANCE.md after
-changing BASE-AGENT or SURFACE rows; the generator preserves all earlier prose
-and never changes a judgment. Pass touched ids as a comma-separated
-`--clauses ID,ID` argument. Check with
+changing BASE-AGENT or SURFACE rows. Pass touched ids as a comma-separated
+`--clauses ID,ID` argument. For any native ids passed explicitly, the generator
+refreshes the evidence, status and gap while preserving the acceptance journey.
+Check with the same clause argument or run
 `node scripts/beam/agent-contract-docs.mjs check`.
 
 Lander-Regenerate: node scripts/beam/agent-contract-docs.mjs write
+
+## State compliance programs (LIB-002, partial)
+
+Programs (`/app/programs`) lets a human owner or reviewer approve CA, NY and IL
+templates against exact published course revisions. The reviewer confirms their
+qualification and records the applicable language, addenda and evidence in a
+review note. Give each state its own set of directory location names and
+courses. Set California supervisor status in People. A non-supervisor promoted
+without a date uses the current employer date. California uses calendar months
+from hire or promotion. NY and IL default to twelve months from hire or transfer,
+with the approval date as the fallback for any program when no applicable
+directory date is present.
+
+The daily job checks the active roster and creates native assignments. On an
+applicability change, it withdraws only affected open program assignments and
+retains completions. Renewals open 30 days before expiry by default. Native
+training renews from its exact-edition completion, and an approved history
+credit for the selected course renews from the credited expiry. The owner can
+explicitly replay through Programs or `POST /api/beam/compliance.run`. Programs
+is also readable at `GET /api/beam/programs`. Licensed-provider receipt and
+measurement of the required seat time and interaction remain open.
 
 ## Agents operating Beam
 
