@@ -121,7 +121,8 @@
           "migrations/core/0131_beam_offline_sync.sql",
           "migrations/core/0132_beam_video_checkpoints.sql",
           "migrations/core/0133_beam_video_sample_order.sql",
-          "public/beam-video-checkpoint.js"
+          "public/beam-video-checkpoint.js",
+          "migrations/core/0134_beam_scheduled_reports.sql"
         ]
       }
     },

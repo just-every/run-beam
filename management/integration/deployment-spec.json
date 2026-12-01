@@ -808,6 +808,12 @@
       "name": "0133_beam_video_sample_order.sql",
       "sha256": "204f0d061de200187d91a1d6e8d2ad3e749338255338f7b348e9396eca8cc3b7",
       "sql": "ALTER TABLE beam_video_checkpoints ADD COLUMN sample_writer TEXT;\nALTER TABLE beam_video_checkpoints ADD COLUMN sample_sequence INTEGER NOT NULL DEFAULT 0 CHECK (sample_sequence >= 0);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0134_beam_scheduled_reports.sql",
+      "sha256": "f28808cc5a8d71406c85aa30fa3064ff1e8def29594f6c8f7642205e0844e931",
+      "sql": "-- REPORT-004: weekly dashboard delivery, with one durable claim per scheduled instant.\nCREATE TABLE beam_report_schedules (\n id TEXT PRIMARY KEY, dashboard_id TEXT NOT NULL REFERENCES beam_dashboards(id),\n recipient_id TEXT NOT NULL REFERENCES beam_members(id), created_by TEXT NOT NULL REFERENCES beam_members(id),\n weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6), local_time TEXT NOT NULL, timezone TEXT NOT NULL,\n cost_cents INTEGER NOT NULL CHECK(cost_cents>=0), next_at INTEGER NOT NULL, stopped_at INTEGER\n);\nCREATE INDEX beam_report_schedules_due ON beam_report_schedules(next_at) WHERE stopped_at IS NULL;\nCREATE TABLE beam_report_runs (\n id TEXT PRIMARY KEY, schedule_id TEXT NOT NULL REFERENCES beam_report_schedules(id), scheduled_at INTEGER NOT NULL,\n claimed_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, released_at INTEGER, withheld TEXT,\n UNIQUE(schedule_id,scheduled_at)\n);\n\n-- Preserve existing controls, including rowids, in a rebuild the archive importer can verify.\nCREATE TABLE beam_automation_controls_before_reports AS\n SELECT rowid AS rowid,kind,rule_id,mode FROM beam_automation_controls;\nDROP TABLE beam_automation_controls;\nCREATE TABLE beam_automation_controls (\n kind TEXT NOT NULL CHECK(kind IN ('follow_on','audience','notification','escalation','renewal','webhook','report')),\n rule_id TEXT NOT NULL, mode TEXT NOT NULL CHECK(mode IN ('automatic','approval')),\n PRIMARY KEY(kind,rule_id)\n);\nINSERT INTO beam_automation_controls(rowid,kind,rule_id,mode)\n SELECT rowid,kind,rule_id,mode FROM beam_automation_controls_before_reports;\nDROP TABLE beam_automation_controls_before_reports;\n\n-- Restoring an installation keeps its history but requires a fresh scheduling decision.\nCREATE TRIGGER beam_restore_stops_report_schedules AFTER UPDATE OF import_job ON rer_portability_state\nWHEN OLD.import_job IS NOT NULL AND NEW.import_job IS NULL AND OLD.applying=1 BEGIN\n UPDATE beam_report_schedules SET stopped_at=COALESCE(stopped_at,unixepoch()*1000);\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
@@ -833,7 +839,8 @@
     "MAIL_API_KEY"
   ],
   "schedules": [
-    "0 8 * * *"
+    "0 8 * * *",
+    "*/15 * * * *"
   ],
   "queueConsumers": [],
   "healthPath": "/health",

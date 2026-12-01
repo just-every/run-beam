@@ -24,6 +24,7 @@ import { errorFeeds } from './error-feeds'
 import { compareErrors } from './diagnosis-comparison'
 // Read models served at GET /api/beam/... and rendered by the pages.
 import { noticeImpact } from './impact'
+import { scheduledReportHistory } from './scheduled-reports'
 import { listDashboards, readDashboard } from './dashboards'
 import type { Bindings } from '../auth.server'
 import { requireRole, type Actor } from './actor'
@@ -170,6 +171,7 @@ export const views: Record<string, View> = {
   automation: (env, actor) => automationView(env, actor),
   audiences: (env, actor) => audiencesView(env, actor),
   'roster-batches': (env, actor) => batchesView(env, actor),
+  'scheduled-reports': (env, actor) => scheduledReportHistory(env, actor),
   dashboards: (env, actor) => listDashboards(env, actor),
   dashboard: (env, actor, request, id) => readDashboard(env, actor, id, new URL(request.url)),
   inactivity: (env, actor) => inactivityView(env, actor),
@@ -209,6 +211,7 @@ const ROUTES: [RegExp, string][] = [
   [/^gusto-language$/, 'gusto-language'],
   [/^course-locales\/([\w-]+)$/, 'course-locales'],
   [/^records\/([\w-]+)$/, 'record'], [/^queues$/, 'queues'], [/^reminders$/, 'reminders'], [/^certificates\/([\w-]+)$/, 'certificate'], [/^imports$/, 'imports'], [/^import-settings$/, 'import-settings'], [/^history$/, 'history'],
+  [/^scheduled-reports$/, 'scheduled-reports'],
   [/^dashboards$/, 'dashboards'], [/^dashboards\/([\w-]+)$/, 'dashboard'], [/^messages$/, 'messages'], [/^report$/, 'report'], [/^coverage$/, 'coverage'], [/^credits$/, 'credits'], [/^quality$/, 'quality'], [/^costs$/, 'costs'], [/^error-feeds$/, 'error-feeds'], [/^diagnoses$/, 'diagnoses'], [/^diagnosis-imports\/([\w-]+)$/, 'diagnosis-comparison'], [/^outcomes\/([\w-]+)$/, 'outcome'], [/^evaluations\/([\w-]+)$/, 'evaluation'], [/^app-credentials$/, 'app-credentials'], [/^skills$/, 'skills'], [/^skills\/([\w-]+)$/, 'skill-recommendations'], [/^proposals$/, 'proposals'], [/^proposals\/([\w-]+)$/, 'proposal'], [/^impact\/([\w-]+)$/, 'impact'], [/^questions\/([\w-]+)$/, 'questions'], [/^practice\/([\w-]+)$/, 'practice'], [/^audit$/, 'audit'], [/^announcements$/, 'announcements'], [/^transcripts\/([\w-]+)$/, 'transcript'], [/^automation$/, 'automation'], [/^audiences$/, 'audiences'], [/^roster-batches$/, 'roster-batches'], [/^inactivity$/, 'inactivity'], [/^catalog$/, 'catalog'], [/^catalog-requests$/, 'catalog-requests'], [/^sessions$/, 'sessions'], [/^sessions\/([\w-]+)\/roster$/, 'roster'], [/^revisions\/([\w-]+)\/moves$/, 'move-preview'], [/^revisions\/([\w-]+)\/survey$/, 'survey'], [/^courses\/([\w-]+)\/collaboration$/, 'collaboration'], [/^content-queue$/, 'content-queue'], [/^instructors$/, 'instructors'], [/^external$/, 'external'], [/^certificate-templates$/, 'certificate-templates'], [/^recognition$/, 'recognition'], [/^discussions\/([\w-]+)$/, 'discussions'], [/^discussion-notices$/, 'discussion-notices'],
 ]
 

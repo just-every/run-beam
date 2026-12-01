@@ -16,8 +16,7 @@ function zoneOffset(instant: number, zone: string): number {
   return wall - Math.floor(instant / 1000) * 1000
 }
 
-/** The UTC instant of a local date and time in the zone (the later instant if ambiguous). */
-export function zonedInstant(date: string, time: string, zone: string, { requireExistingTime = false } = {}): number {
+function wallTime(date: string, time: string, zone: string) {
   insist(/^\d{4}-\d{2}-\d{2}$/.test(date), 'invalid_due_date')
   insist(/^([01]\d|2[0-3]):[0-5]\d$/.test(time), 'invalid_due_time')
   insist(validTimezone(zone), 'invalid_timezone')
@@ -26,10 +25,28 @@ export function zonedInstant(date: string, time: string, zone: string, { require
   const wall = Date.UTC(year, month - 1, day, hour, minute)
   const check = new Date(wall)
   insist(check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day, 'invalid_due_date')
+  return wall
+}
+
+/** The UTC instant of a local date and time for an assignment due date. */
+export function zonedInstant(date: string, time: string, zone: string, { requireExistingTime = false } = {}): number {
+  const wall = wallTime(date, time, zone)
   let instant = wall - zoneOffset(wall, zone)
   instant = wall - zoneOffset(instant, zone)
   insist(!requireExistingTime || instant + zoneOffset(instant, zone) === wall, 'nonexistent_local_time')
   return instant
+}
+
+/** Use the later instant for a repeated time and move a skipped time forward by the gap. */
+export function scheduledInstant(date: string, time: string, zone: string): number {
+  const wall = wallTime(date, time, zone)
+  const before = wall - zoneOffset(wall - DAY, zone)
+  const after = wall - zoneOffset(wall + DAY, zone)
+  const later = Math.max(before, after), earlier = Math.min(before, after)
+  if (later === earlier || later + zoneOffset(later, zone) === wall) return later
+  if (earlier + zoneOffset(earlier, zone) === wall) return earlier
+  // A skipped time has no exact match. The later instant moves it forward.
+  return later
 }
 
 // The IANA zones of the United States, whose people write dates month first.

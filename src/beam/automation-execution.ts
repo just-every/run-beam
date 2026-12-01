@@ -8,7 +8,7 @@ import { requireBusiness } from './people'
 import { localDate } from './time'
 
 interface Execution {
-  kind: 'follow_on' | 'audience' | 'notification' | 'upkeep' | 'escalation' | 'renewal' | 'webhook'; rule: string; event: string; learner: string;
+  kind: 'follow_on' | 'audience' | 'notification' | 'upkeep' | 'escalation' | 'renewal' | 'webhook' | 'report'; rule: string; event: string; learner: string;
   authority: string; unit: string | null; input: unknown; manual: boolean; authorized?: () => Promise<boolean>
 }
 
@@ -47,7 +47,8 @@ export async function controlledExecution(env: Bindings, work: Execution, perfor
   if (quiet) return await record('quiet_hours', 'Wait until employer quiet hours end, then replay explicitly.')
   const mode = await one(env, 'SELECT mode FROM beam_automation_controls WHERE kind=? AND rule_id=?', work.kind, work.rule)
   if (execution.input_json !== input) {
-    await env.DB.prepare('UPDATE beam_automation_executions SET input_json=?,approved_version=NULL,approved_by=NULL WHERE id=? AND state=\'blocked\'').bind(input, execution.id).run()
+    await stmt(env, `UPDATE beam_automation_executions SET input_json=?,approved_version=NULL,approved_by=NULL
+      WHERE id=? AND input_json=? AND state IN ('blocked','failed')`, input, execution.id, execution.input_json).run()
     execution.approved_version = null
   }
   if (mode?.mode === 'approval' && execution.approved_version !== policy.version) return await record('approval_required', 'The owner must approve this event at the current policy version, then replay it.')
@@ -56,10 +57,12 @@ export async function controlledExecution(env: Bindings, work: Execution, perfor
     stmt(env, `UPDATE beam_automation_executions SET state='running',outcome='reserved',failure=NULL,policy_version=?1,updated_at=?2
       WHERE id=?3 AND state NOT IN ('running','succeeded') AND (SELECT version FROM beam_automation_policy WHERE id=1)=?1
         AND (SELECT COALESCE(MAX(rowid),0) FROM beam_automation_attempts WHERE execution_id=?3 AND charged=1)=?6
+        AND input_json=?9 AND (?10=0 OR approved_version=?1)
         AND (SELECT COALESCE(SUM(charged),0) FROM beam_automation_attempts WHERE day=?4)<(SELECT daily_limit FROM beam_automation_policy WHERE id=1)
         AND (?5=0 OR ${reservedProviderCentsSql('?4', '?7', '?8')}
           <=(SELECT daily_spend_limit_cents FROM beam_automation_policy WHERE id=1)-?5)`,
-      policy.version, at, execution.id, day, externalSpendCents, execution.reservation, window.start, window.end),
+      policy.version, at, execution.id, day, externalSpendCents, execution.reservation, window.start, window.end,
+      input, Number(mode?.mode === 'approval')),
     stmt(env, "INSERT INTO beam_automation_attempts(id,execution_id,policy_version,day,charged,outcome,failure,at,external_spend_cents) SELECT ?,?,?,?,1,'reserved',NULL,?,? WHERE changes()=1", attempt, execution.id, policy.version, day, at, externalSpendCents),
   ])
   if (reserved.meta.changes !== 1) {

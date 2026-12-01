@@ -31,6 +31,7 @@ import { diagnosesPage } from './ui/diagnoses'
 // Beam's public doors: /app pages, /app/do/ACTION form posts, /api/beam JSON,
 // and access-checked file downloads. Every request resolves the signed-in
 // member first; private data is never served to a signed-out request.
+import { scheduledReportCsvResponse, scheduledReportsPage } from './ui/scheduled-reports'
 import { dashboardsPage, dashboardPage, dashboardCsvResponse, dashboardLinkPage, dashboardLinkAndRedirect } from './ui/dashboards'
 import { runtimeBindings, type Bindings } from '../auth.server'
 import { AuthError, safeReturnTo } from '../modules/operator-auth/index.mjs'
@@ -362,6 +363,8 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
   if (path === '/app/evidence') return evidencePage(env, actor, url)
   if (path === '/app/import') return importPage(env, actor, url)
   if (path === '/app/reports') return reportPage(env, actor, url)
+  if (path === '/app/reports/scheduled') return scheduledReportsPage(env, actor, url)
+  if ((match = path.match(/^\/app\/reports\/scheduled\/([\w-]+)\.csv$/))) return scheduledReportCsvResponse(env, actor, match[1])
   if (path === '/app/coverage') return coveragePage(env, actor, url)
   if (path === '/app/quality') return qualityPage(env, actor, url)
   if (path === '/app/access') return accessPage(env, actor, url)

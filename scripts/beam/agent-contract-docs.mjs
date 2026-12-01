@@ -8,7 +8,7 @@ if (!['write', 'check'].includes(mode) || (args.length && (args.length !== 2 || 
 const source = readFileSync('CONTRACT.md', 'utf8'), lines = source.split('\n')
 const contract = parseContract(source).clauses
 const clauses = contract.filter(clause => /^(BASE-AGENT|SURFACE)-\d{3}$/.test(clause.id))
-const generated = new Set(['OPS-004', 'LEARN-005'])
+const generated = new Set(['OPS-004', 'LEARN-005', 'REPORT-004'])
 const selected = new Set(args[1]?.split(',') ?? [])
 const native = contract.filter(clause => !clauses.includes(clause) && (generated.has(clause.id) || selected.has(clause.id)))
 if (!clauses.length) throw Error('No agent surface clauses found')

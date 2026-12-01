@@ -53,6 +53,8 @@ add('personal', {
   gusto_language_mappings: 'member_id=?1', inactivity_notices: 'member_id=?1', personalization: 'member_id=?1', recognition_choices: 'member_id=?1',
   favorites: 'member_id=?1', saved_searches: 'member_id=?1', skill_goals: 'member_id=?1', skill_diagnostics: 'member_id=?1', skill_paths: 'member_id=?1',
   diagnosis_observations: 'member=?1', outcome_values: 'member=?1', question_invites: 'member_id=?1', content_feedback: 'learner_id=?1', accommodations: 'learner_id=?1',
+  report_runs: 'schedule_id IN (SELECT s.id FROM beam_report_schedules s JOIN beam_dashboards d ON d.id=s.dashboard_id WHERE s.recipient_id=?1 OR s.created_by=?1 OR d.creator_id=?1)',
+  report_schedules: 'recipient_id=?1 OR created_by=?1 OR dashboard_id IN (SELECT id FROM beam_dashboards WHERE creator_id=?1)',
   dashboard_shares: 'viewer_id=?1 OR dashboard_id IN (SELECT id FROM beam_dashboards WHERE creator_id=?1)', dashboards: 'creator_id=?1',
   member_roles: 'member_id=?1', team_members: 'member_id=?1', course_authors: 'member_id=?1', admin_grants: 'member_id=?1',
   team_managers: 'member_id=?1', custom_role_grants: 'member_id=?1', auditor_grants: 'member_id=?1',
@@ -151,7 +153,9 @@ export async function personCustody(env: Bindings, memberId: string, aliases: st
   for (const [table, refs] of Object.entries(authored)) await count(`beam_${table}`, refs.split(' ').map(column => `${column}=?1`).join(' OR '), 'authored')
   for (const [table, fields] of Object.entries(snapshots)) for (const column of fields.split(' ')) {
     const before = rows.length
-    await count(`beam_${table}`, nested(column), 'personal', { column, unsupported: true })
+    // The personal inventory already deletes a report execution and its attempts for its named recipient.
+    const shared = table === 'automation_executions' ? " AND NOT (kind='report' AND learner_id=?1)" : ''
+    await count(`beam_${table}`, `${nested(column)}${shared}`, 'personal', { column, unsupported: true })
     if (rows.length > before) unsupported.push(`beam_${table}.${column}`)
   }
   const explicit = new Map<string, Set<string>>()
