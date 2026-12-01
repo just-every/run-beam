@@ -4,20 +4,24 @@ import { createImportDoorHandler } from '../../modules/import-kit/src/door/index
 import { createImportOperatorHandler, readImportDoorHistory, writeImportDoorSettings } from '../../modules/import-kit/src/door/operator'
 import type { D1Database, D1Sql } from '../../modules/import-kit/src/d1/index'
 import { readD1ImportUndoReport } from '../../modules/import-kit/src/d1/index'
+import { requestDatabase } from '../../modules/import-kit/src/d1/budget'
+import { DoorError } from '../../modules/import-kit/src/door/protocol'
+import type { DoorRequest } from '../../modules/import-kit/src/door/types'
 import { requireOwner, type Actor } from '../actor'
-import { all, insist, one } from '../core'
+import { BeamError, all, insist, one } from '../core'
 import type { Input } from '../input'
 import { talentLmsSource, mappingVersion } from './source'
 import { trainualSource } from './trainual'
 import { historyTargets } from './target'
 import { legacyHistory, undoLegacyImport } from './legacy'
-import { sql, transact } from '../../modules/import-kit/src/door/store'
+import { authorized, doorFence, erasures, loadSnapshot, planRow, sql, transact } from '../../modules/import-kit/src/door/store'
 
 // A fixed seed key survives later claim configuration and remains the door's
 // permanent settings/history key. Grants still bind to the configured claim id.
 export const importInstallationId = 'beam-history'
 export const importNamespace = 'talentlms'
 export const trainualNamespace = 'trainual'
+const destination = 'history'
 const database = (env: Bindings) => env.DB as unknown as D1Database
 
 export function ownerPredicate(actor: Pick<Actor, 'sessionId' | 'id' | 'email'>): D1Sql {
@@ -50,7 +54,7 @@ export async function beamImportDoor(request: Request, original: Bindings): Prom
   if (!owner) return notFound()
   const source = importSource(env, owner.id)
   const runtime = {database: database(env), targets: historyTargets, ownerPrincipalId: owner.id,
-    destination: 'history', format: 'json' as const, reversalPolicy: 'preserve-conflicts' as const,
+    destination, format: 'json' as const, reversalPolicy: 'preserve-conflicts' as const,
     limits: {maxBytes: 64 * 1024 * 1024, maxRecords: 100_000, maxRecordBytes: 64 * 1024 * 1024}}
   if (path.startsWith('/api/rer/import/')) {
     if (!env.RER_OWNER_CLAIM_PUBLIC_KEYS || !env.RER_OWNER_CLAIM_ISSUER || !env.RER_OWNER_CLAIM_INSTALLATION_ID) return notFound()
@@ -78,6 +82,32 @@ export async function beamImportDoor(request: Request, original: Bindings): Prom
       return predicate
     },
   })(request)
+}
+
+export async function trainualReview(env: Bindings, actor: Actor, planId: string, fingerprint: string) {
+  requireOwner(actor)
+  const db = requestDatabase(database(env))
+  const epoch = await erasures(db, destination)
+  const owner = ownerPredicate(actor)
+  const fence = doorFence(importInstallationId, trainualNamespace, destination, epoch)
+  const context: DoorRequest = {
+    options: { ...trainualSource(env, actor.id), ownerPrincipalId: actor.id, database: db, targets: historyTargets, destination },
+    authority: sql(`(${owner.sql}) AND (${fence.sql})`, ...owner.params ?? [], ...fence.params ?? []),
+    via: 'operator', epoch,
+    access: { action: 'plan', installationId: importInstallationId, namespace: trainualNamespace,
+      email: actor.email, maxBytes: 10_000_000, maxChunks: 1024, maxRecords: 100_000 },
+  }
+  try {
+    await authorized(context)
+    const row = await planRow(context, planId)
+    insist(row.fingerprint === fingerprint, 'plan_custody_mismatch', 409)
+    const snapshot = await loadSnapshot(context, row)
+    await authorized(context)
+    return snapshot.plan.entries
+  } catch (error) {
+    if (error instanceof DoorError) throw new BeamError(error.code, error.status, error.details)
+    throw error
+  }
 }
 
 export async function importSettings(env: Bindings, actor: Actor) {

@@ -4,9 +4,10 @@ import { requireOwner, type Actor } from '../actor'
 import { listCourses } from '../courses'
 import { BeamError, insist } from '../core'
 import type { Input } from '../input'
-import { importJobs, importNamespace, importSettings, legacyUndo, trainualNamespace } from '../movein/door'
+import { importJobs, importNamespace, importSettings, legacyUndo, trainualNamespace, trainualReview } from '../movein/door'
 import { operatorCall } from '../movein/client'
 import { importedHistory } from '../movein/talentlms'
+import type { TrainualReportRow } from '../movein/trainual'
 import { business, memberNames } from '../people'
 import { formatDay, usZone } from '../time'
 import { backLink, card, count, field, fileField, form, h, hidden, page, select, when } from './html'
@@ -30,6 +31,30 @@ const counts = (values: Record<string, unknown>) => h`<dl>${Object.entries(value
 const recordLabel = (kind: string, id: string) => `${kind.replaceAll('-', ' ')} · ${id}`
 const reconcileDetails = (result: any) => card('Reconciliation', h`${counts(result.counts)}<ul>${result.sourceIds.map((row: any) => h`<li class="import-records">${recordLabel(row.kind, row.sourceId)} — ${row.status}${row.reason ? h`: ${row.reason}` : ''}${row.conflicts?.length ? h`<ul>${row.conflicts.map((conflict: string) => h`<li class="import-records">Changed native record: ${conflict}</li>`)}</ul>` : ''}</li>`)}</ul><details><summary>Reviewed source identity</summary><p class="import-records">Fingerprint: ${result.fingerprint}</p><p class="import-records">Original bundle SHA-256: ${result.bundleSha256}</p></details>`)
 
+async function trainualPreview(env: Bindings, actor: Actor, planId: string, fingerprint: string) {
+  const [entries, names] = await Promise.all([trainualReview(env, actor, planId, fingerprint), memberNames(env)])
+  const extraColumns = new Set<string>()
+  let unmatched = 0
+  const rows = entries.map(entry => {
+    const row = entry.source.payload as unknown as TrainualReportRow
+    for (const column of row.extraColumns ?? []) extraColumns.add(column.label)
+    const number = entry.source.location?.pointer?.split('/').at(-1)
+    if ('rejection' in row) return h`<li>Row ${number} · ${entry.rejection ?? row.rejection}</li>`
+    const completion = row.completion
+    if (!completion.member && !entry.rejection) unmatched++
+    const match = completion.member ? `Matched to ${names.get(completion.member) ?? 'Beam member'}` : 'No matching Beam work email'
+    return h`<li class="import-records">Row ${number} · ${completion.sourceCourseName} · ${completion.email} · Completed ${completion.reportedCompletionDate}
+      ${completion.reportedDueDate ? h` · Due ${completion.reportedDueDate}` : ''} · ${completion.score} · ${entry.rejection ?? match}</li>`
+  })
+  return {
+    unmatched,
+    details: card('Trainual report rows', h`
+      <p>Matched completions become Trainual history. Unmatched completions stay in the owner’s history. Previous records absent from this report are retained.</p>
+      ${extraColumns.size ? h`<p>These columns stay in the retained report and its review plan: ${[...extraColumns].join(', ')}.</p>` : ''}
+      <ul>${rows}</ul>
+      <p>Course content and certificates move separately.</p>`),
+  }
+}
 
 export async function importPage(env: Bindings, actor: Actor, url: URL) {
   requireOwner(actor)
@@ -60,16 +85,14 @@ export async function previewPage(env: Bindings, actor: Actor, input: Input, url
       ${backLink('/app/import', 'Move in')}<h1>Trainual report could not be read</h1>
       <p>Upload the original UTF-8 CSV from Reports → Content report → By user. The header must include subject title, user email, completion score and date completed.</p>`, {status: error.status, current: '/app/import', url})
   }
-  const summary = source === trainualNamespace && !input.flag('catchup')
-    ? {...preview.summary, 'Unmatched people rows': preview.counts.unmapped}
-    : preview.summary
+  const trainual = source === trainualNamespace ? await trainualPreview(env, actor, preview.planId, preview.fingerprint) : null
+  const summary = trainual ? {...preview.summary, 'Unmatched people rows': trainual.unmatched} : preview.summary
   const body = h`${backLink('/app/import', 'Move in')}<h1>Import preview</h1><p class="subtitle"><mark class="hl">No native records have been written. Original files and this plan are retained for review.</mark></p>
 ${card('Summary', counts(summary))}
+${trainual?.details ?? h`
 ${card('Differences', h`<dl>${Object.entries(preview.differences as Record<string, string[]>).map(([key, values]) => h`<dt>${label(key)}</dt><dd>${values.length}${values.length ? h`<ul>${values.map(value => h`<li class="import-records">${value}</li>`)}</ul>` : ''}</dd>`)}</dl>`)}
-${card('Rejections and diagnostics', h`<ul>${preview.rejected.map((row: any) => h`<li class="import-records">${row.sourceId}: ${row.reason}</li>`)}${preview.diagnostics.map((row: any) => h`<li class="import-records">${row.severity}: ${row.message}${row.location?.pointer ? h` · ${row.location.pointer}` : ''}</li>`)}</ul>${!preview.rejected.length && !preview.diagnostics.length ? h`<p>No rejected rows or parser diagnostics.</p>` : ''}`)}
-${source === trainualNamespace
-  ? card('Trainual history', h`<p>Beam links dated completions by work email. Unmatched rows stay in the owner’s history. Course content and certificates move separately.</p>`)
-  : card('Gaps', h`<p>Progress, duplicate completions and non-completion timeline events remain explained omissions. Unmatched people remain unresolved history. Certificate files and course content move separately. Courses without reports carry no completions.</p>`)}
+${card('Gaps', h`<p>Progress, duplicate completions and non-completion timeline events remain explained omissions. Unmatched people remain unresolved history. Certificate files and course content move separately. Courses without reports carry no completions.</p>`)}`}
+${!trainual || preview.diagnostics.length ? card('Rejections and diagnostics', h`<ul>${!trainual ? preview.rejected.map((row: any) => h`<li class="import-records">${row.sourceId}: ${row.reason}</li>`) : ''}${preview.diagnostics.map((row: any) => h`<li class="import-records">${row.severity}: ${row.message}${row.location?.pointer ? h` · ${row.location.pointer}` : ''}</li>`)}</ul>${!preview.rejected.length && !preview.diagnostics.length ? h`<p>No rejected rows or parser diagnostics.</p>` : ''}`) : ''}
 ${card('2. Apply', h`<p>Review the counts, rejections and differences above. Apply uses exactly this retained plan and fingerprint.</p>${doorForm('apply', [sourceField(source), hidden('planId', preview.planId), hidden('reviewedFingerprint', preview.fingerprint)], 'Apply reviewed import')}${doorForm('undo', [sourceField(source), hidden('planId', preview.planId)], 'Discard this plan')}`)}`
   return page('Import preview', actor, body, {current: '/app/import', url})
 }

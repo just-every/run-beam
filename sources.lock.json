@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "85dcf961c97f3bbea5791ffb65d3f897f9b3288d94875e81cfc2eeb961be6384",
+      "sha256": "bc2fb7d4b6fadb23a788156d0ef60d2fb49eb3d0cfd9a288a65008b8102df9f7",
       "executable": false
     },
     "DEMO.md": {
@@ -419,7 +419,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "dcad9aa4215180b2085b064c9fdfe36fac5060b2de64a36d41f77b7ba9947f52",
+      "sha256": "d5fe590a5d99350429c35ecacca7765dc13de0763c596936077aea184c483708",
       "executable": false
     },
     "docs/people.md": {
@@ -2703,7 +2703,7 @@
       "executable": false
     },
     "src/beam/movein/door.ts": {
-      "sha256": "960f28c69dc492edafd65e05a7b4f00e1c7050a0daf9864a80584c1712485de5",
+      "sha256": "36d8a9cc10231c422fbcf54c7f627ef433109dad010a86c4653450a0d84e5419",
       "executable": false
     },
     "src/beam/movein/identity.ts": {
@@ -2735,7 +2735,7 @@
       "executable": false
     },
     "src/beam/movein/trainual.ts": {
-      "sha256": "4e8ddc087d889dbe6d9d811972b4a30582f2c8a922649f6d3a01801e75391e22",
+      "sha256": "34ca45f5febb1d00e2a4b2e6014f89f868d1022971e82722af2f70f9e9b4cc41",
       "executable": false
     },
     "src/beam/moves.ts": {
@@ -3287,7 +3287,7 @@
       "executable": false
     },
     "src/beam/ui/movein.ts": {
-      "sha256": "0eeef647f9de3935f8914e10541414477d60908b80b1cb0c6fbbb9926a88fb15",
+      "sha256": "e14e306370603d029ff6de8d30639a4e68ccf6cc8a33a6d61dc453796909c049",
       "executable": false
     },
     "src/beam/ui/notifications.ts": {
@@ -5855,7 +5855,7 @@
       "executable": false
     },
     "tests/beam/fixtures/trainual-content-by-user.csv": {
-      "sha256": "975517ab9fac93a827e966afbd5514742bffb459748fb86af04bc1ad69ed9a5c",
+      "sha256": "5c15199d6dbda8b113630376178dd075c7b0ffbc3bf56ae5216e830cbab121d4",
       "executable": false
     },
     "tests/beam/flows.mjs": {
@@ -6311,7 +6311,7 @@
       "executable": false
     },
     "tests/beam/trainual-import.mjs": {
-      "sha256": "4b7e84f86f9b7b4b99b234223b556cf43849618ed1a9735cc1d5fbb8bc3efb75",
+      "sha256": "336887b40b42c348578a9a3e03836d682e8d7848da0a468950757a678fde0d8d",
       "executable": false
     },
     "tests/beam/tutor-adversarial.mjs": {

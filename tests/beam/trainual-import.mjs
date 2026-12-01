@@ -47,7 +47,7 @@ export async function trainualImport({h, people, ids}) {
   await json(operator(h, people.owner, 'plan', {uploadId: uploaded.uploadId}, 'talentlms'), 404)
   const plan = await json(operator(h, people.owner, 'plan', {uploadId: uploaded.uploadId}))
   assert.equal(plan.bundleSha256, digest(report))
-  assert.equal(plan.summary.created, 6)
+  assert.equal(plan.summary.created, 7)
   assert.equal(plan.counts.unmapped, 1)
   assert.deepEqual(plan.rejected.map(row => row.reason), [
     'Duplicate of report row 2.',
@@ -58,17 +58,26 @@ export async function trainualImport({h, people, ids}) {
     'Missing subject title.',
     'Invalid completion score. Expected 0 to 100 percent.',
     'Column count differs from the report header.',
+    'Duplicate of report row 17.',
+    'Unreadable completion date.',
   ])
   assert.ok(plan.rejected.some(row => row.sourceId === 'row-16'), 'blank lines preserve report row numbering')
   assert.deepEqual(await history(h, people.owner), before)
   const preview = await form(h, people.owner, 'preview', {uploadId: uploaded.uploadId})
   assert.equal(preview.status, 200)
-  assert.match(await preview.text(), /Duplicate of report row 2/)
+  const previewHtml = await preview.text()
+  assert.match(previewHtml, /Duplicate of report row 2/)
+  assert.match(previewHtml, /omar@another-business\.example[\s\S]{0,300}No matching Beam work email/)
+  assert.match(previewHtml, /Department/)
+  assert.match(previewHtml, /Mar 23, 2025 05:00pm/)
   const reviewed = {planId: plan.planId, reviewedFingerprint: plan.fingerprint}
+  const wrongReview = await json(operator(h, people.owner, 'apply', {...reviewed, reviewedFingerprint: '0'.repeat(64)}), 403)
+  assert.equal(wrongReview.error, 'review_fingerprint_mismatch')
+  assert.deepEqual(await history(h, people.owner), before)
   assert.equal((await form(h, people.owner, 'apply', reviewed)).status, 303)
   const all = await history(h, people.owner)
   const imported = all.filter(row => row.source === 'Trainual')
-  assert.equal(imported.length, 6)
+  assert.equal(imported.length, 7)
   assert.deepEqual(all.filter(row => row.source !== 'Trainual'), before)
   assert.ok(imported.every(row => row.kind === 'completion' && row.historical && row.sourceCourseName === title && row.mappedCourse === null))
   assert.deepEqual(imported.map(({email, member, name, completedOn}) => [email, member, name, completedOn]).sort(), [
@@ -78,9 +87,13 @@ export async function trainualImport({h, people, ids}) {
     ['sam@example.test', ids.sam, '', '2025-03-11'],
     ['sam@example.test', ids.sam, 'Zoë Lee, R.N.', '2025-03-10'],
     ['sam@example.test', ids.sam, 'Zoë Lee, R.N.', '2025-08-09'],
+    ['sam@example.test', ids.sam, 'Zoë Lee', '2025-03-10'],
   ].sort())
+  const first = imported.find(row => row.reportedCompletionDate === 'Mar 10, 2025 12:13pm')
+  assert.equal(first.reportedDueDate, 'Mar 23, 2025 05:00pm')
+  assert.equal(first.score, '100%')
   assert.deepEqual((await h.api('records/me', people.sam)).completions, sam.completions)
-  assert.equal((await h.api('records/me', people.sam)).history.filter(row => row.source === 'Trainual').length, 3)
+  assert.equal((await h.api('records/me', people.sam)).history.filter(row => row.source === 'Trainual').length, 4)
   assert.ok(!(await history(h, people.manager)).some(row => row.email === 'omar@another-business.example'))
   const check = await form(h, people.owner, 'reconcile', {planId: plan.planId})
   assert.equal(check.status, 200)
@@ -102,12 +115,15 @@ export async function trainualImport({h, people, ids}) {
     assert.deepEqual(await history(company, owner), [])
   } finally { await company.close() }
 
-  const nextReport = Buffer.from('Subject Title,User,User Email,Completion Score,Date Due,Date Completed\nClosing checks,Sam Lee,sam@example.test,100%,,"Nov 14, 2025 05:05pm"\n')
+  const nextReport = Buffer.from('Subject Title,User,User Email,Completion Score,Date Due,Date Completed\nClosing checks,Sam Lee,sam@example.test,100%,,"Nov 14, 2025 05:05pm"\nClosing checks,Rosie,rosie@example.test,100%,,2025-11-15\n')
   const catchup = await upload(h, people.owner, nextReport)
   const added = await json(operator(h, people.owner, 'plan', {uploadId: catchup.uploadId, catchup: true}))
-  assert.equal(added.summary.created, 1)
+  assert.equal(added.summary.created, 2)
+  const updatedPreview = await form(h, people.owner, 'preview', {uploadId: catchup.uploadId, catchup: 'true'})
+  assert.equal(updatedPreview.status, 200)
+  assert.match(await updatedPreview.text(), /rosie@example\.test[\s\S]{0,300}No matching Beam work email/)
   assert.equal((await form(h, people.owner, 'apply', {planId: added.planId, reviewedFingerprint: added.fingerprint})).status, 303)
-  assert.equal((await history(h, people.owner)).filter(row => row.source === 'Trainual').length, 7)
+  assert.equal((await history(h, people.owner)).filter(row => row.source === 'Trainual').length, 9)
   assert.equal((await form(h, people.owner, 'undo', {planId: added.planId})).status, 303)
   assert.deepEqual(await history(h, people.owner), all)
   assert.equal((await form(h, people.owner, 'undo', {planId: plan.planId})).status, 303)
