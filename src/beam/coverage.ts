@@ -20,7 +20,7 @@ import { DAY, addDays, zonedInstant } from './time'
 export const COVERAGE_STATUSES = ['current', 'expiring', 'overdue', 'open', 'deferred', 'exempt', 'missing'] as const
 export type CoverageStatus = typeof COVERAGE_STATUSES[number]
 export interface CoverageFilters { team: string; role: string; location: string; course: string; status: string; effective: string; requirement: string }
-export interface Requirement { kind: 'path' | 'audience' | 'assignment' | 'external'; id: string; name: string; effectiveAt: number | null; revision?: number }
+export interface Requirement { kind: 'path' | 'audience' | 'assignment' | 'external' | 'privacy'; id: string; name: string; effectiveAt: number | null; revision?: number }
 
 export function coverageFilters(url: URL): CoverageFilters {
   const value = (name: string) => (url.searchParams.get(name) ?? '').trim().slice(0, 160)
@@ -68,7 +68,7 @@ export async function coverageReport(env: Bindings, actor: Actor, filters: Cover
   for (const row of await all(env, `SELECT a.id, a.name, a.course_id AS course, a.enabled_at AS effectiveAt, m.member_id AS learner FROM beam_audiences a
       JOIN beam_audience_members m ON m.audience_id = a.id AND m.left_at IS NULL WHERE a.course_id IS NOT NULL AND a.state = 'active'`))
     need(row.learner, row.course, { kind: 'audience', id: row.id, name: row.name, effectiveAt: row.effectiveAt })
-  for (const row of await all(env, "SELECT id, learner_id AS learner, course_id AS course, reason, assigned_at AS effectiveAt FROM beam_assignments WHERE status IN ('open', 'completed')"))
+  for (const row of await all(env, "SELECT id, learner_id AS learner, course_id AS course, reason, assigned_at AS effectiveAt FROM beam_assignments WHERE status IN ('open', 'completed') AND privacy_edition_id IS NULL"))
     need(row.learner, row.course, { kind: 'assignment', id: row.id, name: row.reason, effectiveAt: row.effectiveAt })
 
   const key = (row: Row) => `${row.learner}:${row.course}`
@@ -105,6 +105,36 @@ export async function coverageReport(env: Bindings, actor: Actor, filters: Cover
       course: item.course, courseTitle: titles.get(item.course) ?? item.course, status, requirements: item.requirements, evidence,
       lapsed: completion && !native ? { completion: completion.id, revisionNumber: completion.revisionNumber, expiresAt: completion.expiresAt } : null, importedHistory: history.get(id) ?? 0 }
   })
+  // A program is a paired requirement. Only work from its current edition and
+  // a positive decision on the exact policy count together.
+  for (const row of await all(env, `SELECT s.id AS program, s.name, m.member_id AS learner, e.number AS edition,
+      max(e.reviewed_at, s.enabled_at) AS effectiveAt, r.course_id AS course, r.id AS revision, r.number AS revisionNumber, r.title AS courseTitle,
+      v.id AS policyVersion, v.number AS policyNumber, p.title AS policyTitle, k.id AS acknowledgment, k.state AS acknowledgmentState,
+      a.id AS assignment, a.due_at AS dueAt, a.timezone, ${LATEST_EXCEPTION('a.id')} AS exception,
+      c.id AS completion, c.completed_at AS completedAt, c.expires_at AS expiresAt
+    FROM beam_privacy_editions e JOIN beam_audiences s ON s.id = e.audience_id AND s.state = 'active'
+    JOIN beam_audience_members m ON m.audience_id = s.id AND m.left_at IS NULL
+    JOIN beam_course_revisions r ON r.id = e.course_revision_id
+    JOIN beam_source_versions v ON v.id = e.policy_version_id JOIN beam_sources p ON p.id = v.source_id
+    LEFT JOIN beam_assignments a ON a.privacy_edition_id = e.id AND a.learner_id = m.member_id AND a.status IN ('open', 'completed')
+    LEFT JOIN beam_completions c ON c.assignment_id = a.id AND c.course_revision_id = r.id
+    LEFT JOIN beam_acknowledgments k ON k.source_version_id = v.id AND k.learner_id = m.member_id AND a.id IS NOT NULL
+    WHERE NOT EXISTS (SELECT 1 FROM beam_privacy_editions next WHERE next.audience_id = e.audience_id AND next.number > e.number)
+      AND ${IN_SCOPE('m.member_id')}`, scope, scope)) {
+    const person = people.get(row.learner)
+    if (!person || (filters.course && filters.course !== row.course) || (effectiveBy !== null && row.effectiveAt >= effectiveBy)) continue
+    if (filters.requirement && filters.requirement !== `privacy:${row.program}`) continue
+    const complete = row.completion && (!row.expiresAt || row.expiresAt > at)
+    const exception = parseException(row.exception, at)
+    let status: CoverageStatus = 'missing'
+    if (complete && row.acknowledgmentState === 'signed') status = row.expiresAt && row.expiresAt <= soon ? 'expiring' : 'current'
+    else if (exception?.active) status = exception.kind === 'exemption' ? 'exempt' : 'deferred'
+    else if (row.assignment) status = row.dueAt < at ? 'overdue' : 'open'
+    rows.push({ learner: row.learner, learnerName: person.name, role: person.role ?? null, location: person.location ?? null, directoryHidden: !!person.hidden, teams: teams.get(row.learner) ?? [],
+      course: row.course, courseTitle: row.courseTitle, status, requirements: [{ kind: 'privacy', id: row.program, name: row.name, revision: row.edition, effectiveAt: row.effectiveAt }],
+      evidence: { kind: 'privacy', assignment: row.assignment, revision: row.revision, revisionNumber: row.revisionNumber, completion: row.completion, completedAt: row.completedAt, dueAt: row.dueAt, timezone: row.timezone,
+        acknowledgment: row.acknowledgment, acknowledgmentState: row.acknowledgmentState, policyVersion: row.policyVersion, policyNumber: row.policyNumber, policyTitle: row.policyTitle }, lapsed: null, importedHistory: 0 })
+  }
   // LIB-006 requirements read the same roster; an approved certificate is current or expiring, otherwise missing.
   for (const row of await externalReportRows(env, scope, { course: filters.course, team: filters.team }, at, window.days)) {
     const person = people.get(row.learner)

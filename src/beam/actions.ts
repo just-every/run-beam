@@ -97,7 +97,7 @@ import { decideCertificate, saveRequirement, uploadCertificate } from './externa
 import { correctCertificate, createLink, revokeLink, saveTemplate, setCourseTemplate } from './certificates'
 import { replaceReviewer, setCourseAuthors, setSelfReview } from './course-access'
 import { importBank, previewBank } from './bank-import'
-import { excludeFromAudience, includeInAudience, previewAudience, saveAudience, setAudienceState, syncAudience, syncAudiences } from './audiences'
+import { excludeFromAudience, includeInAudience, previewAudience, renewPrivacyProgram, saveAudience, setAudienceState, syncAudience, syncAudiences } from './audiences'
 import { applyBatch, previewBatch } from './roster-batch'
 import { editDirectory, importRoster, resolveConflict as resolveRosterConflict, saveDirectoryField } from './directory'
 import { retireBadge, saveBadge, saveChallenge, setGroupRecognition, setPoints, setVisibility } from './recognition'
@@ -230,6 +230,7 @@ export const actions: Record<string, Handler> = {
   'audience.preview': (env, actor, input) => previewAudience(env, actor, input),
   'audience.state': (env, actor, input) => setAudienceState(env, actor, input),
   'audience.sync': (env, actor, input) => syncAudience(env, actor, input),
+  'audience.privacy.renew': (env, actor, input) => renewPrivacyProgram(env, actor, input),
   'audience.exclude': (env, actor, input) => excludeFromAudience(env, actor, input),
   'audience.include': (env, actor, input) => includeInAudience(env, actor, input),
   'auditor.grant': (env, actor, input) => grantAuditor(env, actor, input),

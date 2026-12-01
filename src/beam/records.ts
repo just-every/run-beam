@@ -41,7 +41,7 @@ export async function recordOffline(env: Bindings, actor: Actor, input: Input) {
   // AUTO-006: attendance never closes an assignment that was already overdue when it is recorded with a date before
   // that due instant; the overdue record stays (cancel it with a reason, then record the attendance).
   for (const learner of learners) {
-    const late = await one(env, "SELECT id FROM beam_assignments WHERE learner_id = ? AND course_id = ? AND course_revision_id = ? AND status = 'open' AND due_at < ? AND due_at > ?", learner, course.id, revision, now(), completedAt)
+    const late = await one(env, "SELECT id FROM beam_assignments WHERE learner_id = ? AND course_id = ? AND course_revision_id = ? AND status = 'open' AND privacy_edition_id IS NULL AND due_at < ? AND due_at > ?", learner, course.id, revision, now(), completedAt)
     insist(!late, 'backdated_completion', 409, { learner, assignment: late?.id })
   }
   const file = await input.file('file', { optional: true })
@@ -57,7 +57,8 @@ export async function recordOffline(env: Bindings, actor: Actor, input: Input) {
   if (written[attachment ? 1 : 0].meta.changes === 0) return { session, completions: [], alreadyRecorded: true }
   const completions = []
   for (const learner of learners) {
-    const open = await one(env, "SELECT id, renewal_days FROM beam_assignments WHERE learner_id = ? AND course_id = ? AND course_revision_id = ? AND status = 'open'", learner, course.id, revision)
+    // Generic attendance carries no privacy program or policy version.
+    const open = await one(env, "SELECT id, renewal_days FROM beam_assignments WHERE learner_id = ? AND course_id = ? AND course_revision_id = ? AND status = 'open' AND privacy_edition_id IS NULL", learner, course.id, revision)
     completions.push(await recordCompletion(env, actor, { assignment: open?.id ?? null, learner, course: course.id, revision, assessmentRevision: null, method: 'offline', evidence: { offlineSession: session, instructor, attestedBy: actor.id, attachment: attachment?.id ?? null }, renewalDays: open?.renewal_days ?? null, completedAt }))
   }
   return { session, completions }

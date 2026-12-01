@@ -5,6 +5,7 @@ import { localizedRevision } from './course-locales'
 import { moveOpenAssignments } from './moves'
 import type { Bindings } from '../auth.server'
 import { accessRule, enrolmentWindow, type Window } from './access'
+import { privacyAcknowledgment } from './acknowledgments'
 import { isManager, requireRole, type Actor } from './actor'
 import { all, commit, insist, newId, now, one, stmt } from './core'
 import type { Input } from './input'
@@ -32,6 +33,8 @@ export interface NewAssignment {
   /** AUTO-003: the path rule a prerequisite completion re-applies. */
   dueAnchor?: Anchor
   dueDays?: number
+  /** A privacy program uses the exact reviewed edition and a fresh assignment on renewal. */
+  privacyEdition?: { id: string; revision: string; stint: string }
 }
 
 /** Inserts assignments bound to each course's published revision; an open one for the same learner and course is kept.
@@ -44,14 +47,23 @@ export async function insertAssignments(env: Bindings, actor: Actor, items: NewA
     insist(course.published_revision_id, 'course_not_published', 409)
     // AUTHOR-005: a retired course is never newly assigned, by any door (person, team, path or renewal).
     insist(!course.retired_at, 'course_retired', 409, { course: item.course, title: course.title })
-    const revision = await localizedRevision(env, course.published_revision_id, item.learner)
+    const revision = item.privacyEdition?.revision ?? await localizedRevision(env, course.published_revision_id, item.learner)
     await assertMicrosoftRevision(env, revision)
     const dueAt = zonedInstant(item.dueDate, item.dueTime, item.timezone)
     const id = item.id ?? newId(), at = now()
     const window = item.access ?? await enrolmentWindow(env, item.course, item.pathRevision, at)
     const [result] = await env.DB.batch([
-      stmt(env, "INSERT OR IGNORE INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", id, item.learner, item.course, revision, item.pathRevision ?? null, item.prerequisite ?? null, item.renewalDays ?? null, item.dueDate, item.dueTime, item.timezone, dueAt, item.reason, actor.id, at, window.opensAt, window.closesAt, window.rule, item.dueAnchor ?? null, item.dueDays ?? null),
+      stmt(env, `INSERT OR IGNORE INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days, privacy_edition_id)
+        SELECT ?1, ?2, ?3, ?4, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?20
+        WHERE ?20 IS NULL OR EXISTS (
+          SELECT 1 FROM beam_privacy_editions e JOIN beam_audiences s ON s.id = e.audience_id
+          JOIN beam_audience_members m ON m.id = ?21 AND m.audience_id = s.id AND m.member_id = ?2 AND m.left_at IS NULL
+          JOIN beam_members p ON p.id = m.member_id AND p.employment = 'active'
+          WHERE e.id = ?20 AND e.course_revision_id = ?4 AND s.state = 'active'
+          AND NOT EXISTS (SELECT 1 FROM beam_privacy_editions next WHERE next.audience_id = s.id AND next.number > e.number))
+        RETURNING id`, id, item.learner, item.course, revision, item.pathRevision ?? null, item.prerequisite ?? null, item.renewalDays ?? null, item.dueDate, item.dueTime, item.timezone, dueAt, item.reason, actor.id, at, window.opensAt, window.closesAt, window.rule, item.dueAnchor ?? null, item.dueDays ?? null, item.privacyEdition?.id ?? null, item.privacyEdition?.stint ?? null),
       stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, action, id, JSON.stringify(item)),
+      ...(item.privacyEdition ? [privacyAcknowledgment(env, id, at)] : []),
     ])
     ;(result.results.length === 1 ? created : kept).push(result.results.length === 1 ? id : `${item.learner}:${item.course}`)
   }

@@ -761,8 +761,8 @@ OPS-008 records its bounded implementation and remaining qualification below; it
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 20 | 0 | 0 | 20 |
-| Target and push further | 61 | 48 | 33 | 142 |
-| All | 81 | 48 | 33 | 162 |
+| Target and push further | 61 | 49 | 32 | 142 |
+| All | 81 | 49 | 32 | 162 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -818,7 +818,7 @@ OPS-008 records its bounded implementation and remaining qualification below; it
 | `LIB-001` | Enroll licensed ready-made compliance content | target | missing |  | The HSI catalog connection (browse, license, launch, edition updates, evidence import), the Traliant connection, entitlement checks and USD charges are absent. |
 | `LIB-002` | Manage state-specific harassment-prevention programs | target | missing |  | State/applicability metadata, shipped CA/NY/IL statutory templates, licensed editions, requirement review and duration/interaction evidence are absent. |
 | `LIB-003` | Deliver OSHA-oriented safety learning and practical checks | target | missing |  | Licensed OSHA-topic programs and combined safety requirement policies are absent; native practical evidence is BEAM-08. |
-| `LIB-004` | Deliver HIPAA workforce training without collecting patient records | target | missing |  | Licensed HIPAA content, privacy-program configuration and health-data agreement activation controls are absent; native policy acknowledgments exist under LEARN-010. |
+| `LIB-004` | Deliver HIPAA workforce training without collecting patient records | target | partial | `tests/beam/regression-privacy.mjs` verifies role assignment, joint coverage, owner-reviewed policy renewal and version-bound evidence for employer-owned training. | Licensed HIPAA content and health-data agreement activation controls remain absent. |
 | `LIB-005` | Run security-awareness learning with specialist providers | target | missing |  | Security-awareness library/provider connection and simulation-triggered learning are absent. |
 | `LIB-006` | Track externally earned certificates | target | done | `src/beam/external.ts`, `src/beam/ui/external.ts`, `migrations/core/0043_beam_external_certificates.sql`, `tests/beam/regression-external.mjs` (LIB-006) |  |
 | `LEARN-001` | Configure assessments and course feedback | target | done | `src/beam/question-types.ts`, `src/beam/learning.ts`, `src/beam/timing.ts`, `src/beam/courses.ts`, `src/beam/survey.ts`, `src/beam/ui/managing.ts`, `migrations/core/0045_beam_question_banks.sql`, `tests/beam/regression-questions.mjs` (LEARN-001) |  |

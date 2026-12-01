@@ -29,6 +29,48 @@ interface Candidate { id: string; name: string; employment: string; job_role: st
 
 const requireAdministrator = (actor: Actor) => insist(!actor.agent && !actor.viewAs && (actor.owner || actor.adminUnits.length > 0), 'forbidden', 403)
 
+const PRIVACY_COURSES = `SELECT r.id, r.course_id AS course, r.title, r.number FROM beam_course_revisions r
+  JOIN beam_courses c ON c.id = r.course_id
+  WHERE r.state IN ('published', 'superseded') AND c.retired_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM beam_revision_packages WHERE course_revision_id = r.id)
+  AND NOT EXISTS (SELECT 1 FROM beam_revision_xapi WHERE course_revision_id = r.id)
+  AND NOT EXISTS (SELECT 1 FROM beam_lesson_revisions l, json_each(l.blocks_json) b
+    WHERE l.course_revision_id = r.id AND json_extract(b.value, '$.kind') = 'lti')`
+const PRIVACY_POLICIES = `SELECT v.id, v.source_id AS source, s.title, v.number FROM beam_source_versions v
+  JOIN beam_sources s ON s.id = v.source_id
+  WHERE s.licence = 'owned' AND s.erased_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM beam_microsoft_sources WHERE source_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM beam_erasure_jobs e WHERE e.kind = 'source' AND e.subject_id = s.id AND e.state != 'complete')`
+
+async function reviewPrivacyEdition(env: Bindings, actor: Actor, input: Input) {
+  insist(actor.owner && !actor.agent && !actor.viewAs, 'owner_required', 403)
+  insist(input.flag('policyReviewed'), 'policy_review_required')
+  const courseRevision = input.text('privacyCourseRevision', { max: 64 })
+  const policyVersion = input.text('policyVersion', { max: 64 })
+  const [course, policy] = await Promise.all([
+    one(env, `SELECT * FROM (${PRIVACY_COURSES}) WHERE id = ?`, courseRevision),
+    one(env, `SELECT * FROM (${PRIVACY_POLICIES}) WHERE id = ?`, policyVersion),
+  ])
+  insist(course, 'privacy_course_not_found', 404)
+  insist(policy, 'privacy_policy_not_found', 404)
+  return { course, policy, dueDays: input.integer('dueDays', { min: 1, max: 365 })! }
+}
+
+const CURRENT_PRIVACY_EDITION = `SELECT e.*, r.course_id AS course, r.title AS courseTitle, r.number AS courseNumber,
+  v.source_id AS source, v.number AS policyNumber, s.title AS policyTitle
+  FROM beam_privacy_editions e JOIN beam_course_revisions r ON r.id = e.course_revision_id
+  JOIN beam_source_versions v ON v.id = e.policy_version_id JOIN beam_sources s ON s.id = v.source_id
+  WHERE NOT EXISTS (SELECT 1 FROM beam_privacy_editions next WHERE next.audience_id = e.audience_id AND next.number > e.number)`
+
+export async function privacyProgramOptions(env: Bindings, actor: Actor) {
+  if (!actor.owner || actor.viewAs || actor.agent) return null
+  const [courses, policies] = await Promise.all([
+    all(env, `${PRIVACY_COURSES} ORDER BY r.title, r.number DESC`),
+    all(env, `${PRIVACY_POLICIES} ORDER BY s.title, v.number DESC`),
+  ])
+  return { courses, policies }
+}
+
 async function requireAudience(env: Bindings, actor: Actor, id: string) {
   requireAdministrator(actor)
   const audience = await one(env, 'SELECT * FROM beam_audiences WHERE id = ?', id)
@@ -57,14 +99,42 @@ export async function saveAudience(env: Bindings, actor: Actor, input: Input) {
   insist(rule.jobRoles.length + rule.locations.length + rule.departments.length + rule.teams.length + rule.managers.length + Object.keys(rule.custom).length > 0 || rule.hiredWithinDays !== null || rule.transferredWithinDays !== null, 'audience_rule_required')
   const course = input.text('course', { optional: true, max: 64 }) || null
   const dueDays = course ? input.integer('dueDays', { min: 1, max: 365 }) : null
+  const privacy = input.has('privacyCourseRevision') || input.has('policyVersion') ? await reviewPrivacyEdition(env, actor, input) : null
+  if (privacy) insist(!course && rule.jobRoles.length && rule.employment.length === 1 && rule.employment[0] === 'active', 'privacy_role_required')
   if (course) {
     insist(await one(env, 'SELECT 1 FROM beam_courses WHERE id = ? AND published_revision_id IS NOT NULL AND retired_at IS NULL', course), 'course_not_found', 404)
     await requireCourseRole(env, actor, course, 'manager')
   }
   const id = newId()
-  await commit(env, [stmt(env, "INSERT INTO beam_audiences (id, name, rule_json, course_id, due_days, unit_id, state, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?)", id, name, JSON.stringify(rule), course, dueDays, unit, actor.id, now())],
-    { actor, action: 'audience.save', subject: id, detail: { name, rule, course, dueDays, unit } })
+  const edition = privacy ? newId() : null, at = now()
+  await commit(env, [
+    stmt(env, "INSERT INTO beam_audiences (id, name, rule_json, course_id, due_days, unit_id, state, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?)", id, name, JSON.stringify(rule), course, dueDays, unit, actor.id, at),
+    ...(privacy ? [stmt(env, 'INSERT INTO beam_privacy_editions (id, audience_id, number, course_revision_id, policy_version_id, due_days, reviewed_by, reviewed_at) VALUES (?, ?, 1, ?, ?, ?, ?, ?)', edition, id, privacy.course.id, privacy.policy.id, privacy.dueDays, actor.id, at)] : []),
+  ], { actor, action: 'audience.save', subject: id, detail: { name, rule, course, dueDays, unit, ...(privacy ? { edition, courseRevision: privacy.course.id, policyVersion: privacy.policy.id, dueDays: privacy.dueDays } : {}) } })
   return { id }
+}
+
+/** The owner explicitly reviews a newer version of this program's policy. */
+export async function renewPrivacyProgram(env: Bindings, actor: Actor, input: Input) {
+  const audience = await requireAudience(env, actor, input.text('audience'))
+  const next = await reviewPrivacyEdition(env, actor, input)
+  const previous = await one(env, `${CURRENT_PRIVACY_EDITION} AND e.audience_id = ?`, audience.id)
+  insist(previous, 'privacy_program_not_found', 404)
+  insist(audience.state === 'active' && previous.id === input.text('edition', { max: 64 }), 'privacy_program_changed', 409)
+  insist(next.course.course === previous.course && next.policy.source === previous.source && next.policy.number > previous.policyNumber, 'privacy_policy_must_advance', 409)
+  const edition = newId(), at = now()
+  const [inserted] = await env.DB.batch([
+    stmt(env, `INSERT INTO beam_privacy_editions (id, audience_id, number, course_revision_id, policy_version_id, due_days, reviewed_by, reviewed_at)
+      SELECT ?, e.audience_id, e.number + 1, ?, ?, ?, ?, ? FROM beam_privacy_editions e
+      JOIN beam_audiences a ON a.id = e.audience_id AND a.state = 'active'
+      WHERE e.id = ? AND NOT EXISTS (SELECT 1 FROM beam_privacy_editions later WHERE later.audience_id = e.audience_id AND later.number > e.number)`,
+      edition, next.course.id, next.policy.id, next.dueDays, actor.id, at, previous.id),
+    stmt(env, `INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, 'audience.privacy.renew', ?, ? WHERE changes() = 1`,
+      at, actor.id, audience.id, JSON.stringify({ edition, previous: previous.id, courseRevision: next.course.id, policyVersion: next.policy.id, dueDays: next.dueDays })),
+    stmt(env, "UPDATE beam_assignments SET status = 'cancelled' WHERE privacy_edition_id = ? AND status = 'open' AND EXISTS (SELECT 1 FROM beam_privacy_editions WHERE id = ?)", previous.id, edition),
+  ])
+  insist(inserted.meta.changes === 1, 'privacy_program_changed', 409)
+  return { id: audience.id, edition, sync: (await syncAudiences(env, actor, audience.id, true))[0] }
 }
 
 /** Everyone the rule holds now, by id, with why the rest of the current stints would close. */
@@ -140,6 +210,10 @@ async function syncOne(env: Bindings, actor: Actor, audience: Row, manual: boole
       await commit(env, [
         stmt(env, 'UPDATE beam_audience_members SET left_at=?,left_reason=? WHERE id=? AND left_at IS NULL', at, leave.reason, leave.stint),
         ...(leave.assignment ? [stmt(env, "UPDATE beam_assignments SET status='cancelled' WHERE id=? AND status='open'", leave.assignment)] : []),
+        stmt(env, `UPDATE beam_assignments SET status = 'cancelled' WHERE learner_id = ? AND status = 'open'
+          AND privacy_edition_id IN (SELECT id FROM beam_privacy_editions WHERE audience_id = ?)
+          AND NOT EXISTS (SELECT 1 FROM beam_audience_members WHERE audience_id = ? AND member_id = ? AND left_at IS NULL)`,
+          leave.member, audience.id, audience.id, leave.member),
       ], { actor: audience.enabled_by, action: 'audience.leave', subject: leave.member, detail: { audience: audience.id, reason: leave.reason, assignment: leave.assignment } })
       left.push({ member: leave.member, name: leave.name, reason: leave.reason })
       return 'left'
@@ -163,6 +237,25 @@ async function syncOne(env: Bindings, actor: Actor, audience: Row, manual: boole
       return outcome
     })
     if (!['member','assigned','already_open','already_completed','already_ran'].includes(result)) held.push({ member: join.member, outcome: result })
+  }
+  const edition = await one(env, `${CURRENT_PRIVACY_EDITION} AND e.audience_id = ?`, audience.id)
+  if (edition) {
+    const leaving = new Set(leaves.map(leave => leave.member))
+    const members = await all<{ id: string; member_id: string; joined_at: number }>(env, `SELECT m.id, m.member_id, m.joined_at FROM beam_audience_members m
+      WHERE m.audience_id = ? AND m.left_at IS NULL AND NOT EXISTS (SELECT 1 FROM beam_assignments a
+        WHERE a.privacy_edition_id = ? AND a.learner_id = m.member_id AND a.status IN ('open', 'completed'))`, audience.id, edition.id)
+    for (const member of members) {
+      if (leaving.has(member.member_id)) continue
+      const result = await execute(`privacy:${edition.id}:${member.id}`, member.member_id, { member: member.member_id, edition: edition.id }, async artifact => {
+        const dueFrom = Math.max(edition.reviewed_at, member.joined_at)
+        const { created } = await insertAssignments(env, { id: edition.reviewed_by } as Actor, [{
+          id: artifact, learner: member.member_id, course: edition.course, privacyEdition: { id: edition.id, revision: edition.course_revision_id, stint: member.id },
+          dueDate: addDays(localDate(dueFrom, business.timezone), edition.due_days), dueTime: '17:00', timezone: business.timezone, reason: `Privacy program: ${audience.name}`,
+        }], 'assignment.privacy')
+        return created.length ? 'assigned' : 'already_ran'
+      })
+      if (result !== 'assigned' && result !== 'already_ran') held.push({ member: member.member_id, outcome: result })
+    }
   }
   await commit(env, [stmt(env, 'UPDATE beam_audiences SET synced_at=? WHERE id=?', at, audience.id)], { actor, action: 'audience.sync', subject: audience.id, detail: { joined, left, held } })
   return { id: audience.id, joined, left, held }
@@ -224,12 +317,13 @@ export async function audiencesView(env: Bindings, actor: Actor) {
   const audiences = await all(env, `SELECT a.id, a.name, a.rule_json, a.course_id AS course, c.title AS courseTitle, a.due_days AS dueDays, a.unit_id AS unit, a.state, a.created_at AS createdAt, a.previewed_at AS previewedAt, a.enabled_at AS enabledAt, a.synced_at AS syncedAt
     FROM beam_audiences a LEFT JOIN beam_courses c ON c.id = a.course_id WHERE (? IS NULL OR a.unit_id IN (SELECT value FROM json_each(?))) ORDER BY a.created_at`, units, units)
   const ids = JSON.stringify(audiences.map(row => row.id))
+  const privacy = new Map((await all(env, `${CURRENT_PRIVACY_EDITION} AND e.audience_id IN (SELECT value FROM json_each(?))`, ids)).map(edition => [edition.audience_id, edition]))
   const stints = await all(env, `SELECT s.audience_id AS audience, s.member_id AS member, m.name, s.joined_at AS joinedAt, s.outcome, s.assignment_id AS assignment, s.left_at AS leftAt, s.left_reason AS leftReason
     FROM beam_audience_members s JOIN beam_members m ON m.id = s.member_id WHERE s.audience_id IN (SELECT value FROM json_each(?)) ORDER BY s.joined_at DESC, m.name`, ids)
   const exclusions = await all(env, `SELECT x.audience_id AS audience, x.member_id AS member, m.name, x.reason, b.name AS excludedBy, x.excluded_at AS excludedAt, x.lifted_at AS liftedAt
     FROM beam_audience_exclusions x JOIN beam_members m ON m.id = x.member_id JOIN beam_members b ON b.id = x.excluded_by WHERE x.audience_id IN (SELECT value FROM json_each(?)) ORDER BY x.excluded_at DESC`, ids)
   return {
-    audiences: audiences.map(({ rule_json, ...row }) => ({ ...row, rule: JSON.parse(rule_json) as AudienceRule,
+    audiences: audiences.map(({ rule_json, ...row }) => ({ ...row, privacy: privacy.get(row.id) ?? null, rule: JSON.parse(rule_json) as AudienceRule,
       members: stints.filter(stint => stint.audience === row.id && !stint.leftAt), history: stints.filter(stint => stint.audience === row.id && stint.leftAt),
       exclusions: exclusions.filter(item => item.audience === row.id) }) as Row),
   }

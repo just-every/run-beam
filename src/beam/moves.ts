@@ -47,7 +47,7 @@ async function compare(env: Bindings, from: string, to: string) {
 }
 
 async function openElsewhere(env: Bindings, course: string, revision: string) {
-  return await all(env, "SELECT a.*, m.name AS learner_name, r.number AS revision_number FROM beam_assignments a JOIN beam_members m ON m.id = a.learner_id JOIN beam_course_revisions r ON r.id = a.course_revision_id WHERE a.course_id = ? AND a.status = 'open' AND a.course_revision_id != ? ORDER BY m.name", course, revision)
+  return await all(env, "SELECT a.*, m.name AS learner_name, r.number AS revision_number FROM beam_assignments a JOIN beam_members m ON m.id = a.learner_id JOIN beam_course_revisions r ON r.id = a.course_revision_id WHERE a.course_id = ? AND a.status = 'open' AND a.privacy_edition_id IS NULL AND a.course_revision_id != ? ORDER BY m.name", course, revision)
 }
 
 /** One open assignment's move: which lessons it keeps or reopens, and which attempts carry over or are voided. */
@@ -91,7 +91,7 @@ export async function moveOpenAssignments(env: Bindings, actor: Actor, course: s
     const compared = cache.get(key)!, planned = await plan(env, old, compared)
     await commit(env, [stmt(env, "UPDATE beam_assignments SET status = 'replaced' WHERE id = ? AND status = 'open'", old.id)], { actor, action: 'assignment.replace', subject: course, detail: { revision: target, replaced: [old.id] } })
     await insertAssignments(env, actor, [{ learner: old.learner_id, course, dueDate: old.due_date, dueTime: old.due_time, timezone: old.timezone, reason: 'revision', pathRevision: old.path_revision_id, prerequisite: old.prerequisite_course_id, renewalDays: old.renewal_days, access: { opensAt: old.access_opens_at, closesAt: old.access_closes_at, rule: old.access_rule } }], 'assignment.revision')
-    const fresh = await one(env, "SELECT id FROM beam_assignments WHERE learner_id = ? AND course_id = ? AND status = 'open'", old.learner_id, course)
+    const fresh = await one(env, "SELECT id FROM beam_assignments WHERE learner_id = ? AND course_id = ? AND status = 'open' AND privacy_edition_id IS NULL", old.learner_id, course)
     if (!fresh) continue
     const at = now(), progress = new Map((await all(env, 'SELECT lesson_revision_id, completed_at FROM beam_lesson_progress WHERE assignment_id = ?', old.id)).map(row => [row.lesson_revision_id as string, row.completed_at as number]))
     const reset = planned.voided.length || compared.assessment === 'changed' ? newId() : null

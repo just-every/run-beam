@@ -21,6 +21,15 @@ const SELECT = `SELECT k.*, s.title AS source_title, v.number AS version_number,
   (SELECT json_extract(a.detail, '$.locale') FROM beam_audit a WHERE a.subject = k.id AND a.action IN ('acknowledgment.sign', 'acknowledgment.acknowledge') ORDER BY a.at DESC, a.id DESC LIMIT 1) AS intent_locale
   FROM beam_acknowledgments k JOIN beam_sources s ON s.id = k.source_id JOIN beam_source_versions v ON v.id = k.source_version_id JOIN beam_members m ON m.id = k.learner_id JOIN beam_members rm ON rm.id = k.requested_by`
 
+// A program-only request is actionable while its exact policy is required.
+// Past decisions remain readable, and independent requests have their own lifecycle.
+const VISIBLE = `(k.standalone = 1 OR k.state != 'open' OR EXISTS (
+  SELECT 1 FROM beam_privacy_editions e JOIN beam_assignments a ON a.privacy_edition_id = e.id
+  JOIN beam_audience_members m ON m.audience_id = e.audience_id AND m.member_id = a.learner_id AND m.left_at IS NULL
+  WHERE e.policy_version_id = k.source_version_id AND a.learner_id = k.learner_id AND a.status IN ('open', 'completed')
+  AND NOT EXISTS (SELECT 1 FROM beam_privacy_editions next WHERE next.audience_id = e.audience_id AND next.number > e.number)
+))`
+
 const intentFor = (row: Row, locale: Language) => message(locale, row.kind === 'signature'
   ? 'I sign “{title}” version {version} electronically and intend this to be my signature.'
   : 'I have read and understood “{title}” version {version}.', { title: row.source_title, version: row.version_number })
@@ -37,7 +46,7 @@ export type Acknowledgment = ReturnType<typeof present>
 
 /** The person asked, or a manager. Everyone else gets 404. */
 async function load(env: Bindings, actor: Actor, id: string) {
-  const row = await one(env, `${SELECT} WHERE k.id = ?`, id)
+  const row = await one(env, `${SELECT} WHERE k.id = ? AND ${VISIBLE}`, id)
   if (!row || !(row.learner_id === actor.id || (isManager(actor) && inScope(actor, row.learner_id)))) throw new BeamError('not_found', 404)
   return row
 }
@@ -54,18 +63,39 @@ export async function requestAcknowledgments(env: Bindings, actor: Actor, input:
   insist(learners.size > 0, 'learners_required')
   for (const learner of learners) insist(await one(env, 'SELECT 1 FROM beam_members WHERE id = ?', learner), 'person_not_found', 404)
   for (const learner of learners) requireLearnerScope(actor, learner)
-  const held = new Set((await all<{ learner_id: string }>(env, 'SELECT learner_id FROM beam_acknowledgments WHERE source_version_id = ?', version.id)).map(row => row.learner_id))
+  const existing = await all<{ learner_id: string; standalone: number }>(env, 'SELECT learner_id, standalone FROM beam_acknowledgments WHERE source_version_id = ?', version.id)
+  const held = new Set(existing.map(row => row.learner_id))
   const created = [...learners].filter(learner => !held.has(learner)).map(learner => ({ id: newId(), learner }))
+  const shared = existing.filter(row => !row.standalone && learners.has(row.learner_id)).map(row => row.learner_id)
   const at = now()
-  if (created.length) await commit(env, created.map(item => stmt(env, "INSERT INTO beam_acknowledgments (id, source_id, source_version_id, learner_id, kind, requested_by, requested_at, state) VALUES (?, ?, ?, ?, ?, ?, ?, 'open')", item.id, source, version.id, item.learner, kind, actor.id, at)), { actor, action: 'acknowledgment.request', subject: version.id, detail: { kind, learners: created.map(item => item.learner) } })
-  return { sourceVersion: version.id, created: created.map(item => item.id), kept: [...held].filter(learner => learners.has(learner)) }
+  const statements = created.map(item => stmt(env, "INSERT INTO beam_acknowledgments (id, source_id, source_version_id, learner_id, kind, requested_by, requested_at, state) VALUES (?, ?, ?, ?, ?, ?, ?, 'open') ON CONFLICT(source_version_id, learner_id) DO UPDATE SET standalone = 1", item.id, source, version.id, item.learner, kind, actor.id, at))
+  if (shared.length) statements.push(stmt(env, 'UPDATE beam_acknowledgments SET standalone = 1 WHERE source_version_id = ? AND learner_id IN (SELECT value FROM json_each(?))', version.id, JSON.stringify(shared)))
+  if (statements.length) await commit(env, statements, { actor, action: 'acknowledgment.request', subject: version.id, detail: { kind, learners: [...created.map(item => item.learner), ...shared] } })
+  const assignedIds = new Set(created.length ? (await all<{ id: string }>(env, 'SELECT id FROM beam_acknowledgments WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(created.map(item => item.id)))).map(row => row.id) : [])
+  const assigned = created.filter(item => {
+    const inserted = assignedIds.has(item.id)
+    if (!inserted) held.add(item.learner)
+    return inserted
+  })
+  return { sourceVersion: version.id, created: assigned.map(item => item.id), kept: [...held].filter(learner => learners.has(learner)) }
 }
+
+/** Issue the policy in the same batch as its course assignment. */
+export const privacyAcknowledgment = (env: Bindings, assignment: string, at: number) => stmt(env, `
+  INSERT INTO beam_acknowledgments (id, source_id, source_version_id, learner_id, kind, previous_id, requested_by, requested_at, state, standalone)
+  SELECT lower(hex(randomblob(16))), v.source_id, v.id, a.learner_id, 'acknowledgment',
+    (SELECT k.id FROM beam_acknowledgments k JOIN beam_source_versions prior ON prior.id = k.source_version_id
+      WHERE k.learner_id = a.learner_id AND k.source_id = v.source_id AND prior.number < v.number ORDER BY prior.number DESC LIMIT 1),
+    a.assigned_by, ?, 'open', 0
+  FROM beam_assignments a JOIN beam_privacy_editions e ON e.id = a.privacy_edition_id JOIN beam_source_versions v ON v.id = e.policy_version_id
+  WHERE a.id = ? AND a.status = 'open'
+  ON CONFLICT(source_version_id, learner_id) DO NOTHING`, at, assignment)
 
 /** On a new source version: one new requirement per person who was asked about an earlier one. */
 export const askAgainStatements = (env: Bindings, actor: Actor, sourceId: string, versionId: string, at: number) => [
   stmt(env, `INSERT OR IGNORE INTO beam_acknowledgments (id, source_id, source_version_id, learner_id, kind, previous_id, requested_by, requested_at, state)
     SELECT lower(hex(randomblob(16))), k.source_id, ?, k.learner_id, k.kind, k.id, ?, ?, 'open' FROM beam_acknowledgments k JOIN beam_source_versions v ON v.id = k.source_version_id
-    WHERE k.source_id = ? AND v.number = (SELECT MAX(v2.number) FROM beam_acknowledgments k2 JOIN beam_source_versions v2 ON v2.id = k2.source_version_id WHERE k2.source_id = k.source_id AND k2.learner_id = k.learner_id)`, versionId, actor.id, at, sourceId),
+    WHERE k.source_id = ? AND k.standalone = 1 AND v.number = (SELECT MAX(v2.number) FROM beam_acknowledgments k2 JOIN beam_source_versions v2 ON v2.id = k2.source_version_id WHERE k2.source_id = k.source_id AND k2.learner_id = k.learner_id AND k2.standalone = 1)`, versionId, actor.id, at, sourceId),
 ]
 
 /** Opening the document through its requirement records that the person viewed it. */
@@ -105,10 +135,19 @@ export async function acknowledgmentView(env: Bindings, actor: Actor, id: string
   return present(await load(env, actor, id), actor.locale)
 }
 
+export async function assignmentPrivacyPolicy(env: Bindings, learner: string, assignment: string) {
+  return one<{ program: string; title: string; number: number; acknowledgment: string | null }>(env, `
+    SELECT s.name AS program, p.title, v.number,
+      (SELECT k.id FROM beam_acknowledgments k WHERE k.source_version_id = v.id AND k.learner_id = a.learner_id AND ${VISIBLE}) AS acknowledgment
+    FROM beam_assignments a JOIN beam_privacy_editions e ON e.id = a.privacy_edition_id
+    JOIN beam_audiences s ON s.id = e.audience_id JOIN beam_source_versions v ON v.id = e.policy_version_id
+    JOIN beam_sources p ON p.id = v.source_id WHERE a.id = ? AND a.learner_id = ?`, assignment, learner)
+}
+
 /** My requirements (every state, every version), and for managers their teams' (ORG-004). */
 export async function acknowledgmentList(env: Bindings, actor: Actor) {
-  const mine = (await all(env, `${SELECT} WHERE k.learner_id = ? ORDER BY k.requested_at DESC, v.number DESC`, actor.id)).map(row => present(row, actor.locale))
-  const managed = isManager(actor) ? (await all(env, `${SELECT} ORDER BY s.title, v.number DESC, m.name`)).filter(row => inScope(actor, row.learner_id)).map(row => present(row, actor.locale)) : []
+  const mine = (await all(env, `${SELECT} WHERE k.learner_id = ? AND ${VISIBLE} ORDER BY k.requested_at DESC, v.number DESC`, actor.id)).map(row => present(row, actor.locale))
+  const managed = isManager(actor) ? (await all(env, `${SELECT} WHERE ${VISIBLE} ORDER BY s.title, v.number DESC, m.name`)).filter(row => inScope(actor, row.learner_id)).map(row => present(row, actor.locale)) : []
   return { mine, managed }
 }
 

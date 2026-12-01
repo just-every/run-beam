@@ -3,8 +3,8 @@
 // Nothing here edits a saved rule: a changed rule is a new audience.
 import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
-import { audiencesView, type AudienceRule } from '../audiences'
-import { all } from '../core'
+import { audiencesView, privacyProgramOptions, type AudienceRule } from '../audiences'
+import { all, type Row } from '../core'
 import { directoryFields } from '../directory'
 import { area, card, checks, field, form, h, hidden, rows, select, when } from './html'
 
@@ -25,13 +25,32 @@ function describeRule(rule: AudienceRule, names: Map<string, string>) {
 
 export async function audienceCards(env: Bindings, actor: Actor, zone: string, courses: { value: string; label: string }[]) {
   const scope = actor.owner ? null : JSON.stringify(actor.adminUnits)
-  const [view, fields, teams, managers, units] = await Promise.all([audiencesView(env, actor), directoryFields(env),
+  const [view, fields, teams, managers, units, privacy] = await Promise.all([audiencesView(env, actor), directoryFields(env),
     all<{ id: string; name: string }>(env, 'SELECT id, name FROM beam_teams WHERE (? IS NULL OR unit_id IN (SELECT value FROM json_each(?))) ORDER BY name', scope, scope),
     all<{ id: string; name: string }>(env, 'SELECT id, name FROM beam_members WHERE id IN (SELECT manager_id FROM beam_members) ORDER BY name'),
-    all<{ id: string; name: string }>(env, 'SELECT id, name FROM beam_units WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name', JSON.stringify(actor.adminUnits))])
+    all<{ id: string; name: string }>(env, 'SELECT id, name FROM beam_units WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name', JSON.stringify(actor.adminUnits)), privacyProgramOptions(env, actor)])
   const names = new Map([...teams, ...managers, ...fields.map(item => ({ id: item.id, name: item.label }))].map(item => [item.id, item.name]))
+  const versionOptions = (versions: Row[], name: string) => versions.map(version => ({ value: version.id, label: `${version.title} · ${name} ${version.number}` }))
+  const privacyFields = (courses: Row[], policies: Row[], dueDays: number, revision = '') => [
+    select('Course edition', 'privacyCourseRevision', versionOptions(courses, 'revision'), revision, { blank: 'Choose a published edition' }),
+    select('Policy version', 'policyVersion', versionOptions(policies, 'version'), '', { blank: 'Choose a policy version' }),
+    field('Due in (days)', 'dueDays', { type: 'number', value: dueDays }),
+    h`<label class="check"><input type="checkbox" name="policyReviewed" value="yes" required> I reviewed this policy version and confirm the course edition belongs to our company.</label>`,
+  ]
+  function privacyDetails(audience: Row) {
+    const edition = audience.privacy
+    if (!edition || !privacy) return ''
+    const newer = privacy.policies.filter(policy => policy.source === edition.source && policy.number > edition.policyNumber)
+    const editions = privacy.courses.filter(course => course.course === edition.course)
+    return h`<p><strong>Privacy program edition ${edition.number}</strong> · Course revision ${edition.courseNumber} of ${edition.courseTitle} · <a href="/app/files/source/${edition.policy_version_id}">${edition.policyTitle}, version ${edition.policyNumber}</a> · due in ${edition.due_days} days</p>
+<p><a href="/app/coverage?requirement=privacy:${audience.id}">View program coverage</a></p>
+${audience.state === 'active' && newer.length && editions.length ? h`<details><summary>Review policy update and schedule retraining</summary>
+<ul>${newer.map(policy => h`<li><a href="/app/files/source/${policy.id}">Read ${policy.title}, version ${policy.number}</a></li>`)}</ul>
+${form('audience.privacy.renew', '/app/automation', [hidden('audience', audience.id), hidden('edition', edition.id), ...privacyFields(editions, newer, edition.due_days, edition.course_revision_id)], 'Schedule retraining')}</details>` : ''}`
+  }
   const audienceCard = (audience: any) => card(audience.name, h`<p>${describeRule(audience.rule, names)}${audience.courseTitle ? h`; enrolls in <strong>${audience.courseTitle}</strong> due in ${audience.dueDays} ${audience.dueDays === 1 ? 'day' : 'days'}` : ''}.</p>
 <p class="muted">${STATE[audience.state]}${audience.syncedAt ? ` · synchronized ${when(audience.syncedAt, zone)}` : ''}</p>
+${privacyDetails(audience)}
 ${audience.members.length ? h`<h3>Members (${audience.members.length})</h3>${rows(audience.members.map((item: any) => ({ title: item.name, meta: `${OUTCOME[item.outcome]} ${when(item.joinedAt, zone)}`, href: `/app/records/${item.member}`,
     aside: form('audience.exclude', '/app/automation', [hidden('audience', audience.id), hidden('member', item.member), field('Reason', 'reason')], 'Exclude', { secondary: true }) })))}` : h`<p class="muted">No members.</p>`}
 ${audience.history.length ? h`<details><summary>Past members</summary>${rows(audience.history.map((item: any) => ({ title: item.name, meta: `left ${when(item.leftAt, zone)}: ${LEFT[item.leftReason]} · joined ${when(item.joinedAt, zone)}` })))}</details>` : ''}
@@ -48,5 +67,9 @@ ${audience.state === 'active' ? h`${form('audience.sync', '/app/automation', [hi
     ...fields.map(item => area(`${item.label} (one value per line)`, `custom_${item.id}`, '', false)),
     field('Hired within (days)', 'hiredWithinDays', { type: 'number', required: false }), field('Transferred within (days)', 'transferredWithinDays', { type: 'number', required: false, hint: 'A transfer is a change of role, department or location.' }),
     select('Enroll in', 'course', courses, '', { required: false, blank: 'No course (membership only)' }), field('Due in (days)', 'dueDays', { type: 'number', value: 14, required: false })], 'Save as draft'))
-  return h`<h2>Audiences</h2><p class="muted">An audience follows directory fields. Conditions of different kinds must all hold; values listed for one kind are alternatives. Joining enrolls the person in the audience’s course unless they already have it open or completed; leaving withdraws only the open assignment the audience made, and completions stay.</p>${view.audiences.map(audienceCard)}${create}`
+  const createPrivacy = privacy ? card('New privacy training program', privacy.courses.length && privacy.policies.length
+    ? h`<p>Pair a published course edition with an employer-owned policy version. Use <a href="/app/sources">Sources</a> to read the exact version before saving.</p>
+      ${form('audience.save', '/app/automation', [field('Program name', 'name'), area('Workforce roles (one per line)', 'jobRoles'), ...privacyFields(privacy.courses, privacy.policies, 14)], 'Save program as draft')}`
+    : h`<p>Publish a course and add an employer-owned policy in <a href="/app/sources">Sources</a> to create a privacy training program.</p>`) : ''
+  return h`<h2>Audiences</h2><p class="muted">An audience follows directory fields. Conditions of different kinds must all hold; values listed for one kind are alternatives. Joining enrolls the person in the audience’s course unless they already have it open or completed; leaving withdraws only the open assignment the audience made, and completions stay.</p>${view.audiences.map(audienceCard)}${createPrivacy}${create}`
 }

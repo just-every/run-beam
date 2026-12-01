@@ -11,13 +11,20 @@ import { formatDate, formatDay } from '../time'
 import { card, cellLabel, count, field, form, h, hidden, page, pill, raw, select, type Html } from './html'
 
 const LABELS: Record<string, string> = { all: 'All', current: 'Current', expiring: 'Expiring', overdue: 'Overdue', open: 'Open', deferred: 'Deferred', exempt: 'Exempt', missing: 'Missing' }
-const KINDS: Record<string, string> = { path: 'Role path', audience: 'Audience', assignment: 'Assignment', external: 'External certificate' }
+const KINDS: Record<string, string> = { path: 'Role path', audience: 'Audience', assignment: 'Assignment', external: 'External certificate', privacy: 'Privacy program' }
 const GROUPS = [['course', 'Course'], ['role', 'Role'], ['location', 'Location'], ['team', 'Team'], ['requirement', 'Requirement']] as const
 
 function evidence(row: any, zone: string): Html {
   const item = row.evidence
   if (!item) return h`${row.lapsed ? h`Expired ${formatDate(row.lapsed.expiresAt, zone)} (revision ${row.lapsed.revisionNumber})` : 'No record'}${row.importedHistory ? h`<br><span class="muted">${count(row.importedHistory)} imported history ${row.importedHistory === 1 ? 'row' : 'rows'}, not current learning</span>` : ''}`
   if (item.kind === 'completion') return h`Completed ${formatDate(item.completedAt, zone)}, revision ${item.revisionNumber}${item.expiresAt ? h`<br><span class="muted">expires ${formatDate(item.expiresAt, zone)}</span>` : ''}`
+  if (item.kind === 'privacy') {
+    const standing = { signed: 'acknowledged', declined: 'declined', open: 'awaiting acknowledgment' } as Record<string, string>
+    const policy = `${item.policyTitle}, version ${item.policyNumber}`
+    return h`Course revision ${item.revisionNumber} · ${item.assignment ? h`<a href="/app/learn/${item.assignment}">${item.completion ? `completed ${formatDate(item.completedAt, zone)}` : 'awaiting training'}</a>` : 'awaiting assignment'}
+      <br>${item.acknowledgment ? h`<a href="/app/acknowledgments/${item.acknowledgment}">${policy}</a> · ${standing[item.acknowledgmentState]}` : policy}
+      ${item.dueAt ? h`<br><span class="muted">Due ${formatDate(item.dueAt, item.timezone)}</span>` : ''}`
+  }
   if (item.kind === 'credit') return h`<strong>${item.label}</strong><br><span class="muted">completed ${formatDay(item.completedOn)}; credited until ${formatDate(item.expiresAt, zone)}. Decision by ${item.decision.approvedBy} on ${formatDate(item.decision.approvedAt, zone)}: ${item.decision.reason}</span>`
   if (item.kind === 'external') return h`External certificate ${item.certificate}${item.expiresAt ? h`<br><span class="muted">expires ${formatDate(item.expiresAt - 1, zone)}</span>` : ''}`
   return h`<a href="/app/learn/${item.assignment}">Revision ${item.revisionNumber}</a>, due ${formatDate(item.dueAt, item.timezone)}${item.exception ? h`<br><span class="muted">${item.exception.kind === 'exemption' ? 'exempt' : 'deferred'} through ${formatDay(item.exception.endsOn)} by ${item.exception.by}: ${item.exception.reason}</span>` : ''}${row.importedHistory ? h`<br><span class="muted">${count(row.importedHistory)} imported history ${row.importedHistory === 1 ? 'row' : 'rows'}, not current learning</span>` : ''}`
@@ -53,7 +60,7 @@ export async function coveragePage(env: Bindings, actor: Actor, url: URL) {
 ${filters.requirement ? hidden('requirement', filters.requirement) : ''}<div class="filter-actions"><button type="submit">Apply</button>${filters.requirement ? h` <a href="${link({ requirement: '' })}">All requirements</a>` : ''}</div>
 </form>
 <p class="summary"><strong>${count(s.required)} required</strong> for ${count(report.people)} of ${count(report.activeRoster)} active ${report.activeRoster === 1 ? 'person' : 'people'} · ${count(s.current)} current · ${count(s.expiring)} expiring in ${report.window.days} days · ${count(s.overdue)} overdue · ${count(s.open)} open · ${count(s.deferred)} deferred · ${count(s.exempt)} exempt · ${count(s.missing)} missing</p>
-<p class="muted">As of ${formatDate(report.asOf, zone)}. Only active employees count; each person counts once per course under every requirement that applies, and the statuses add up to the required total.</p>
+<p class="muted">As of ${formatDate(report.asOf, zone)}. Only active employees count. Each person counts once per course across ordinary training requirements. A privacy program counts separately and requires both training and policy acknowledgment.</p>
 ${GROUPS.map(([key, heading]) => groupTable(key, heading))}
 <section class="card table-card"><h2>People and requirements (${count(report.rows.length)})</h2><div class="table-wrap"><table class="report stacked">
 <thead><tr><th scope="col">Person</th><th scope="col">Course</th><th scope="col">Status</th><th scope="col">Required by</th><th scope="col">Evidence</th></tr></thead>
