@@ -181,8 +181,8 @@ async function authRoute(request: Request, env: Bindings, url: URL) {
  const auth = operatorAuth(env, undefined, undefined, sender)
  const handle = createAuthHandler(auth)
  const response = await handle(request)
- if (!response || !language) return response
- if (requestingLink && response.status === 303) {
+ if (!response) return response
+ if (requestingLink && language && response.status === 303) {
   const location = response.headers.get('location')
   if (location) {
    const target = new URL(location, url.origin)
@@ -195,11 +195,11 @@ async function authRoute(request: Request, env: Bindings, url: URL) {
   }
  }
  if (url.pathname !== '/auth/confirm') return response
- if (request.method !== 'POST') return signInDocument(response, url, language)
+ if (request.method !== 'POST') return signInDocument(response, url, language ?? 'en-US')
  // A page opened before expiry can still be submitted afterward. Use the same
  // shared recovery document as an expired GET, leaving API errors as JSON.
  const form = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() === 'application/x-www-form-urlencoded'
- if (!form || response.status !== 400 || (await response.clone().json<{ error?: string }>()).error !== 'invalid_or_expired') return response
+ if (!language || !form || response.status !== 400 || (await response.clone().json<{ error?: string }>()).error !== 'invalid_or_expired') return response
  const host = request.headers.get('host')
  const recovery = await handle(new Request(new URL(url.pathname, url.origin), { headers: host ? { host } : {} }))
  return recovery ? signInDocument(recovery, url, language) : response
