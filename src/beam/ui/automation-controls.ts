@@ -9,16 +9,20 @@ import { card, checks, field, form, h, hidden, rows, select, when } from './html
 export async function automationControlsCard(env: Bindings, actor: Actor, zone: string) {
   if (!actor.owner) return ''
   const view = await automationControlView(env, actor), p = view.policy
-  const rules = await all(env, `SELECT 'follow_on' AS kind,id,name FROM beam_automation_rules
-    UNION ALL SELECT 'audience',id,name FROM beam_audiences
-    UNION ALL SELECT 'notification',id,name FROM beam_notification_rules
-    UNION ALL SELECT 'renewal',r.id,c.title || ' renewal' FROM beam_renewal_rules r JOIN beam_courses c ON c.id=r.course_id
-    UNION ALL SELECT 'audience',program_id,state || ' program withdrawals' FROM beam_compliance_active
-    UNION ALL SELECT 'audience',r.id,p.state || ' program enrollment · ' || c.title FROM beam_compliance_active p
-      JOIN beam_compliance_requirements r ON r.program_id=p.program_id JOIN beam_courses c ON c.id=r.course_id
-    UNION ALL SELECT 'renewal',r.id,p.state || ' program renewal · ' || c.title FROM beam_compliance_active p
-      JOIN beam_compliance_requirements r ON r.program_id=p.program_id JOIN beam_courses c ON c.id=r.course_id
-    ORDER BY name`)
+  const [existingRules, programRules] = await Promise.all([
+    all(env, `SELECT 'follow_on' AS kind,id,name FROM beam_automation_rules
+      UNION ALL SELECT 'audience',id,name FROM beam_audiences
+      UNION ALL SELECT 'notification',id,name FROM beam_notification_rules
+      UNION ALL SELECT 'renewal',r.id,c.title || ' renewal' FROM beam_renewal_rules r JOIN beam_courses c ON c.id=r.course_id
+      ORDER BY name`),
+    all(env, `SELECT 'audience' AS kind,program_id AS id,state || ' program withdrawals' AS name FROM beam_compliance_active
+      UNION ALL SELECT 'audience',r.id,p.state || ' program enrollment · ' || c.title FROM beam_compliance_active p
+        JOIN beam_compliance_requirements r ON r.program_id=p.program_id JOIN beam_courses c ON c.id=r.course_id
+      UNION ALL SELECT 'renewal',r.id,p.state || ' program renewal · ' || c.title FROM beam_compliance_active p
+        JOIN beam_compliance_requirements r ON r.program_id=p.program_id JOIN beam_courses c ON c.id=r.course_id
+      ORDER BY name`),
+  ])
+  const rules = [...existingRules, ...programRules]
   return h`${card('Automation policy', h`<p>Policy version ${p.version}. Each reserved attempt counts as one action. Paid provider work also reserves its configured USD estimate before the call. Quiet hours use ${zone}, start inclusive and end exclusive; equal hours disable them. Held work waits for explicit replay or synchronization.</p>
 <p class="muted">Estimated provider cost reserved for ${view.budget.day} (${view.budget.timezone}): ${usdCents(view.budget.estimatedReservedCents)} of ${usdCents(p.dailySpendLimitCents)}; ${usdCents(view.budget.estimatedRemainingCents)} remaining. Rejected and unknown attempts stay reserved. These estimates are not provider invoices. Zero-cost internal work can continue when the USD budget is exhausted.</p>
 ${form('automation.policy', '/app/automation', [hidden('version', p.version), checks('Kill switch', 'paused', [{ value: 'on', label: 'Pause all automation' }], p.paused ? ['on'] : []), field('Quiet hours start (0–23)', 'quietStart', { type: 'number', value: p.quietStart }), field('Quiet hours end (0–23)', 'quietEnd', { type: 'number', value: p.quietEnd }), field('Maximum actions per employer day (0 blocks all)', 'dailyLimit', { type: 'number', value: p.dailyLimit }), field('Daily estimated provider budget (USD cents)', 'dailySpendLimitCents', { type: 'number', value: p.dailySpendLimitCents, hint: 'Zero blocks calls with a positive estimated cost. One USD is 100 cents.' })], 'Save automation policy')}`, { id: 'automation-policy' })}

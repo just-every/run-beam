@@ -168,7 +168,13 @@ export async function complianceProgramsCheck() {
     assert.equal(completion.expiresAt, Date.parse('2029-02-28T17:00:00-08:00'))
     const automation = () => api('owner', 'automation-controls')
     const policyVersion = async () => (await automation()).policy.version
-    await api('owner', 'automation.policy', { rule: originalIllinois.requirements[0].id, kind: 'renewal', mode: 'approval', version: await policyVersion() })
+    const automationPage = await h.raw('/app/automation', { cookie: cookies.owner })
+    assert.equal(automationPage.status, 200)
+    const illinoisRule = originalIllinois.requirements[0].id
+    assert.ok((await automationPage.text()).includes(`name="rule" value="${illinoisRule}"`))
+    const savedMode = await h.submit('automation.policy', cookies.owner,
+      { rule: illinoisRule, kind: 'renewal', mode: 'approval', version: await policyVersion() }, '/app/automation')
+    assert.equal(savedMode.searchParams.get('error'), null)
     const replacement = await api('reviewer', 'compliance.approve', { ...illinoisFields, previous: originalIllinois.id })
     assert.ok((await automation()).controls.some(row => row.rule === replacement.requirements[0].id && row.kind === 'renewal' && row.mode === 'approval'))
 

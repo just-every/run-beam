@@ -3113,7 +3113,7 @@
       "executable": false
     },
     "src/beam/ui/automation-controls.ts": {
-      "sha256": "2f373e1b15973f85f2bd5859dfe2d9a628db6380cf91e6bdcc40b115ff6dedf5",
+      "sha256": "b0166cbef85cd7ab8d9c2965f0bea82b4d1c2b86ad576a6c259565a9c5d5f95b",
       "executable": false
     },
     "src/beam/ui/automation.ts": {
@@ -6081,7 +6081,7 @@
       "executable": false
     },
     "tests/beam/regression-compliance.mjs": {
-      "sha256": "74273e61128b29292a56652783bf36d85f55ea77b2b8649471a337a06c0d662e",
+      "sha256": "fa6615855e5bd3d199998cbd9aee951d1302d1e4f4284a46c9a90eb5b5b4742c",
       "executable": false
     },
     "tests/beam/regression-course-locale-browser.mjs": {
