@@ -1,3 +1,4 @@
+import { configureSaml, disableSaml, linkSamlLearner, unlinkSamlLearner } from './saml'
 import { configureEntra, associateEntraSubject, mapEntraGroup } from './entra'
 import { configureMicrosoft, checkMicrosoft } from './microsoft/account'
 import { browseMicrosoft, previewMicrosoft, importMicrosoft, syncMicrosoft } from './microsoft/sources'
@@ -117,6 +118,7 @@ const synced = (handler: Handler): Handler => async (env, actor, input, request)
 
 export const actions: Record<string, Handler> = {
   'portal.notice': savePortalNotice, 'portal.create': createPortal, 'portal.theme': saveEnterpriseTheme, 'portal.share': sharePortalRevision, 'portal.invite': invitePortalIdentity, 'portal.admin': grantPortalAdministrator, 'portal.revoke': revokePortalIdentity,
+  'saml.configure': configureSaml, 'saml.disable': disableSaml, 'saml.link': linkSamlLearner, 'saml.unlink': unlinkSamlLearner,
   'entra.configure': configureEntra, 'entra.associate': associateEntraSubject, 'entra.map': mapEntraGroup,
   'microsoft.configure': configureMicrosoft, 'microsoft.check': checkMicrosoft, 'microsoft.browse': browseMicrosoft, 'microsoft.preview': previewMicrosoft, 'microsoft.import': importMicrosoft, 'microsoft.sync': syncMicrosoft,
   'tutor.ask': askTutor, 'tutor.source': grantTutorSource, 'tutor.run': runTutor, 'tutor.handoff': tutorHandoff,

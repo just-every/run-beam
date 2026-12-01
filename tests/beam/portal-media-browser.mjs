@@ -51,6 +51,7 @@ export async function portalMediaBrowser(f, { portal, cookie, enrollment, lesson
     await page.getByText('Read recorded', { exact: true }).waitFor()
     await shot('learning')
     await page.getByRole('link', { name: 'Review course completion', exact: true }).click()
+    await page.waitForURL(url => url.pathname === `${base}/completion`, { waitUntil: 'load' })
     const complete = page.getByRole('button', { name: 'Record course completion', exact: true })
     assert.equal(await complete.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(25, 51, 77)')
     await shot('ready')

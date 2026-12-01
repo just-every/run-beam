@@ -19,10 +19,17 @@ const endedSession = row => {
 
 export default {
   product: 'learning/beam',
-  excludeTables: ['beam_entra_mutation_fences','beam_tutor_questions', 'beam_lti_tokens', 'beam_frontline_credentials', 'beam_frontline_policy', 'beam_shared_tablets'],
+  excludeTables: ['beam_entra_mutation_fences','beam_tutor_questions', 'beam_lti_tokens', 'beam_frontline_credentials', 'beam_frontline_policy', 'beam_shared_tablets',
+    'beam_saml_links', 'beam_saml_requests', 'beam_saml_replays', 'beam_saml_sessions'],
+  importSafety: { beam_saml_connection: { enabled: [0] } },
+  importRow(table, row) {
+    if (table === 'beam_saml_connection') return { ...row, enabled: 0 }
+    return row
+  },
   buckets: { files: { prefix: 'sha256/' } },
   requiredConfiguration: ['OWNER_EMAIL', 'SESSION_SECRET', 'SETUP_TOKEN', 'AUTH_ORIGIN', 'MAIL_PROVIDER', 'MAIL_FROM'],
   exportRow(table, row) {
+    if (table === 'beam_saml_connection') return { ...row, enabled: 0 }
     // Restored portal accounts require a new account binding, consent and owner grant.
     if (table === 'beam_entra_connection') return { ...row, enabled: 0, revision: row.revision + 1 }
     if (table === 'beam_entra_users') return { ...row, operator_id: null, active: 0 }

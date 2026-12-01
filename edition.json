@@ -128,7 +128,8 @@
           "migrations/core/0137_beam_portal_attendance.sql",
           "migrations/core/0138_beam_practical_checklists.sql",
           "migrations/core/0139_beam_shared_tablets.sql",
-          "migrations/core/0140_beam_assignment_notifications.sql"
+          "migrations/core/0140_beam_assignment_notifications.sql",
+          "migrations/core/0141_beam_saml.sql"
         ]
       }
     },

@@ -5,6 +5,7 @@ import { hasTabletSession, tabletSession } from './beam/shared-tablets'
 import { sharedTabletResponse } from './beam/tablet-auth'
 import { supportedLanguage } from './beam/language'
 import { signInDocument, signInMail } from './beam/signin'
+import { samlResponse, samlSignInLinks } from './beam/saml'
 import { createDependencies } from './modules/dependencies/index.mjs'
 import { createIdpOwnerClaimHandler, createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
 import { firstRunResponse } from './base/setup'
@@ -149,6 +150,8 @@ async function configuredAuthResponse(request: Request, original: Bindings): Pro
  }
  const frontline = await frontlineResponse(env, request)
  if (frontline) return frontline
+ const saml = await samlResponse(env, request)
+ if (saml) return saml
  // A signed owner claim (a hosted demo's front) when its keys are configured; a missing part fails closed.
  if (url.pathname === '/auth/owner-claim' && env.RER_OWNER_CLAIM_PUBLIC_KEYS) {
   const signed = await createOwnerClaimHandler({ db: env.DB, authConfig: authConfig(env), clientIp: req => req.headers.get('CF-Connecting-IP') ?? '', issuer: env.RER_OWNER_CLAIM_ISSUER ?? '', installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '', appOrigin: env.RER_OWNER_CLAIM_APP_ORIGIN ?? env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys: JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) })(request)
@@ -162,7 +165,7 @@ async function configuredAuthResponse(request: Request, original: Bindings): Pro
  }
  // The shared server-rendered sign-in page: plain forms that work before any script.
  if (url.pathname === '/signin') {
-  const page = await createSignInHandler(await entraAuth(env, operatorAuth(env)), { defaultReturnTo: '/setup' })(request)
+  const page = await createSignInHandler(await entraAuth(env, operatorAuth(env)), { defaultReturnTo: '/setup', links: () => samlSignInLinks(env) })(request)
   if (page) return fontDocumentResponse(await signInDocument(page, url, supportedLanguage(url.searchParams.get('lang')) ?? 'en-US'))
  }
  // Base's own invitation door stays the owner's: everyone else invites through Beam's People form.
