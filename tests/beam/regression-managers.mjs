@@ -148,6 +148,7 @@ export async function customRoleCheck(f) {
   const readOnly = await page('/app/manage?status=open', 'cora')
   assert.equal(readOnly.status, 200)
   assert.ok(!/\/app\/do\/(assignment\.create|offline\.record|assignment\.renewals|attempt\.grant)/.test(readOnly.text))
+  assert.ok(!readOnly.text.includes('href="/app/agent"'))
   assert.equal((await page('/app/reports.csv', 'cora')).status, 200)
   await api('cora', 'assignment.create', { course: c.id, learners: [ids.fresno], dueDate: '2030-10-01' }, 403)
 }

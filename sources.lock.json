@@ -2375,7 +2375,7 @@
       "executable": false
     },
     "src/beam/compliance.ts": {
-      "sha256": "6667f07b6ace4683755d48d2029a7296e16fefb669760736b715d3cebff0fe90",
+      "sha256": "8bccba79c9a418bb0f461c2b0f793044fc1f93e2aad74d30220a872678879a20",
       "executable": false
     },
     "src/beam/connect/gusto-language.ts": {
@@ -3147,7 +3147,7 @@
       "executable": false
     },
     "src/beam/ui/compliance.ts": {
-      "sha256": "5b93b926b016dbd530e9739179206aa6cb42b7f9d2cce4a3ac9b64447ba33a5f",
+      "sha256": "ae4434bbe6d2798c138e097a415a432e6e67af7623c1bd220b511bff1560fd2c",
       "executable": false
     },
     "src/beam/ui/course-access.ts": {
@@ -6171,7 +6171,7 @@
       "executable": false
     },
     "tests/beam/regression-managers.mjs": {
-      "sha256": "c4495c50f70a0c38847b5cc4774e48f17b3925e16630dd7a71ae9b23e582a6f3",
+      "sha256": "077383e3ae1334b1b32a59f39e3a980350d45e7e865ca41f4667627ac7f38dae",
       "executable": false
     },
     "tests/beam/regression-microsoft.mjs": {

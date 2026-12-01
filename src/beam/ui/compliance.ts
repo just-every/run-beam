@@ -57,8 +57,8 @@ export async function managePage(env: Bindings, actor: Actor, request: Request, 
   const cards = h`<ul class="counts" aria-label="Training records by status">${CARDS.map(item => h`<li><a class="count-card tone-${item.tone}" href="${link({ status: item.status })}"${item.status === filters.status ? raw(' aria-current="true"') : ''}><strong>${count(view.counts[item.status])}</strong><span>${label(item, view.window.days)}</span><i class="disc">${raw(icon(item.icon, { size: 22 }))}</i></a></li>`)}</ul>`
   const courseList = courses.filter(course => course.publishedRevision).map(course => ({ id: course.id, title: course.title }))
   const canRetry = canManage && !!view.selected && inScope(actor, view.selected.learner)
-  const body = h`<div class="manage">${head}${cards}${agentStrip(view, zone)}${queue(view, link, zone, courseList, canManage)}${decision(view, link, zone, canRetry)}
-${coverage(view)}${manageExceptions(view, zone)}
+  const body = h`<div class="manage">${head}${cards}${view.agentWork ? agentStrip(view, zone) : ''}${queue(view, link, zone, courseList, canManage)}${decision(view, link, zone, canRetry)}
+${coverage(view, !!enrollees)}${manageExceptions(view, zone)}
 ${enrollees || attendees ? h`<div class="manage-forms">${enrollees ? assignCard(courses, enrollees, zone) : ''}${attendees ? offlineCard(courses, attendees, attestedRevisions, zone) : ''}</div>` : ''}</div>`
   return page('Manage', actor, body, { current: '/app/manage', url, tools, wide: true })
 }
@@ -148,7 +148,7 @@ function decision(view: ComplianceView, link: Link, zone: string, canRetry: bool
 <label class="choice"><input type="radio" name="decision" value="approve" checked><span><strong>${plan.kind === 'reminders' ? `Send the drafted ${planItems === 1 ? 'reminder' : 'reminders'}` : `Approve the ${plan.label.toLowerCase()}`}</strong><span>${plan.title}: ${plural(planItems, plan.kind === 'reminders' ? 'reminder' : 'assignment')}, delivered in Beam</span></span></label>
 <label class="choice"><input type="radio" name="decision" value="decline"><span><strong>Decline the plan</strong><span>Nothing is sent or assigned</span></span></label></fieldset>
 <div class="decision-actions"><button type="submit">Record decision</button><a class="button secondary" href="${link({ status: view.filters.status, select: row.key }, '#decision')}">Keep as is</a></div></form>`
-    : h`<div class="resolution"><h3>Choose a resolution</h3><p class="muted">No plan is waiting for this record. Reminders and plans that the agent prepares appear here and at <a href="/app/agent">Agent work</a>.</p></div>`
+    : view.agentWork ? h`<div class="resolution"><h3>Choose a resolution</h3><p class="muted">No plan is waiting for this record. Reminders and plans that the agent prepares appear here and at <a href="/app/agent">Agent work</a>.</p></div>` : ''
   const grant = canRetry && detail.exhausted ? form('attempt.grant', link({ status: view.filters.status, select: row.key }, '#decision'), [hidden('assignment', row.assignment), field('Reason for another attempt', 'reason')], 'Grant one more attempt', { secondary: true, className: 'grant' }) : ''
   return h`<aside class="card decision" id="decision" aria-labelledby="decision-name">
 <div class="decision-head"><h2 id="decision-name">${row.learnerName}</h2><p class="meta"><span class="meta-items">${row.team ? h`<span>${row.team}</span>` : ''}<span>${detail.email}</span></span></p>
@@ -160,9 +160,9 @@ ${message ? h`<section class="draft-message"><h3>Message to ${firstName(row.lear
 </aside>`
 }
 
-function coverage(view: ComplianceView): Html {
+function coverage(view: ComplianceView, canEnroll: boolean): Html {
   const n = (value: number, tone: string) => h`<strong class="n n-${value ? tone : 'zero'}">${count(value)}</strong>`
-  return card('Course coverage', view.coverage.length ? h`<div class="table-wrap"><table class="coverage-table stacked"><thead><tr><th scope="col">Course</th><th scope="col">Total</th><th scope="col">Completed</th><th scope="col">Expiring in 30 days</th><th scope="col">Overdue</th><th scope="col">Open</th></tr></thead><tbody>${view.coverage.map(row => h`<tr><th scope="row"><a href="/app/reports?course=${row.course}">${row.title}</a></th><td>${cellLabel('Total')}${n(row.total, 'ink')}</td><td>${cellLabel('Completed')}${n(row.completed, 'done')}</td><td>${cellLabel('Expiring in 30 days')}${n(row.expiring, 'waiting')}</td><td>${cellLabel('Overdue')}${n(row.overdue, 'late')}</td><td>${cellLabel('Open')}${n(row.open, 'ink')}</td></tr>`)}</tbody></table></div>` : h`<p class="muted">Nothing is assigned yet. Publish a course, then assign it below.</p>`, { className: 'coverage' })
+  return card('Course coverage', view.coverage.length ? h`<div class="table-wrap"><table class="coverage-table stacked"><thead><tr><th scope="col">Course</th><th scope="col">Total</th><th scope="col">Completed</th><th scope="col">Expiring in 30 days</th><th scope="col">Overdue</th><th scope="col">Open</th></tr></thead><tbody>${view.coverage.map(row => h`<tr><th scope="row"><a href="/app/reports?course=${row.course}">${row.title}</a></th><td>${cellLabel('Total')}${n(row.total, 'ink')}</td><td>${cellLabel('Completed')}${n(row.completed, 'done')}</td><td>${cellLabel('Expiring in 30 days')}${n(row.expiring, 'waiting')}</td><td>${cellLabel('Overdue')}${n(row.overdue, 'late')}</td><td>${cellLabel('Open')}${n(row.open, 'ink')}</td></tr>`)}</tbody></table></div>` : h`<p class="muted">Nothing is assigned yet.${canEnroll ? ' Choose a published course below to assign it.' : ''}</p>`, { className: 'coverage' })
 }
 
 function assignCard(courses: Awaited<ReturnType<typeof listCourses>>, list: Awaited<ReturnType<typeof people>>, zone: string): Html {
