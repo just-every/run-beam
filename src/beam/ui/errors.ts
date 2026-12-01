@@ -190,6 +190,8 @@ const ERRORS: Record<string, string> = {
   not_on_roster: "this person is not on the session roster. Reload the roster before recording attendance.",
   attendance_recorded: "attendance has already been recorded for this session. Open the current record to make an amendment.",
   attendance_not_current: "this attendance record has been replaced. Reload the roster and open its current record.",
+  rebooking_unavailable: "the learner or session is no longer eligible for rebooking. Reload the roster to see available sessions.",
+  session_full: "the session is full. Choose another session or join its waitlist.",
   invalid_status: "choose one of the status options shown on the form.",
   requirement_not_found: "this certificate requirement is not available to you. Reload Certificates to see your current requirements.",
   certificate_not_found: "this certificate is not available to you. Open a certificate from your learning record.",

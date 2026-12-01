@@ -68,13 +68,19 @@ async function progress(env: Bindings, assignment: any) {
   }
 }
 
-/** LIVE-003: a revision that requires attendance is met by the current attendance record of this assignment's session:
- * a "complete" decision with at least the revision's share of the session's scheduled minutes. Online parts and
- * attendance stay separate requirements; neither stands in for the other. */
+/** LIVE-003: a current record for any session on the assignment can meet its attendance requirement: a "complete"
+ * decision with at least the revision's share of that session's scheduled minutes. Show the latest record if none qualifies. */
 export async function attendanceState(env: Bindings, assignment: string, percent: number | null) {
   if (percent === null) return { required: null, met: true, record: null }
-  const record = await one(env, `${MOVE_CHAIN} SELECT t.id, t.session_id AS session, t.status, t.minutes, t.decision, s.minutes * s.meetings AS scheduled FROM beam_attendance t JOIN beam_sessions s ON s.id = t.session_id WHERE t.assignment_id IN (SELECT id FROM chain) AND t.superseded_at IS NULL ORDER BY t.recorded_at DESC LIMIT 1`, assignment)
-  return { required: percent, record, met: !!record && record.decision === 'complete' && record.minutes * 100 >= percent * record.scheduled }
+  const evidence = await one(env, `${MOVE_CHAIN}
+    SELECT t.id, t.session_id AS session, t.status, t.minutes, t.decision, s.minutes * s.meetings AS scheduled,
+      (t.decision = 'complete' AND t.minutes * 100 >= ?2 * s.minutes * s.meetings) AS qualifies
+    FROM beam_attendance t JOIN beam_sessions s ON s.id = t.session_id
+    WHERE t.assignment_id IN (SELECT id FROM chain) AND t.superseded_at IS NULL
+    ORDER BY qualifies DESC, t.recorded_at DESC, t.rowid DESC LIMIT 1`, assignment, percent)
+  if (!evidence) return { required: percent, record: null, met: false }
+  const { qualifies, ...record } = evidence
+  return { required: percent, record, met: !!qualifies }
 }
 
 /** LEARN-001: the questions the next quiz attempt asks, drawn from the revision's bank for this assignment and attempt

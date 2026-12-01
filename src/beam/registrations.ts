@@ -10,7 +10,7 @@
 // event.
 import type { Bindings } from '../auth.server'
 import type { Actor } from './actor'
-import { all, commit, insist, newId, now, one, stmt, type Row } from './core'
+import { all, auditVia, commit, insist, newId, now, one, stmt, type Row } from './core'
 import type { Input } from './input'
 import { prerequisiteMet } from './learning'
 import { zonedInstant } from './time'
@@ -22,8 +22,8 @@ export const ORDERS = ['joined', 'due'] as const
 const SEAT_FREE = `(SELECT s.capacity IS NULL OR s.capacity > (SELECT COUNT(*) FROM beam_session_registrations r WHERE r.session_id = s.id AND r.state = 'registered')
   + (SELECT COUNT(*) FROM beam_session_waitlist w WHERE w.session_id = s.id AND w.state = 'offered') FROM beam_sessions s WHERE s.id = ?1)`
 
-const event = (env: Bindings, session: string, learner: string, kind: string, detail: unknown = {}, when = '1') =>
-  stmt(env, `INSERT INTO beam_session_events (id, session_id, learner_id, at, kind, detail) SELECT ?, ?, ?, ?, ?, ? WHERE ${when}`, newId(), session, learner, now(), kind, JSON.stringify(detail))
+const event = (env: Bindings, session: string, learner: string, kind: string, detail: unknown = {}, when = '1', ...params: unknown[]) =>
+  stmt(env, `INSERT INTO beam_session_events (id, session_id, learner_id, at, kind, detail) SELECT ?, ?, ?, ?, ?, ? WHERE ${when}`, newId(), session, learner, now(), kind, JSON.stringify(detail), ...params)
 
 /** Seat settings: capacity (blank for unlimited), an optional registration deadline in the session's zone that is not
  * after its first meeting, what happens when a seat opens, how long an offer lasts and the waitlist order. */
@@ -124,6 +124,61 @@ export async function register(env: Bindings, actor: Actor, input: Input) {
   ], { actor, action: 'session.waitlist', subject: session.id, detail: { waitlist: wait } })
   await promote(env, session.id)
   return { id: session.id, outcome: 'waitlisted', waitlist: wait }
+}
+
+export function laterSessions(env: Bindings, source: Row) {
+  const at = now()
+  return all(env, `SELECT s.id, s.title, s.timezone, ${FIRST} AS first FROM beam_sessions s
+    WHERE s.course_id = ? AND s.id <> ? AND s.state = 'scheduled' AND ${FIRST} > ?
+      AND (s.registration_closes_at IS NULL OR s.registration_closes_at > ?) ORDER BY first, s.title`, source.course_id, source.id, Math.max(at, source.first), at)
+}
+
+/** Rebook against the original assignment, keeping its historical registration and attendance. */
+export async function rebook(env: Bindings, actor: Actor, source: Row, attendance: Row, destination: string, allowWaitlist: boolean) {
+  const session = await loadSession(env, destination)
+  insist(session && session.course_id === source.course_id && session.id !== source.id, 'session_not_found', 404)
+  const assignment = await one(env, "SELECT * FROM beam_assignments WHERE id = ? AND status = 'open'", attendance.assignment_id)
+  insist(assignment, 'rebooking_unavailable', 409)
+  insist(await prerequisiteMet(env, assignment), 'prerequisite_incomplete', 409)
+  await sweep(env, destination)
+  const at = now(), registration = newId(), wait = newId()
+  // Recheck the source and destination within the same batch as the seat and waitlist writes.
+  const eligible = `EXISTS (
+    SELECT 1 FROM beam_session_registrations r JOIN beam_attendance t ON t.registration_id = r.id
+      JOIN beam_assignments a ON a.id = r.assignment_id JOIN beam_members l ON l.id = r.learner_id
+      JOIN beam_sessions s ON s.id = ?1 AND s.course_id = r.course_id
+    WHERE t.id = ?2 AND r.id = ?3 AND t.superseded_at IS NULL AND t.status IN ('absent', 'partial')
+      AND r.state = 'registered' AND r.assignment_id = t.assignment_id AND a.status = 'open'
+      AND l.employment <> 'terminated' AND l.erasure_pending = 0 AND l.erased_at IS NULL
+      AND s.state = 'scheduled' AND ${FIRST} > ?4 AND ${FIRST} > ?5
+      AND (s.registration_closes_at IS NULL OR s.registration_closes_at > ?4)
+      AND NOT EXISTS (SELECT 1 FROM beam_session_waitlist w WHERE w.session_id = s.id
+        AND w.learner_id = r.learner_id AND w.state IN ('waiting', 'offered'))
+  )`
+  const sourceParams = [destination, attendance.id, attendance.registration_id, at, source.first] as const
+  const booked = 'EXISTS (SELECT 1 FROM beam_session_registrations WHERE id = ?)'
+  const waiting = 'EXISTS (SELECT 1 FROM beam_session_waitlist WHERE id = ?)'
+  const detail = { from: source.id, to: destination, learner: attendance.learner_id, attendance: attendance.id, assignment: assignment.id }
+  const [, registered, queued, available] = await env.DB.batch<{ eligible: number }>([
+    stmt(env, `UPDATE beam_session_registrations SET state = 'cancelled', ended_at = ?4, end_reason = 'switched'
+      WHERE id = ?3 AND ${eligible} AND ${SEAT_FREE}`, ...sourceParams),
+    stmt(env, `INSERT INTO beam_session_registrations (id, session_id, course_id, learner_id, assignment_id, state, registered_at)
+      SELECT ?, ?, ?, ?, ?, 'registered', ? WHERE changes() = 1`, registration, destination, source.course_id, attendance.learner_id, assignment.id, at),
+    stmt(env, `INSERT INTO beam_session_waitlist (id, session_id, course_id, learner_id, assignment_id, state, joined_at)
+      SELECT ?6, ?1, ?7, ?8, ?9, 'waiting', ?4 WHERE ?10 AND ${eligible} AND NOT ${SEAT_FREE}`,
+      ...sourceParams, wait, source.course_id, attendance.learner_id, assignment.id, allowWaitlist ? 1 : 0),
+    stmt(env, `SELECT ${eligible} AS eligible`, ...sourceParams),
+    event(env, destination, attendance.learner_id, 'registered', { switchedFrom: source.id }, booked, registration),
+    event(env, source.id, attendance.learner_id, 'switched', { to: destination }, booked, registration),
+    event(env, destination, attendance.learner_id, 'waitlisted', { from: source.id }, waiting, wait),
+    stmt(env, `INSERT INTO beam_audit (at, actor, action, subject, detail, via)
+      SELECT ?, ?, 'attendance.rebook', ?, json_set(?, '$.outcome', CASE WHEN ${booked} THEN 'registered' ELSE 'waitlisted' END), ?
+      WHERE ${booked} OR ${waiting}`, at, actor.id, destination, JSON.stringify(detail), registration, auditVia(actor), registration, wait),
+  ])
+  if (registered.meta.changes) return { id: destination, outcome: 'registered', registration }
+  if (queued.meta.changes) return { id: destination, outcome: 'waitlisted', waitlist: wait }
+  insist(!available.results[0]?.eligible, 'session_full', 409)
+  insist(false, 'rebooking_unavailable', 409)
 }
 
 /** Accepting an offer turns the held seat into a registration. */
