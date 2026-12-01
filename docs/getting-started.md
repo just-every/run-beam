@@ -14,10 +14,14 @@ To start Beam again later, run the same line from the same folder, or `cd run-be
 
 `rer dev` installs everything, makes you the owner and prints a link that opens Beam signed in. The link is a key to your copy of Beam: open it on this computer and do not share it.
 
-If you want to choose the owner's email address yourself first, run `npx -y @runeditrun/rer install just-every/run-beam`, then setup from the checkout before `rer dev`:
+If you have a checkout and want to choose the owner's email address, run these
+from its root. The first `rer dev` can take a few minutes to apply migrations,
+warm the app and check owner sign-in with Playwright's headless Chromium.
 
 ```sh
-rer setup --owner-email you@example.com
+rer install
+rer setup --owner-email you@example.com --non-interactive
+rer dev
 ```
 
 ## Finish setup
@@ -27,6 +31,18 @@ The first time you open Beam as the owner you see **Finish setup**. Check the na
 Beam then asks you to **Set up your business**: its name and the **time zone for due dates**. Every due date in Beam is a time in a named time zone, so a deadline of 5:00 pm means 5:00 pm where your team works. You can change both later under **Business settings**.
 
 US time zones are listed first, and daylight saving time is applied for you. **Business settings** also shows **Provider costs (USD)**: Beam itself charges nothing, its automation may not spend (its ceiling is USD 0.00), and your mail provider bills your own account. To give contractors or W-2 staff different training, add a **Worker type** field to the directory and select people by it with an audience under **Automation**; Beam never changes anyone's worker type, pay or eligibility.
+
+## Brand your training portal
+
+At installation, the `APP_NAME` and `PRIMARY_COLOR` answers supply the name in
+the app header and browser title and the initial brand colour. After confirming
+the owner and naming your business, open **Settings → Employee portal theme**
+to change the primary and accent colours, sign-in heading and text, email
+sender display name, logo and favicon. Both colours need at least 4.5:1
+contrast with white text. The theme uses your existing sender mailbox.
+To check the public sign-in page locally, stop `rer dev`, run `rer preview`,
+and open `/signin` at the address in `RER_READY` in a signed-out browser.
+The dev sign-in page uses the local persona picker.
 
 ## Try each role
 

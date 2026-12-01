@@ -9,10 +9,10 @@ rer setup --owner-email you@example.com --non-interactive
 rer dev
 ```
 
-Skip `setup` for a disposable local owner. To choose the mailbox, use the setup
-prompt without `--non-interactive`, `--owner-email`, or a
-private answers file inside the checkout: `--answers exports/answers.json
---non-interactive`. `dev` prints `RER_OPEN`, which opens Beam signed in as the
+Skip `setup` for a disposable local owner. To choose the mailbox, use
+`--owner-email`, the interactive setup prompt, or a private answers file inside
+the checkout (`--answers exports/answers.json --non-interactive`). `dev` prints
+`RER_OPEN`, which opens Beam signed in as the
 owner; `dev --as learner|author|reviewer|manager` prints one for a persona
 (real local members at `<as>@dev.localhost`, defined in `src/dev-personas.ts`).
 No external mail is sent (invitations and sign-in links answer as sent) and no
@@ -31,7 +31,10 @@ rer describe
 
 `verify` builds, typechecks and runs `tests/email-link.mjs` and
 `tests/beam/flows.mjs` (with `agent-flows.mjs`) plus the focused
-`tests/beam/regressions.mjs` checks (`pnpm run test:regressions`). The browser journey runs on release tags and nightly in a disposable fresh
+`tests/beam/regressions.mjs` checks and `test:site`. To check just the adoption
+surfaces against a fresh build, run `rer build`, then use
+`rer run test:regressions -- --only=AUTHOR-005,ORG-007,ORG-009,AUTO-006,OPS-002`.
+`--only` selects checks by their clause prefix. The browser journey runs on release tags and nightly in a disposable fresh
 clone: `BEAM_TEST_CHECKOUT=1 pnpm run test:journey` (it runs setup, dev, build,
 preview, export and import itself). Reset is destructive local cleanup; import
 needs an empty destination. Read `README.md` for the product and
@@ -40,6 +43,12 @@ needs an empty destination. Read `README.md` for the product and
 `rer demo` runs a throwaway signed-in copy with Sierra Lakes Produce's sample data
 (`src/demo.ts`); `DEMO.md` covers it and the hosted demo at
 https://demo.run-beam.com.
+
+[Adapt Beam to your business](README.md#adapt-beam-to-your-business) maps the
+owner settings and course folder to the opt-in Atlas Robotics example. The
+`course.create` form, human API and `beam.course.create` preparation tool accept
+an optional `folder` of up to 80 characters. It is metadata on the course and
+does not change reviewed revisions.
 
 ## Product contract
 
@@ -83,7 +92,10 @@ Rules that hold everywhere:
   commit of the pinned rer release (applied migrations stay out of refreshable source copies:
   an applied migration is never rewritten by a refresh); check with
   `node scripts/edition-authoring/cli.mjs verify-base` and move to a newer Base
-  with `refresh-base`. The `rer` command itself is the pinned
+  with `refresh-base`. For an intentional Beam edit to a recorded copy such as
+  `RUN-LOCALLY.md`, run `node scripts/edition-authoring/cli.mjs adapt-base PATH`
+  before regenerating the lock. `verify-base --offline` checks the copy record
+  inside this checkout. The `rer` command itself is the pinned
   `@runeditrun/rer` package. `edition.json` and `sources.lock.json` declare the
   components; re-run `node scripts/edition-authoring/cli.mjs lock` after
   intentional edits (`verify` checks the lock and the copy record first and
@@ -91,7 +103,8 @@ Rules that hold everywhere:
   preloads Inter, the body face) and is deliberately not in the copy record.
 - `src/site/` — the static run site (`rer build --site`): the desk-approved landing (`landing/`, one month at
   Sierra Lakes Produce; its figures in `landing/records.ts`), Base's Run page and the docs rendered from
-  `docs/*.md` (`docs/`), on the site's own tokens (`public/site/theme.css`) and faces (`public/site/fonts.css`).
+  the pages listed in `docs/site.json` (`docs/`), on the site's own tokens (`public/site/theme.css`) and faces (`public/site/fonts.css`).
+  A `/docs/<slug>` link must name a listed page. Run `rer run test:site` to check the built site and its links.
   The painted bands are `public/site/*.avif|webp`; the vest mark and favicons are in `public/brand/`.
 - `tests/beam/` — `flows.mjs` (one check per clause against the built Worker),
   `journey.mjs` and `restore.mjs` (browser and recovery from a fresh clone),

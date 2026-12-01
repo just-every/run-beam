@@ -44,6 +44,18 @@ export async function estateCheck(f) {
 
   // Catalog details through the course page, then an author builds a course from it as a template.
   const page = async path => await (await h.raw(path, { cookie: cookies.owner })).text()
+  assert.match(await page('/app/courses'), /<input[^>]+name="folder"/)
+  const folder = 'Warehouse equipment'
+  const created = await h.submit('course.create', cookies.author, { title: 'Equipment handover', reviewer: ids.reviewer, folder }, '/app/courses/{id}')
+  const createdId = created.pathname.split('/').pop()
+  assert.equal((await api('author', 'courses')).find(row => row.id === createdId).folder, folder)
+  const byFolder = await page(`/app/courses?${new URLSearchParams({ folder })}`)
+  assert.ok(byFolder.includes('Equipment handover') && !byFolder.includes('Forklift refresher'))
+  const exportResponse = await h.raw('/app/data-export.json', { cookie: cookies.owner })
+  assert.equal(exportResponse.status, 200)
+  const exported = await exportResponse.json()
+  assert.equal(exported.records.beam_courses.rows.find(row => row.id === createdId).folder, folder)
+
   assert.equal((await h.submit('course.catalog', cookies.owner, { course: c.id, folder: 'Warehouse', tags: 'Safety, forklift, safety', objectives: 'Inspect the forks\nReport damage', language: 'en-US', durationMinutes: '20', owner: ids.manager, template: 'true' }, `/app/courses/${c.id}`)).searchParams.get('error'), null)
   const catalog = (await api('owner', `courses/${c.id}`)).catalog
   assert.deepEqual([catalog.folder, catalog.tags, catalog.objectives, catalog.language, catalog.durationMinutes, catalog.owner, catalog.template], ['Warehouse', ['safety', 'forklift'], ['Inspect the forks', 'Report damage'], 'en-US', 20, ids.manager, true])

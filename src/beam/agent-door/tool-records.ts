@@ -69,6 +69,7 @@ export async function nativeSummary(env: Bindings, spec: ToolSpec, args: Record<
     const reviewer = await one(env, 'SELECT id,name FROM beam_members WHERE id=?', args.reviewer)
     insist(reviewer, 'reviewer_not_found', 404)
     items.push(`New draft: ${String(args.title)}`, `Human reviewer: ${reviewer.name}`)
+    if (typeof args.folder === 'string' && args.folder.trim()) items.push(`Catalog folder: ${args.folder.trim()}`)
   }
   if (args.lesson && record?.course) {
     const lesson = await one(env, "SELECT json_extract(l.value,'$.title') AS title FROM beam_courses c,json_each(c.draft_json,'$.lessons') l WHERE c.id=? AND json_extract(l.value,'$.id')=?", record.course, args.lesson)

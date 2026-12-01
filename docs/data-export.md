@@ -12,6 +12,8 @@ their stored values; fields ending in `_id` join those IDs. Embedded JSON fields
 (such as draft content and assessment rules) remain JSON strings and can be
 parsed independently. Integer timestamps are Unix milliseconds; calendar-day
 strings and named IANA time zones retain their stored meaning. Null means absent.
+Course categories are in `records.beam_courses.rows`. Each row carries its
+`folder` and JSON-encoded `tags` alongside the course ID and title.
 
 The inventory covers the directory and teams; every course draft, published and
 superseded revision, lesson, source version and assessment rule; paths and

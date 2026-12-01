@@ -31,8 +31,12 @@ CLI cannot download Node or pnpm directly but the npm registry is reachable.
 
 ```sh
 rer() {
-  npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 \
-    --package=@runeditrun/rer -- rer "$@"
+  if [ -x node_modules/.bin/rer ]; then
+    npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 -- pnpm exec rer "$@"
+  else
+    npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 \
+      --package=@runeditrun/rer -- rer "$@"
+  fi
 }
 ```
 
@@ -50,11 +54,17 @@ rer setup --owner-email you@example.com --non-interactive
 ```
 
 `setup` builds the app, applies every local migration and claims the first
-owner; it exits with nothing running. Use the setup prompt instead of `--owner-email` to enter
+owner. On success it prints `RER_SETUP_READY` and stops its temporary server.
+Use the setup prompt instead of `--owner-email` to enter
 the real owner mailbox, or pass a private mode-0600 answers file inside the
 checkout: `rer setup --answers exports/answers.json --non-interactive`
 with `{"OWNER_EMAIL":"you@example.com"}`. No external email is sent; nothing
 needs a provider account.
+
+If `setup` fails at shutdown with “Your application is running locally failed”
+after “First owner claimed,” start `rer dev` and confirm the owner and branding.
+Some Linux containers leave exited children unreaped. For a clean setup exit in
+those containers, run with a child-reaping init (for example, Docker's `--init`).
 
 Allow a few minutes for the first launch. Beam applies its local migrations,
 warms the app and may download Playwright's headless Chromium to check the owner
@@ -94,6 +104,25 @@ owner with `rer signin`, follow the [deployment guide](OPERATIONS.md#deployment)
 Pins: Node 22.20.0
 and pnpm 10.12.4, selected automatically. `RUN-LOCALLY.md` and
 `SEED-COMMAND-CONTRACT.md` hold the full command and state contract.
+
+## Adapt Beam to your business
+
+- **Installation name and colour.** Supply `APP_NAME` and `PRIMARY_COLOR`
+  (six-digit hex) in the private setup answers. Setup writes `src/branding.json`
+  before building the app. Use a separate checkout to try a customer brand and
+  keep the seed's default branding in the shared branch.
+- **Workplace identity and wording.** Confirm the owner at `/setup` and enter
+  the business name and time zone. Under **Settings → Employee portal theme**,
+  set accessible colours, sign-in wording and the mail sender display name.
+- **Course categories.** Set **Folder** on a new course. **Courses** lists and
+  filters it, the learner catalog calls it **Subject**, and **Settings → Data
+  export** includes it in every course record.
+- **Assignment exceptions.** Under **Settings → Deferrals and exemptions**,
+  choose how long exceptions may last and whether team managers can grant an
+  exemption.
+
+[Atlas Robotics](examples/atlas-robotics/README.md) walks through those settings
+in a fresh local Beam installation.
 
 ## What a person can do
 
