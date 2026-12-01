@@ -24,7 +24,7 @@ import { accommodations } from '../timing'
 import { listCourses } from '../courses'
 import { all, BeamError } from '../core'
 import { listProposals } from '../agent-work'
-import { assignmentView } from '../learning'
+import { assignmentView, lessonVideoCheckpoints } from '../learning'
 import { acknowledgmentList } from '../acknowledgments'
 import { acknowledgmentCard } from './acknowledgments'
 import { reminderMessages } from '../plans'
@@ -129,7 +129,7 @@ export async function learnOverview(env: Bindings, actor: Actor, id: string, url
 ${view.dueExceptions.length ? h`<p class="muted">${view.dueExceptions.map(change => t(actor, 'Due date moved from {date} by {name}: {reason}', { date: when(change.previousDueAt, a.timezone, zone, actor.locale), name: change.approvedByName, reason: change.reason })).join(' · ')}</p>` : ''}
 ${view.blocked ? h`<p class="flash">${t(actor, 'Complete the prerequisite course first; your manager can see this requirement.')}</p>` : ''}
 ${resetNotice}${exceptionNotice(view, a, zone, actor.locale)}${a.status === 'open' ? accessBanner(view.access, zone, actor.locale) : ''}
-${launchable && !view.blocked && resume ? h`<p><a class="button" href="${resume}">${view.lessons.some(lesson => lesson.completed) ? t(actor, 'Resume') : t(actor, 'Start')}</a></p>` : ''}
+${launchable && !view.blocked && resume ? h`<p><a class="button" href="${resume}">${view.learningStarted ? t(actor, 'Resume') : t(actor, 'Start')}</a></p>` : ''}
 ${completion}${view.microlearning ? card('Five-day microlearning', h`<p>Short, source-cited modules spaced through your work window. Formative replies never replace the required assessment.</p><p><a href="/app/learn/${id}/sequence">Open five-day sequence</a></p>`) : ''}${learnerXapi(view.xapiActivities, id, launchable && !view.blocked && a.learner === actor.id && !actor.viewAs)}${learnerPackages(view.packages, id, launchable && !view.blocked && a.learner === actor.id && !actor.viewAs)}${view.externalTools.length ? card(t(actor, 'External learning tools'), h`${view.externalTools.map(tool => h`<div><h3>${tool.title}</h3><p>${tool.passed ? t(actor, 'Required grade received') : t(actor, 'Required grade: {percent}%', { percent: localeNumber(actor, tool.passPercent) })}. ${t(actor, 'Native lessons and assessment are still required.')}</p>${launchable && !view.blocked && a.learner === actor.id && !actor.viewAs ? h`<form method="post" action="/app/lti/launch">${hidden('assignment', id)}${hidden('resource', tool.resource)}<button type="submit">${t(actor, 'Open {title}', { title: tool.title })}</button></form>` : ''}</div>`)}${launchable && !view.blocked && a.learner === actor.id && !actor.viewAs ? form('lti.reconcile', `/app/learn/${id}`, [hidden('assignment', id)], t(actor, 'Check external results'), { secondary: true }) : ''}`) : ''}
 <div class="${view.lessons.length ? 'split' : 'stack'}">${lessons}<div class="stack">${moved}${feedbackCard}${quiz}${surveyCard(id, view, actor)}${practical}${attendance}${practiceCard}${tutor}${attempts}${history}${access}${blockers}${manage}${exceptions}</div></div>`
   const response = page(a.courseTitle, actor, body, { current: '/app/learning', url })
@@ -153,8 +153,16 @@ export async function lessonPage(env: Bindings, actor: Actor, id: string, lesson
   const action = view.assignment.status === 'open' && view.assignment.learner === actor.id && !view.blocked
     ? learningSave(actor, form('lesson.complete', next ? `/app/learn/${id}/lessons/${next.id}` : `/app/learn/${id}`, [hidden('assignment', id), hidden('lesson', lesson.id), hidden('submission', crypto.randomUUID())], lesson.completed ? (next ? t(actor, 'Next lesson') : t(actor, 'Back to course')) : next ? t(actor, 'Mark done and continue') : t(actor, 'Mark done')), actor.locale === 'es-US' ? `Guardado en Beam: ${view.lessons.filter(item => item.completed).length} de ${view.lessons.length} lecciones completadas.` : `Saved on Beam: ${view.lessons.filter(item => item.completed).length} of ${view.lessons.length} lessons done.`)
     : ''
-  const body = h`${backLink(`/app/learn/${id}`, view.assignment.courseTitle)}<p class="muted">${t(actor, 'Lesson {n} of {total}', { n: index + 1, total: view.lessons.length })}</p><h1>${lesson.title}</h1><article class="card lesson-card"><p class="muted lesson-label">${t(actor, 'Lesson reading')}</p><div class="lesson-body">${await courseLanguageNote(env, actor, view.assignment.revision)}${lessonText(lesson.body, { lead: true })}${renderBlocks(lesson.blocks, (await embedPolicy(env)).hosts, actor.locale)}</div></article>${sources}${action}${view.assignment.learner === actor.id && !actor.viewAs ? h`${feedbackForm(id, lessonId, `/app/learn/${id}/lessons/${lessonId}`, actor.locale)}<p><a href="/app/discussions/${view.assignment.course}?lesson=${lessonId}">${t(actor, 'Ask about this lesson or discuss it')}</a></p>` : ''}`
-  return mediaPage(env, learningSavePage(page(lesson.title, actor, body, { current: '/app/learning', url, script: action ? '/app/learning-connectivity.js' : undefined })))
+  const ownLesson = view.assignment.learner === actor.id && !actor.viewAs
+  const videoAllowed = !view.blocked && ['open', 'completed'].includes(view.assignment.status)
+  const checkpoints = ownLesson && videoAllowed && view.assignment.status === 'open' && lesson.blocks?.some(block => block.kind === 'video')
+    ? await lessonVideoCheckpoints(env, id, lessonId) : undefined
+  const video = ownLesson ? videoAllowed ? { assignment: id, lesson: lessonId, resets: view.resets.length, checkpoints } : null : undefined
+  const body = h`${backLink(`/app/learn/${id}`, view.assignment.courseTitle)}<p class="muted">${t(actor, 'Lesson {n} of {total}', { n: index + 1, total: view.lessons.length })}</p><h1>${lesson.title}</h1><article class="card lesson-card"><p class="muted lesson-label">${t(actor, 'Lesson reading')}</p><div class="lesson-body">${await courseLanguageNote(env, actor, view.assignment.revision)}${lessonText(lesson.body, { lead: true })}${renderBlocks(lesson.blocks, (await embedPolicy(env)).hosts, actor.locale, undefined, video)}</div></article>${sources}${action}${ownLesson ? h`${feedbackForm(id, lessonId, `/app/learn/${id}/lessons/${lessonId}`, actor.locale)}<p><a href="/app/discussions/${view.assignment.course}?lesson=${lessonId}">${t(actor, 'Ask about this lesson or discuss it')}</a></p>` : ''}`
+  const scripts = []
+  if (action) scripts.push('/app/learning-connectivity.js')
+  if (checkpoints) scripts.push('/beam-video-checkpoint.js')
+  return mediaPage(env, learningSavePage(page(lesson.title, actor, body, { current: '/app/learning', url, script: scripts })))
 }
 
 export async function quizPage(env: Bindings, actor: Actor, id: string, url: URL) {

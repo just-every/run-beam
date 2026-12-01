@@ -75,6 +75,7 @@ export const LEARNING_INVENTORY = {
   beam_assignment_moves: 'id, assignment_id, from_assignment, from_revision, to_revision, assessment, carried_lessons, reopened_lessons, voided_attempts, moved_by, moved_at',
   beam_assignment_resets: 'id, assignment_id, reset_by, reason, reset_at, extra_attempts, kind',
   beam_lesson_progress: 'assignment_id, lesson_revision_id, completed_at',
+  beam_video_checkpoints: 'assignment_id, lesson_revision_id, block_position, position_ms',
   beam_lesson_progress_history: 'reset_id, assignment_id, lesson_revision_id, completed_at',
   beam_attempts: 'id, assignment_id, assessment_revision_id, kind, number, submitted_at, score, max_score, passed, scoring_rule, retry_decision, state, evidence_text, attachment_id, reset_id, started_at, closed_at, close_reason, time_limit_minutes, extra_minutes, accommodation_json, question_ids_json',
   beam_responses: 'attempt_id, question_id, answer_json, correct, weight, points',

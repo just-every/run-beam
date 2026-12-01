@@ -39,20 +39,36 @@ export async function store(env: Bindings, file: { filename: string; bytes: Uint
   return { filename: file.filename, mediaType, size: file.bytes.length, sha256 }
 }
 
-export async function serve(env: Bindings, file: Stored, { download = false } = {}): Promise<Response> {
+export async function serve(env: Bindings, file: Stored, { download = false, range = null }: { download?: boolean; range?: string | null } = {}): Promise<Response> {
   await assertMicrosoftFile(env, file.sha256)
   const object = await env.FILES.get(`sha256/${file.sha256}`)
   insist(object, 'file_missing', 503)
   const bytes = new Uint8Array(await object.arrayBuffer())
   insist(bytes.length === file.size && await sha256Hex(bytes) === file.sha256, 'file_integrity', 503)
   const inline = !download && INLINE.has(file.mediaType)
-  return new Response(bytes, {
-    headers: {
-      'content-type': inline ? (file.mediaType === 'text/plain' ? 'text/plain; charset=utf-8' : file.mediaType) : 'application/octet-stream',
-      'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
-      'content-security-policy': "sandbox; default-src 'none'; img-src 'self'; media-src 'self'",
-      'x-content-type-options': 'nosniff',
-      'cache-control': 'private, no-store',
-    },
+  const headers = new Headers({
+    'content-type': inline ? (file.mediaType === 'text/plain' ? 'text/plain; charset=utf-8' : file.mediaType) : 'application/octet-stream',
+    'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+    'content-security-policy': "sandbox; default-src 'none'; img-src 'self'; media-src 'self'",
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'private, no-store',
   })
+  // Native video seeking uses a single byte range. Verify the original before serving a slice.
+  if (inline && file.mediaType.startsWith('video/')) {
+    headers.set('accept-ranges', 'bytes')
+    const match = range?.match(/^bytes=(\d*)-(\d*)$/)
+    if (match && (match[1] || match[2])) {
+      const start = match[1] ? Number(match[1]) : Math.max(0, bytes.length - Number(match[2]))
+      const end = match[1] && match[2] ? Math.min(bytes.length - 1, Number(match[2])) : bytes.length - 1
+      if (start >= bytes.length || end < start) {
+        headers.set('content-range', `bytes */${bytes.length}`)
+        return new Response(null, { status: 416, headers })
+      }
+      headers.set('content-range', `bytes ${start}-${end}/${bytes.length}`)
+      headers.set('content-length', String(end - start + 1))
+      return new Response(bytes.subarray(start, end + 1), { status: 206, headers })
+    }
+    headers.set('content-length', String(bytes.length))
+  }
+  return new Response(bytes, { headers })
 }
