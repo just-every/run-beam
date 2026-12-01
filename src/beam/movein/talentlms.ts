@@ -10,7 +10,7 @@ export async function importedHistory(env: Bindings, actor: Actor) {
   requireRole(actor, 'manager')
   // A manager reads and reviews imported completions of their teams' people (ORG-004).
   return (await all(env, 'SELECT id, kind, payload, revision FROM beam_imported_history ORDER BY kind, id')).map(row => ({ id: row.id, kind: row.kind, revision: row.revision, ...JSON.parse(row.payload) }))
-    .filter(row => row.kind !== 'completion' || !row.member || inScope(actor, row.member))
+    .filter(row => row.kind !== 'completion' || (row.member ? inScope(actor, row.member) : actor.owner || row.source !== 'Trainual'))
 }
 
 /** A later decision on imported evidence: a manager records that it was reviewed. Undo keeps such rows. */
@@ -20,6 +20,7 @@ export async function acceptHistory(env: Bindings, actor: Actor, input: Input) {
   insist(row, 'history_not_found', 404)
   const payload = JSON.parse(row.payload)
   if (payload.member) requireLearnerScope(actor, payload.member)
+  else insist(actor.owner || payload.source !== 'Trainual', 'history_not_found', 404)
   insist(!payload.accepted, 'history_already_accepted', 409)
   payload.accepted = { by: actor.id, at: now(), note: input.text('note', { max: 1000 }) }
   const revision = newId()

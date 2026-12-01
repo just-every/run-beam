@@ -5,6 +5,7 @@ import { canonicalJson, sha256, type Json, type SourceRecord, type ParsedRecord,
 import type { ImportDoorSource } from '../../modules/import-kit/src/door/types'
 import { BeamError, all, insist } from '../core'
 import { readCsv, readXlsx, type Table } from './tables'
+import { importIdentityGuard } from './identity'
 
 export const mappingVersion = 'talentlms-records-1'
 const HEADERS = {
@@ -50,23 +51,17 @@ function decodeFile(value: any): KitFile {
   return { filename: value.filename, bytes }
 }
 
-export async function talentLmsSource(env: Bindings, ownerPrincipalId: string): Promise<ImportDoorSource> {
+export async function talentLmsSource(env: Bindings, ownerPrincipalId: string): Promise<ImportDoorSource & {format: 'json'}> {
   const [people, nativeCourses] = await Promise.all([
     all<{id: string; email: string}>(env, 'SELECT id, email FROM beam_members'),
     all<{id: string}>(env, 'SELECT id FROM beam_courses'),
   ])
-  const erased = new Set((await all<{digest:string}>(env, 'SELECT digest FROM beam_erasure_tombstones')).map(row => row.digest))
-  const portability = await all<{source_identity:string}>(env, 'SELECT source_identity FROM rer_portability_state WHERE id=1')
-  const refuse = (value: unknown): void => {
-    if (typeof value === 'string') {
-      insist(!erased.has(sha256(`${portability[0]?.source_identity}\0identity\0${value.trim().toLowerCase()}`)), 'erased_identity', 409)
-    } else if (Array.isArray(value)) value.forEach(refuse)
-    else if (value && typeof value === 'object') Object.values(value).forEach(refuse)
-  }
+  const refuse = await importIdentityGuard(env)
   const members = new Map(people.map(member => [member.email, member.id]))
   const beamCourses = new Set(nativeCourses.map(course => course.id))
   let active: ImportMapping | undefined
   return {
+    format: 'json',
     ownerPrincipalId,
     mapping: { version: mappingVersion, map(source) { insist(active, 'source_not_parsed'); return active.map(source) } },
     parse(value: Json): ParsedRecord[] {
