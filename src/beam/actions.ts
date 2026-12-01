@@ -76,10 +76,10 @@ import { grantAuditor, revokeAuditor } from './auditors'
 import { correctAudit } from './audit'
 import { replyToAnnouncement, sendAnnouncement } from './announcements'
 import { archiveCourse, cloneCourse, reinstateCourse, retagCourses, retireCourse, setCatalog } from './estate'
-import { createCourse, decideRevision, moveLesson, removeLesson, removeQuestion, saveAssessment, saveAttendance, saveDetails, saveLesson, saveQuestion, saveSurvey, submitForReview } from './courses'
+import { createCourse, decideRevision, moveLesson, removeLesson, removeQuestion, saveAssessment, saveAttendance, saveDetails, saveLesson, saveQuestion, saveScormAlternative, saveSurvey, submitForReview } from './courses'
 import { restoreRevision } from './history'
 import type { Input } from './input'
-import { completeLesson, decidePractical, gradeQuiz, saveQuizAnswers, startQuiz, submitPractical, submitQuiz } from './learning'
+import { chooseScormRoute, completeLesson, decidePractical, gradeQuiz, saveQuizAnswers, startQuiz, submitPractical, submitQuiz } from './learning'
 import { decideNotice, decideProposal, proposeDraft } from './maintenance'
 import { proposeImpact } from './impact'
 import { acceptHistory } from './movein/talentlms'
@@ -128,6 +128,7 @@ export const actions: Record<string, Handler> = {
   'course.sequence': saveSequence, 'sequence.answer': sequenceAnswer, 'sequence.pause': sequencePause,
   'xapi.connect': connectLrs, 'xapi.activity': createXapiActivity, 'xapi.revoke': revokeXapi, 'xapi.remove': removeXapiActivity, 'xapi.launch': launchXapi,
   'package.import': importPackage, 'package.remove': removePackage, 'package.launch': launchPackage, 'package.runtime': saveRuntime,
+  'package.alternative': saveScormAlternative, 'package.route': chooseScormRoute,
   'lti.register': registerLti, 'lti.keys': rotateLtiKeys, 'lti.revoke': revokeLti,
   'lti.platform.rotate': rotateLtiPlatform, 'lti.deep-link': deepLinkLti, 'lti.attach': attachLti, 'lti.launch': launchLti, 'lti.reconcile': reconcileLti,
   'language.change': setMyLanguage,

@@ -1,3 +1,4 @@
+import { assignmentLessonCounts } from './packages/alternatives'
 // LIVE-003: attendance on a session's roster. The session's named instructor or whoever schedules it records, for each
 // registered learner once the session has begun: attended (all scheduled minutes), partial (the minutes attended) or
 // absent, a completion decision, a note and optional evidence. Nobody records their own attendance. The learner and their
@@ -94,7 +95,7 @@ export async function roster(env: Bindings, actor: Actor, id: string) {
   const session = await rosterSession(env, actor, id)
   const people = await all(env, `SELECT r.id AS registration, r.state AS registrationState, r.learner_id AS learner, m.name AS learnerName, r.assignment_id AS assignment, a.status AS assignmentStatus, cr.number AS revisionNumber, cr.attendance_percent AS attendancePercent,
       (m.employment <> 'terminated' AND m.erasure_pending = 0 AND m.erased_at IS NULL) AS active,
-      (SELECT COUNT(*) FROM beam_lesson_progress p WHERE p.assignment_id = a.id) AS lessonsDone, (SELECT COUNT(*) FROM beam_lesson_revisions l WHERE l.course_revision_id = a.course_revision_id) AS lessonsTotal,
+      ${assignmentLessonCounts('cr')},
       (SELECT k.id FROM beam_completions k WHERE k.assignment_id = a.id) AS completion
     FROM beam_session_registrations r JOIN beam_members m ON m.id = r.learner_id JOIN beam_assignments a ON a.id = r.assignment_id JOIN beam_course_revisions cr ON cr.id = a.course_revision_id
     WHERE r.session_id = ? AND (r.state = 'registered' OR (

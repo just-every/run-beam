@@ -784,6 +784,12 @@
       "name": "0129_beam_revision_refreshers.sql",
       "sha256": "29fe11fac3291c8cc2f7342618ad5b37c9bdfa229a882b3b2ed3ba0f3154ccf5",
       "sql": "-- A publication can assign a subset of a fixed native quiz and carry forward\n-- unchanged lesson progress from an exact earlier completion.\nALTER TABLE beam_assignments ADD COLUMN refresher_json TEXT;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0130_beam_scorm_alternatives.sql",
+      "sha256": "2d0933fb87f369b590aff3a5176fca2f8bc760a3bac0ba8e84db0bd7b8d732fc",
+      "sql": "ALTER TABLE beam_course_revisions ADD COLUMN scorm_alternatives_json TEXT;\nALTER TABLE beam_assignments ADD COLUMN scorm_route TEXT CHECK (scorm_route IN ('scorm', 'native_alternative'));\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

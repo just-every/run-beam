@@ -135,6 +135,34 @@ export async function isolatedXapiArchiveCheck() {
     const packageCompletion = (await f.view(pkg.assignment)).completion.id
     const preview = await f.api('owner', 'package.launch', { package: pkg.package, preview: true })
     assert.equal((await f.h.raw(`/beam-package/${preview.id}/index.html`)).status, 200)
+
+    const alternate = await preparePackage(f, '2004-4', { multi: true, title: 'Archive native substitution' })
+    let draftVersion = alternate.draftVersion
+    const edit = async (action, fields) => {
+      const result = await f.api('author', action, { course: alternate.id, draftVersion, ...fields })
+      draftVersion = result.draftVersion
+      return result
+    }
+    const native = await edit('course.lesson', { title: 'Native cold chain procedure', body: 'Check and record the cold-room temperature.', sources: [] })
+    await edit('package.alternative', { package: alternate.package, sco: 'one', barrier: 'The check requires a mouse.', lessons: [native.draft.lessons[0].id] })
+    await edit('course.question', { prompt: 'Should you record the temperature?', choices: 'Yes\nNo', correct: '1' })
+    await edit('course.assessment', { passPercent: 100, maxAttempts: 2 })
+    const alternateRevision = (await edit('course.submit', {})).id
+    await f.publish(alternateRevision, { scormAlternativesApproved: 'true' })
+    const alternateAssignment = await f.assign(alternate)
+    await f.api('learner', 'package.route', { assignment: alternateAssignment, route: 'native_alternative' })
+    const launchSecond = status => f.api('learner', 'package.launch', { package: alternate.package, assignment: alternateAssignment, sco: 'two' }, status)
+    assert.equal((await launchSecond(409)).error, 'sco_prerequisite_incomplete')
+    await f.lessons(alternateAssignment)
+    const question = (await f.view(alternateAssignment)).quiz.questions[0]
+    await f.api('learner', 'quiz.submit', { assignment: alternateAssignment, [`q_${question.id}`]: ['1'] })
+    assert.equal((await launchSecond(409)).error, 'sco_prerequisite_incomplete')
+    await f.api('learner', 'quiz.submit', { assignment: alternateAssignment, [`q_${question.id}`]: ['0'] })
+    assert.equal((await f.view(alternateAssignment)).completion, null, 'an unflagged SCORM activity still gates completion')
+    const second = await launchSecond(200)
+    await f.api('learner', 'package.runtime', { session: second.id, version: 0, event: 'terminate', values: { 'cmi.completion_status': 'completed', 'cmi.success_status': 'passed' } })
+    assert.equal((await f.view(alternateAssignment)).completion.scormRoute, 'native_alternative')
+
     const cmi5 = await f.api('owner', 'course.create', { title: 'cmi5 archive custody', reviewer: f.ids.reviewer })
     const admitted = await f.api('owner', 'package.import', { course: cmi5.id, draftVersion: 1, connection: c.connection, consent: true, licence: 'owned', licenceEvidence: 'Original CC0 AU', file: file('cmi5.zip', cmi5Package()) })
     const cmi5Revision = (await f.api('owner', 'course.submit', { course: cmi5.id, draftVersion: admitted.draftVersion })).id
@@ -148,6 +176,6 @@ export async function isolatedXapiArchiveCheck() {
     const stateUrl = new URL(asset.searchParams.get('endpoint') + 'activities/state')
     for (const [key, value] of Object.entries({ stateId: 'bookmark', activityId: asset.searchParams.get('activityId'), agent: asset.searchParams.get('actor'), registration: cmi5Session.registration })) stateUrl.searchParams.set(key, value)
     assert.equal((await f.h.fetch(stateUrl.pathname + stateUrl.search, { method: 'PUT', headers: { authorization: `Basic ${credential['auth-token']}`, 'x-experience-api-version': '1.0.3', 'content-type': 'application/json', 'if-none-match': '*' }, body: '{"place":"temperature-check"}' })).status, 204)
-    await packageArchiveCheck(f, { cmi5Assignment, cmi5Fetch, cmi5Credential: credential['auth-token'], packageAssignment: pkg.assignment, packageSession: preview.id, xapiAssignment: c.assignment, xapiConnection: c.connection, xapiActivity: c.activity, xapiStatement: statement.id, completion, packageCompletion })
+    await packageArchiveCheck(f, { cmi5Assignment, cmi5Fetch, cmi5Credential: credential['auth-token'], packageAssignment: pkg.assignment, packageSession: preview.id, alternateAssignment, alternateRevision, xapiAssignment: c.assignment, xapiConnection: c.connection, xapiActivity: c.activity, xapiStatement: statement.id, completion, packageCompletion })
   } finally { await f.h.close() }
 }

@@ -1,3 +1,4 @@
+import { scormAlternativeBrowserCheck } from './scorm-alternative-browser.mjs'
 import { accessBrowserCheck } from './access-browser.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
@@ -13,7 +14,7 @@ const evidence = process.env.BEAM_EVIDENCE_DIR || 'test-results'
 await mkdir(evidence, { recursive: true })
 let browser
 try {
-  browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
+  browser = await chromium.launch({ ...(process.env.BEAM_BROWSER_EXECUTABLE ? { executablePath: process.env.BEAM_BROWSER_EXECUTABLE } : {}), headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
   for (const width of [1440, 390]) {
     const contexts = []
     async function as(role) {
@@ -28,6 +29,11 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${name}: horizontal overflow at ${width}`)
       await page.evaluate(() => window.scrollTo(0, 0))
       await page.screenshot({ path: join(evidence, `${width}-package-${name}.png`), fullPage: true })
+    }
+    if (!process.argv.includes('--only=1.2')) await scormAlternativeBrowserCheck(f, as, width)
+    if (process.argv.includes('--only=alternative')) {
+      for (const context of contexts) await context.close()
+      continue
     }
     const owner = await as('owner')
     await owner.goto(`${f.h.origin}/app/courses`)

@@ -270,8 +270,6 @@ export async function renewalNoticeArchiveCheck(f, rule) {
 // authority do not. Call once with a combined SCORM/xAPI fixture, or omit the
 // xAPI fields for a package-only qualification. Fixtures are created through
 // the existing public package and xAPI HTTP doors by the caller.
-// expected: { packageAssignment?, packageSession?, xapiAssignment?,
-//             xapiConnection?, xapiActivity?, xapiStatement?, completion? }
 export async function packageArchiveCheck(f, expected) {
   // Archive import may allocate different SQLite rowids; compare complete records by stable content.
   const stable = rows => [...rows].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
@@ -285,8 +283,9 @@ export async function packageArchiveCheck(f, expected) {
   if (expected.completion) assert.ok(source.beam_completions.some(row => row.id === expected.completion))
   const packageEvidence = expected.packageAssignment ? await f.api('owner', `package-evidence/${expected.packageAssignment}`) : null
   const xapiEvidence = expected.xapiAssignment ? await f.api('owner', `xapi-evidence/${expected.xapiAssignment}`) : null
-  const assignments = [...new Set([expected.packageAssignment, expected.xapiAssignment, expected.cmi5Assignment].filter(Boolean))]
+  const assignments = [...new Set([expected.packageAssignment, expected.xapiAssignment, expected.cmi5Assignment, expected.alternateAssignment].filter(Boolean))]
   const completions = new Map(await Promise.all(assignments.map(async id => [id, (await f.api('owner', `assignments/${id}`)).completion])))
+  const alternatives = expected.alternateRevision ? (await f.api('owner', `revisions/${expected.alternateRevision}`)).scormAlternatives : null
   const scratch = await mkdtemp(join(tmpdir(), 'beam-package-archive-'))
   try {
     const archive = join(scratch, 'packages.rer'), legacy = join(scratch, 'legacy-packages.rer')
@@ -343,6 +342,15 @@ export async function packageArchiveCheck(f, expected) {
         }
         for (const assignment of assignments) assert.deepEqual((await target.api(`assignments/${assignment}`, owner)).completion, completions.get(assignment), 'restored native completion keeps its exact revision and evidence')
         const exported = await target.raw('/app/data-export.json', { cookie: owner }).then(response => response.json())
+        if (alternatives) {
+          const restored = await target.api(`assignments/${expected.alternateAssignment}`, owner)
+          assert.equal(restored.scormRoute, 'native_alternative')
+          assert.deepEqual(restored.scormAlternatives, alternatives)
+          const assignment = exported.records.beam_assignments.rows.find(row => row.id === expected.alternateAssignment)
+          const revision = exported.records.beam_course_revisions.rows.find(row => row.id === expected.alternateRevision)
+          assert.equal(assignment.scorm_route, restored.scormRoute)
+          assert.deepEqual(JSON.parse(revision.scorm_alternatives_json), alternatives)
+        }
         for (const pkg of source.beam_packages.filter(row => !row.export_restriction)) {
           const original = exported.files.find(item => item.id === pkg.id)
           assert.ok(original, 'restored package originals remain in learning-data export')

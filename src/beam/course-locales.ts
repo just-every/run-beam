@@ -19,9 +19,11 @@ async function translation(env: Bindings, actor: Actor, id: string) {
   return row
 }
 export async function currentLocaleBase(env: Bindings, course: string, base: string) {
-  insist(await one(env, `SELECT 1 FROM beam_courses c JOIN beam_course_revisions r ON r.id=c.published_revision_id
+  const revision = await one(env, `SELECT r.scorm_alternatives_json FROM beam_courses c JOIN beam_course_revisions r ON r.id=c.published_revision_id
     WHERE c.id=? AND r.id=? AND c.retired_at IS NULL
-    AND NOT EXISTS(SELECT 1 FROM beam_course_locales l WHERE l.revision_id=r.id)`, course, base), 'locale_base_changed', 409)
+    AND NOT EXISTS(SELECT 1 FROM beam_course_locales l WHERE l.revision_id=r.id)`, course, base)
+  insist(revision, 'locale_base_changed', 409)
+  insist(!revision.scorm_alternatives_json, 'scorm_alternative_locale_unavailable', 409)
   insist(!await one(env, `SELECT 1 FROM beam_lesson_revisions l,json_each(l.source_version_ids) cite
     JOIN beam_source_versions original ON original.id=cite.value
     WHERE l.course_revision_id=? AND EXISTS(SELECT 1 FROM beam_source_versions newer WHERE newer.source_id=original.source_id AND newer.number>original.number) LIMIT 1`, base), 'locale_sources_changed', 409)
