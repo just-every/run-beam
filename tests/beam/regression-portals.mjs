@@ -219,7 +219,7 @@ export async function enterprisePortalsCheck(f) {
   assert.equal((await h.raw(`/api/beam/portal/${customer.id}/report.csv`, { cookie: partnerCookie })).status, 404)
   await call(partner, 'roster', externalCookie, undefined, 403)
   // An external account gains no employee member or authority, even after a portal grant.
-  for (const path of ['/app', '/app/people', '/app/learning', '/app/reports.csv', '/app/reports.xlsx', '/app/audit.csv', `/app/certificates/${enrolled.id}.pdf`, `/app/files/source/${c.revision}`,
+  for (const path of ['/app', '/app/people', '/app/people.xlsx', '/app/learning', '/app/reports.csv', '/app/reports.xlsx', '/app/audit.csv', `/app/certificates/${enrolled.id}.pdf`, `/app/files/source/${c.revision}`,
     '/api/beam/me', '/api/beam/people', '/api/beam/directory', '/api/beam/report', '/api/beam/sources', '/api/beam/courses', `/api/beam/revisions/${c.revision}`, `/api/beam/assignments/${enrolled.id}`, '/api/beam/records/me', '/api/beam/units', '/api/beam/roles', '/api/beam/audit', '/api/beam/data-export']) {
     const response = await h.raw(path, { cookie: externalCookie })
     assert.ok([403, 404].includes(response.status), `${path}: ${response.status}`)

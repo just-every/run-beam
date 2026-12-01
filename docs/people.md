@@ -18,6 +18,16 @@ Open **People** and use **Invite a staff member**: enter their **Name** and **Em
 
 To change someone's roles later, open their roles in the **People** table, tick the ones they need and press **Save roles**.
 
+## Add a directory field
+
+As the owner, go to **People → Directory fields → Add or change a field** and enter a label such as **Clinical specialty**. Managers can see it for their teams only if you enable **Managers may read it for people in their teams**. Learning administrators can see it for the people in their units.
+
+To set the field as you add someone, use a roster with a column headed by the field label. Create any teams named in the file first, then check the column mapping in the preview. To set a value after an invitation or clear it later, open the person's record from **People** and use **Edit directory**. A blank cell in a roster leaves a saved value in place.
+
+**Search people** matches names, work emails, visible employee IDs and visible custom field values. For example, search `sports rehab` to find people whose clinical specialty is `Sports rehabilitation`. The owner can select **Download people (Excel)** for the matching employees. The file contains each employee's ID, name, work email and a column for each custom field, headed for example `Directory field: Clinical specialty`.
+
+To import this workbook, create the corresponding custom fields in the destination first. The roster preview matches the workbook's custom headings by their exact labels and shows which columns will be ignored. Open **Column mapping** to change those choices before applying.
+
 ## Import a roster
 
 Under **Import a roster** on **People**, upload a CSV or XLSX file with a header row; each row needs a work email or an

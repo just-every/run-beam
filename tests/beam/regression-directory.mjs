@@ -7,7 +7,7 @@ import { file } from './harness.mjs'
 // their learning kept; a conflicting external id is held until resolved; history is kept; field visibility follows
 // ct's 08:48Z rule; the audit never stores a mobile number or custom value; a custom role reaches a directory location.
 export async function directoryCheck(f) {
-  const { api, h, cookies, ids, course, assign } = f
+  const { api, h, cookies, ids, course, assign, request } = f
   const csv = rows => rows.map(row => row.map(cell => /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell).join(',')).join('\r\n')
   const roster = lines => api('owner', 'people.import', { file: file('roster.csv', csv([['Employee ID', 'Name', 'Preferred name', 'Email', 'Mobile', 'Language', 'Employment', 'Manager employee ID', 'Role', 'Department', 'Location', 'Hire date', 'Team', 'Uniform size'], ...lines]), 'text/csv') })
   const uniform = (await api('owner', 'person.field', { label: 'Uniform size' })).id
@@ -35,8 +35,37 @@ export async function directoryCheck(f) {
   // their whole record; someone outside their teams reads nothing.
   const managed = await api('manager', `directory/${ids.learner}`)
   assert.deepEqual([managed.person.employeeId, managed.person.location, managed.person.jobRole, 'mobile' in managed.person, 'hireDate' in managed.person, managed.person.custom, 'history' in managed], ['E100', 'Austin, TX', 'Line cook', false, false, [], false])
+  const search = 'people?q=medium-tall'
+  assert.deepEqual((await api('manager', search)).members, [])
+  assert.deepEqual((await api('owner', search)).members.map(member => [member.id, member.custom[0].value]), [[ids.learner, 'Medium-Tall']])
+  const list = await h.raw(`/app/${search}`, { cookie: cookies.owner }).then(response => response.text())
+  assert.match(list, /Uniform size · Medium-Tall/)
+  assert.match(list, /people\.xlsx\?q=medium-tall/)
+  const alternate = (await api('owner', 'person.field', { label: 'Work email' })).id
+  const grade1 = (await api('owner', 'person.field', { label: 'Grade 1' })).id
+  const grade2 = (await api('owner', 'person.field', { label: 'Grade 2' })).id
+  const custom = { [alternate]: 'Clinic rota', [grade1]: '001', [grade2]: '=1+1' }
+  const customInputs = values => Object.fromEntries(Object.entries(values).map(([id, value]) => [`custom_${id}`, value]))
+  await api('owner', 'person.directory', { member: ids.learner, ...customInputs(custom) })
+  const workbook = await h.raw('/app/people.xlsx?q=medium-tall', { cookie: cookies.owner })
+  assert.equal(workbook.status, 200)
+  assert.match(workbook.headers.get('content-type'), /spreadsheetml/)
+  assert.equal(workbook.headers.get('cache-control'), 'no-store')
+  const exportedRoster = Buffer.from(await workbook.arrayBuffer())
+  await api('owner', 'person.directory', { member: ids.learner, ...customInputs(Object.fromEntries(Object.keys(custom).map(id => [id, 'Changed']))) })
+  const preview = await api('owner', 'people.batch.preview', { file: file('people.xlsx', exportedRoster) })
+  assert.deepEqual([preview.ignoredColumns, preview.rows.map(row => [row.member, row.action])], [[], [[ids.learner, 'update']]])
+  assert.deepEqual((await api('owner', 'people.batch.apply', { batch: preview.id })).outcomes, { updated: 1 })
+  const reimported = (await api('owner', `directory/${ids.learner}`)).person
+  assert.equal(reimported.email, 'learner@example.test')
+  assert.deepEqual(Object.fromEntries(reimported.custom.map(({ id, value }) => [id, value])), { [uniform]: 'Medium-Tall', ...custom })
+  assert.equal((await h.raw('/app/people.xlsx?q=medium-tall', { cookie: cookies.manager })).status, 403)
+  assert.equal((await h.raw('/app/people.xlsx')).status, 303)
+  const credential = await api('owner', 'agent.issue', {})
+  assert.equal((await request('/app/people.xlsx', { token: credential.token, role: 'owner' })).status, 403)
   await api('owner', 'person.field', { field: uniform, label: 'Uniform size', managersRead: true })
   assert.deepEqual((await api('manager', `directory/${ids.learner}`)).person.custom, [{ id: uniform, label: 'Uniform size', value: 'Medium-Tall' }])
+  assert.deepEqual((await api('manager', search)).members.map(member => member.id), [ids.learner])
   const own = await api('learner', `directory/${ids.learner}`)
   assert.deepEqual([own.person.mobile, own.person.hireDate, own.editable], ['+1 512 555 0100', '2024-03-01', false])
   await api('author', `directory/${ids.learner}`, undefined, 404)
@@ -86,6 +115,7 @@ export async function directoryCheck(f) {
   const role = (await api('owner', 'role.save', { name: 'Austin trainers', permissions: ['people'], locations: ['Austin, TX'] })).id
   await api('owner', 'role.grant', { role, member: ids.other })
   assert.deepEqual((await api('other', 'people')).members.map(member => member.id), [ids.learner])
+  assert.deepEqual((await api('other', search)).members, [])
   await api('other', `directory/${ids.learner}`, undefined, 404)
   // ORG-010: the same reach limits enrollment and reports to the location: the coordinator enrolls and reports on the
   // Austin learner, is refused the Denver manager, and sees no Denver row in the report or its CSV.
@@ -99,6 +129,17 @@ export async function directoryCheck(f) {
   assert.deepEqual((await api('other', `report?course=${austin.id}`)).rows.map(row => row.assignment), [enrolled])
   const exported = await (await h.raw(`/app/reports.csv?course=${austin.id}`, { cookie: cookies.other })).text()
   assert.ok(exported.includes('\r\nlearner,Austin site induction') && !exported.includes('Rosa Diaz') && !exported.includes('\r\nmanager,') && exported.trim().split('\r\n').length === 2)
+
+  // A manager's additional People grant does not give directory access outside their teams.
+  const outsideRoster = file('leeds.csv', 'Employee ID,Name,Location,Uniform size\nFOR-CUSTOM-GRANT,Leeds clinician,Leeds,Private size\n', 'text/csv')
+  const { created: [outside] } = await api('owner', 'people.import', { file: outsideRoster })
+  const leeds = (await api('owner', 'role.save', { name: 'Leeds People', permissions: ['people'], locations: ['Leeds'] })).id
+  await api('owner', 'role.grant', { role: leeds, member: ids.manager })
+  const other = (await api('manager', 'people')).members.find(member => member.id === outside)
+  assert.ok(other && !('employeeId' in other) && !('employment' in other) && !('custom' in other))
+  for (const term of ['FOR-CUSTOM-GRANT', 'Private size']) {
+    assert.deepEqual((await api('manager', `people?${new URLSearchParams({ q: term })}`)).members, [])
+  }
 }
 
 // Email-less web identity through the real verifier and Base session admission.

@@ -9,23 +9,44 @@ first-release seed. Source code:
 [just-every/run-beam](https://github.com/just-every/run-beam).
 The site is at https://run-beam.com.
 
-Start it from nothing in two lines, the same as https://run-beam.com/run: the
-installer brings rer (and its own Node when there is none), then rer gets Beam,
-installs everything, makes you the owner and opens it.
+To clone and run Beam in one step, use the installer. It places `rer` in
+`~/.local/bin` and leaves your shell PATH alone.
 
 ```sh
-curl -fsSL https://runeditrun.com/install.sh | sh
-rer dev just-every/run-beam
+curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-beam
 ```
 
-Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-beam` does both steps in one line.
+Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-beam` also clones and starts Beam.
 
-To start it again later, run `cd run-beam && rer dev`. To choose the owner mailbox yourself, run `npx -y @runeditrun/rer install just-every/run-beam`, then from the checkout:
+### Run an existing checkout
+
+Run these from the repository root. If the installer has already run and `rer`
+is missing from PATH, use `~/.local/bin/rer` or add `~/.local/bin` to PATH in
+this shell.
 
 ```sh
+rer install
 rer setup --owner-email you@example.com
 rer dev
 ```
+
+On a fresh Cloud shell with npm, use the following if `rer` is missing or its
+automatic Node or pnpm downloads fail. With the npm registry available, this
+uses the exact Node, pnpm and rer versions declared in `package.json`.
+
+```sh
+rer_beam() {
+  npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 \
+    --package=@runeditrun/rer@0.2.134 -- rer "$@"
+}
+rer_beam install
+rer_beam setup --owner-email you@example.com
+rer_beam dev
+```
+
+Use `rer_beam` for the other commands below in the same shell, including
+`rer_beam dev --stop` and `rer_beam verify`. Refresh the package versions in
+the function if your checkout changes its pins.
 
 `setup` builds the app, applies every local migration and claims the first
 owner; it exits with nothing running. Use the setup prompt instead of `--owner-email` to enter
@@ -34,10 +55,18 @@ checkout: `rer setup --answers exports/answers.json --non-interactive`
 with `{"OWNER_EMAIL":"you@example.com"}`. No external email is sent; nothing
 needs a provider account.
 
+On Codex Cloud with rer 0.2.134, `setup` can report `Your application is
+running locally failed (Error).` after `First owner claimed`. The owner and
+migrations have already been saved at that point. Run `rer dev --detach` and
+check for `RER_READY` before continuing. If setup fails before the claim, resolve
+the indicated step and rerun setup.
+
 After `RER_READY`, `dev` prints `RER_SIGNED_IN` and `RER_OPEN URL`. Open that
-URL on this computer: Beam opens signed in as the owner, confirms first-run at
-`/setup`, then asks for the business name and time zone. Treat the line as a
-credential. Try the other roles with dev personas, each a real local member:
+URL on this computer. It signs you in as the owner. On the first visit, finish
+setup at `/setup`, then save the business name and time zone. Treat `RER_OPEN`
+as a credential and keep it out of shared logs. In a non-interactive shell,
+`dev` leaves the ready server running in the background. Try the other roles
+with dev personas, each a real local member:
 
 ```sh
 rer dev --as learner    # Sam Lee, new staff
@@ -51,6 +80,12 @@ exit. Local runs send no email: invitations and sign-in links answer as sent
 and nothing leaves this computer. Stop `dev` with
 `rer dev --stop` or Ctrl-C, and stop `preview` with
 `rer preview --stop` before build or verification.
+
+If `dev --stop` reports `SyntaxError` on Codex Cloud, check `/health` at
+the `RER_READY` origin. A connection refusal confirms the listener has
+stopped. If you capture `rer preview` output, use a private log outside the
+checkout. Writes to a log inside the checkout can invalidate the preview's
+source fingerprint while it builds.
 
 ```sh
 rer verify                                   # build, typecheck, email-link and flow proofs
@@ -69,6 +104,17 @@ owner with `rer signin`, follow the [deployment guide](OPERATIONS.md#deployment)
 Pins: Node 22.20.0
 and pnpm 10.12.4, selected automatically. `RUN-LOCALLY.md` and
 `SEED-COMMAND-CONTRACT.md` hold the full command and state contract.
+
+## Adapt Beam to your business
+
+Use the setup manifest for the application name and the owner's settings for the
+business name, due-date time zone, employee portal theme and training policies.
+Define custom employee fields on **People** and populate them with a roster.
+They are available on the People list and in search within your directory access.
+The owner can download the filtered People workbook.
+
+The [Brightpath Physio example](examples/brightpath-physio/README.md) walks
+through setup, branding, a custom field and a change to the deferral workflow.
 
 ## What a person can do
 
