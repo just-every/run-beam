@@ -343,7 +343,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "edaa81bafd6c7dd7bb1d635e1c77bb02add7b3ad8124e36d700050f5463380b4",
+      "sha256": "b6c02ae4365d397f60883ed01a1dd4076c1afc542cd6fdcfebcedb6884fa62c6",
       "executable": false
     },
     "base-copies.json": {
@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "600103dc1bdf7b223ba387d03129ef2cc493a583e3590bb9c47815c9b52632fb",
+      "sha256": "290b6f26db1445fa9e1b053de277f1bdcc11b7dea5816b76ce397e860befdb09",
       "executable": false
     },
     "DEMO.md": {
@@ -403,7 +403,7 @@
       "executable": false
     },
     "docs/getting-started.md": {
-      "sha256": "ac1530b91470aa44bb7fe4e2aa6f802129cfe58ac7508dd40fd155aed5218097",
+      "sha256": "185fd371516a60a1690097460a29e6beecb874661645386ea695e3bbc18cd4ea",
       "executable": false
     },
     "docs/learning.md": {
@@ -423,7 +423,7 @@
       "executable": false
     },
     "docs/people.md": {
-      "sha256": "7dc8d81517a0ec3ba38447e42ff8db3d60eca8a0a0bb599e1d273c9c3861ac43",
+      "sha256": "8de10279ca12513397edd00912c3e6b274455ad993063508a0c4effc86de2437",
       "executable": false
     },
     "docs/reports.md": {
@@ -448,6 +448,18 @@
     },
     "edition.json": {
       "sha256": "320f7afab48f3f571ba9870b7a92c3df8008d54bf63382bf0dbafd0a6d687a41",
+      "executable": false
+    },
+    "examples/brightpath-physio/practitioners.csv": {
+      "sha256": "c4cc137c157fa0949231184cf6b8f590e05ee245988f2ec7bd131e9d371c549f",
+      "executable": false
+    },
+    "examples/brightpath-physio/README.md": {
+      "sha256": "b2f762b3f0b2f2e2dc94ddc5847a0320ec0eb78df70851b0eef5461920c30d36",
+      "executable": false
+    },
+    "examples/brightpath-physio/setup-answers.json": {
+      "sha256": "0644a591cfd8a47b844392f3e9f467a96b4b1d62627e6e975431373104ed3fda",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -1251,7 +1263,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "9c53d954854fe20a697b2bca890534740e1c8816ed1c62470e6bec5d68d7b308",
+      "sha256": "489c208b008c5cc93565f1ad57e4bd0f0ceaae54f1472bc650f4f3ae901d52d2",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -2435,7 +2447,7 @@
       "executable": false
     },
     "src/beam/directory.ts": {
-      "sha256": "8bf3ce47a71b2cbb5b2ff96089e650ba0fc3de72f2052038d047c8a31df1d7fe",
+      "sha256": "bf738342f0bea2ee6cf4aa664125c0cf11f8b330f93bc5223232cf43b29ae946",
       "executable": false
     },
     "src/beam/discussions.ts": {
@@ -2559,7 +2571,7 @@
       "executable": false
     },
     "src/beam/http.ts": {
-      "sha256": "a9a2039afae476ee1e9cd3f5d4b6fad7c1c0ce18b54898a6712a56b0d20252eb",
+      "sha256": "bd02cb7c43de38d09513c779f5a928d74f2c204ce5b973810730c2ffe979efe5",
       "executable": false
     },
     "src/beam/ics.ts": {
@@ -3155,7 +3167,7 @@
       "executable": false
     },
     "src/beam/ui/directory.ts": {
-      "sha256": "9de4aea61827a1568da971feb167bbd212109cabfc34d33d3a93a1709017d10e",
+      "sha256": "801e45dfcbfb83e4e68dada0a8de17a29769180cff158ea2e77f4abbad9d39a5",
       "executable": false
     },
     "src/beam/ui/discussions.ts": {
@@ -3251,7 +3263,7 @@
       "executable": false
     },
     "src/beam/ui/managing.ts": {
-      "sha256": "205be54df9e7a235db9fec2f11f735d090284d7f8fdd5f06dfd4807c435777ab",
+      "sha256": "8c4e43a984114ff36391628c3c8f75631cfcdfa26af9712d01adecfa20531a7a",
       "executable": false
     },
     "src/beam/ui/media.ts": {
@@ -3347,7 +3359,7 @@
       "executable": false
     },
     "src/beam/ui/roster-batch.ts": {
-      "sha256": "e98cbd7ce0eb75b8e2ef3d470b5aac089c91afdeb3c1987d967b26546675e11a",
+      "sha256": "7439404af920fca9893ea8fba84ef8546df1993cd4d85b97429f90dee4baf18f",
       "executable": false
     },
     "src/beam/ui/skills.ts": {
@@ -3403,7 +3415,7 @@
       "executable": false
     },
     "src/beam/views.ts": {
-      "sha256": "dbe8ae7407b6b504e085f70464530081eb4b05bdd20e0ae3706cb0fd9548acfe",
+      "sha256": "f0ce0d023e736599d88f2339da90812ce19c1e849e7ccee39060ed80a7c4b759",
       "executable": false
     },
     "src/beam/webhook-recovery.ts": {
@@ -6091,7 +6103,7 @@
       "executable": false
     },
     "tests/beam/regression-directory.mjs": {
-      "sha256": "38fad24e7a4b79ab29d830edb4d3f66e69584954afaf184ef124357b7052c23e",
+      "sha256": "834da04f8471854b031d8230fda77614506023650b54e453bb92e84aa7e869ec",
       "executable": false
     },
     "tests/beam/regression-discussions.mjs": {

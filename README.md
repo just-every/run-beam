@@ -55,6 +55,12 @@ checkout: `rer setup --answers exports/answers.json --non-interactive`
 with `{"OWNER_EMAIL":"you@example.com"}`. No external email is sent; nothing
 needs a provider account.
 
+On Codex Cloud with rer 0.2.134, `setup` can report `Your application is
+running locally failed (Error).` after `First owner claimed`. The owner and
+migrations have already been saved at that point. Run `rer dev --detach` and
+check for `RER_READY` before continuing. If setup fails before the claim, resolve
+the indicated step and rerun setup.
+
 After `RER_READY`, `dev` prints `RER_SIGNED_IN` and `RER_OPEN URL`. Open that
 URL on this computer. It signs you in as the owner. On the first visit, finish
 setup at `/setup`, then save the business name and time zone. Treat `RER_OPEN`
@@ -75,6 +81,12 @@ and nothing leaves this computer. Stop `dev` with
 `rer dev --stop` or Ctrl-C, and stop `preview` with
 `rer preview --stop` before build or verification.
 
+If `dev --stop` reports `SyntaxError` on Codex Cloud, check `/health` at
+the `RER_READY` origin. A connection refusal confirms the listener has
+stopped. If you capture `rer preview` output, use a private log outside the
+checkout. Writes to a log inside the checkout can invalidate the preview's
+source fingerprint while it builds.
+
 ```sh
 rer verify                                   # build, typecheck, email-link and flow proofs
 rer reset --yes                              # removes local data, owner and settings
@@ -92,6 +104,17 @@ owner with `rer signin`, follow the [deployment guide](OPERATIONS.md#deployment)
 Pins: Node 22.20.0
 and pnpm 10.12.4, selected automatically. `RUN-LOCALLY.md` and
 `SEED-COMMAND-CONTRACT.md` hold the full command and state contract.
+
+## Adapt Beam to your business
+
+Use the setup manifest for the application name and the owner's settings for the
+business name, due-date time zone, employee portal theme and training policies.
+Define custom employee fields on **People** and populate them with a roster.
+They are available on the People list and in search within your directory access.
+The owner can download the filtered People workbook.
+
+The [Brightpath Physio example](examples/brightpath-physio/README.md) walks
+through setup, branding, a custom field and a change to the deferral workflow.
 
 ## What a person can do
 

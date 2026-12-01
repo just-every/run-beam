@@ -11,7 +11,9 @@ import { normalizeEmail } from '../modules/operator-auth/index.mjs'
 import { requireOwner, type Actor } from './actor'
 import { BeamError, all, commit, insist, newId, now, one, stmt, type Row } from './core'
 import type { Input } from './input'
-import { requireBusiness } from './people'
+import { people, requireBusiness } from './people'
+import { IN_SCOPE, learnerScope } from './scope'
+import { workbook, XLSX_TYPE } from './xlsx'
 import { localDate, validTimezone } from './time'
 
 export const EMPLOYMENT = ['active', 'leave', 'terminated'] as const
@@ -28,6 +30,60 @@ export interface Values { employeeId?: string | null; name?: string; email?: str
 
 export async function directoryFields(env: Bindings) {
   return await all<{ id: string; label: string; managersRead: number }>(env, 'SELECT id, label, managers_read AS managersRead FROM beam_directory_fields ORDER BY label')
+}
+
+type DirectoryField = Awaited<ReturnType<typeof directoryFields>>[number]
+
+function customValues(fields: DirectoryField[], json: string, full: boolean) {
+  const values = JSON.parse(json) as Record<string, string>
+  return fields.filter(field => full || field.managersRead).map(field => ({ id: field.id, label: field.label, value: values[field.id] ?? null }))
+}
+
+type People = Awaited<ReturnType<typeof people>>
+type DirectoryMember = People['members'][number] & { custom?: ReturnType<typeof customValues> }
+
+/** People lists directory values with each person's own scope, including for readers with mixed grants. */
+export async function directoryPeople(env: Bindings, request: Request, actor: Actor, fieldsForExport?: DirectoryField[]): Promise<People & { members: DirectoryMember[] }> {
+  const list = await people(env, request, actor)
+  if (actor.agent || (!actor.owner && !actor.adminUnits.length && !actor.managedTeams.length)) return list
+  const fields = fieldsForExport ?? await directoryFields(env)
+  if (!fields.length) return list
+
+  const scope = learnerScope(actor)
+  const records = await all<{ id: string; customJson: string }>(env, `SELECT id, custom_json AS customJson FROM beam_members
+    WHERE ${IN_SCOPE('id')} AND erased_at IS NULL AND erasure_pending = 0`, scope, scope)
+  const byId = new Map(records.map(record => [record.id, record.customJson]))
+  const administeredTeams = new Set(list.teams.filter(team => actor.adminUnits.includes(team.unit)).map(team => team.id))
+  return { ...list, members: list.members.map(member => {
+    const json = byId.get(member.id)
+    const full = actor.owner || member.teams.some((team: string) => administeredTeams.has(team))
+    return json && (full || member.teams.some((team: string) => actor.managedTeams.includes(team)))
+      ? { ...member, custom: customValues(fields, json, full) } : member
+  }) }
+}
+
+export function searchDirectory(members: DirectoryMember[], query: string) {
+  const term = query.trim().toLowerCase()
+  if (!term) return members
+  return members.filter(member => [member.name, member.email, member.employeeId, ...(member.custom ?? []).map(field => field.value)]
+    .some(value => value && String(value).toLowerCase().includes(term)))
+}
+
+export async function directoryExport(env: Bindings, request: Request, actor: Actor, query: string) {
+  requireOwner(actor)
+  const fields = await directoryFields(env)
+  const list = await directoryPeople(env, request, actor, fields)
+  const members = searchDirectory(list.members.filter(member => !member.erasedAt && !member.erasurePending), query)
+  const rows = members.map(member => {
+    const values = new Map(member.custom?.map(field => [field.id, field.value]))
+    return [member.employeeId, member.name, member.email, ...fields.map(field => values.get(field.id))]
+  })
+  return new Response(request.method === 'HEAD' ? null : workbook([{ name: 'People', rows: [
+    ['Employee ID', 'Name', 'Work email', ...fields.map(field => field.label)], ...rows,
+  ] }]), { headers: {
+    'content-type': XLSX_TYPE, 'content-disposition': 'attachment; filename="beam-people.xlsx"',
+    'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+  } })
 }
 
 /** The owner defines a custom field, or with `field` renames it and sets whether managers may read it (off by default). */
@@ -65,14 +121,13 @@ export async function personDirectory(env: Bindings, actor: Actor, memberId: str
   const access = person ? await readAccess(env, actor, memberId) : 'none'
   if (!person || access === 'none') throw new BeamError('not_found', 404)
   const fields = await directoryFields(env)
-  const custom = JSON.parse(person.custom_json) as Record<string, string>
   const manager = person.manager_id ? await one<{ id: string; name: string; employee_id: string | null }>(env, 'SELECT id, name, employee_id FROM beam_members WHERE id = ?', person.manager_id) : null
   const account = person.operator_id ? await one<{ email: string; status: string }>(env, "SELECT lower(email) AS email, status FROM oa_operators WHERE id = ? AND email NOT LIKE '%@frontline.invalid'", person.operator_id) : null
   const record: Row = {
     id: person.id, employeeId: person.employee_id, name: person.name, preferredName: person.preferred_name, email: person.email, mobile: person.mobile, language: person.language,
     employment: person.employment, manager: manager && { id: manager.id, name: manager.name, employeeId: manager.employee_id }, jobRole: person.job_role, department: person.department,
     location: person.location, hireDate: person.hire_date, transferDate: person.transfer_date, username: person.username, timeZone: person.time_zone,
-    custom: fields.filter(field => access === 'full' || field.managersRead).map(field => ({ id: field.id, label: field.label, value: custom[field.id] ?? null })),
+    custom: customValues(fields, person.custom_json, access === 'full'),
   }
   if (access === 'manager') for (const key of Object.keys(record)) if (!['id', 'custom', ...MANAGER_FIELDS].includes(key)) delete record[key]
   if (access !== 'full') return { access, editable: false, person: record }

@@ -27,6 +27,7 @@ import { t } from './messages'
 import { ltiPublicResponse, authorizeLti, launchLti } from './lti'
 import { languagePreference } from './language'
 import { dataExport, dataExportFile } from './data-export'
+import { directoryExport } from './directory'
 import { diagnosesPage } from './ui/diagnoses'
 // Beam's public doors: /app pages, /app/do/ACTION form posts, /api/beam JSON,
 // and access-checked file downloads. Every request resolves the signed-in
@@ -315,6 +316,7 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
   const modelCourse = path.match(/^\/app\/courses\/([^/]+)\/(generate|translate)$/)
   if (modelCourse) return modelCourse[2] === 'generate' ? courseModelPage(env, actor, modelCourse[1], url) : localeModelPage(env, actor, modelCourse[1], url)
   if (path === '/app/people') return peoplePage(env, actor, request, url)
+  if (path === '/app/people.xlsx') return directoryExport(env, request, actor, url.searchParams.get('q') ?? '')
   if (path === '/app/erasure') return erasurePage(env, actor, url)
   if (path === '/app/sources/ocr') return sourceOcrPage(env, actor, url)
   const ocrSource = path.match(/^\/app\/sources\/([^/]+)\/ocr$/)

@@ -28,6 +28,12 @@ Beam then asks you to **Set up your business**: its name and the **time zone for
 
 US time zones are listed first, and daylight saving time is applied for you. **Business settings** also shows **Provider costs (USD)**: Beam itself charges nothing, its automation may not spend (its ceiling is USD 0.00), and your mail provider bills your own account. To give contractors or W-2 staff different training, add a **Worker type** field to the directory and select people by it with an audience under **Automation**; Beam never changes anyone's worker type, pay or eligibility.
 
+## Make Beam yours
+
+Under **Business settings → Employee portal theme**, set the primary and accent colours, sign-in heading and text, and email sender display name. Both colours must contrast with white at 4.5:1 or better. Check the colours in the running app. To see the ordinary sign-in wording locally, stop `dev`, run `rer build` and `rer preview`, then open `/signin` at the `RER_READY` origin in a signed-out browser. Dev serves its own local entry at that path. The application name in the browser title and header comes from `APP_NAME` in the initial `rer setup` answers. The business name and time zone are saved independently in **Business settings**.
+
+Under **Business settings → Deferrals and exemptions**, choose how long each type can last and whether team managers may grant exemptions. Managers can still defer within the saved limit. The owner and learning administrators can still exempt within their existing authority.
+
 ## Try each role
 
 While `rer dev` is running, open Beam as one of four example staff members, each a real local person with their own roles:

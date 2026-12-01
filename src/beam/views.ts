@@ -37,8 +37,8 @@ import { compareRevisions, compareSourceVersions } from './history'
 import { assignmentView, attemptDetail } from './learning'
 import { importedHistory } from './movein/talentlms'
 import { importJobs, importSettings } from './movein/door'
-import { business, people } from './people'
-import { directoryFields, openConflicts, personDirectory } from './directory'
+import { business } from './people'
+import { directoryFields, directoryPeople, openConflicts, personDirectory, searchDirectory } from './directory'
 import { reminderMessages } from './plans'
 import { practiceView } from './practice'
 import { questionPlanView } from './questions'
@@ -115,7 +115,10 @@ export const views: Record<string, View> = {
   roles: (env, actor) => rolesView(env, actor),
   evidence: (env, actor) => sharedEvidence(env, actor),
   auditors: async (env, actor) => { requireOwner(actor); return await auditorGrants(env) },
-  people: (env, actor, request) => people(env, request, actor),
+  people: async (env, actor, request) => {
+    const list = await directoryPeople(env, request, actor)
+    return { ...list, members: searchDirectory(list.members, new URL(request.url).searchParams.get('q') ?? '') }
+  },
   directory: (env, actor, _request, id) => personDirectory(env, actor, id),
   'directory-fields': async (env, actor) => ({ fields: await directoryFields(env), conflicts: await openConflicts(env, actor) }),
   members: async (env) => await all(env, 'SELECT id, name FROM beam_members ORDER BY name'),

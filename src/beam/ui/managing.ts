@@ -10,7 +10,8 @@ import { listCourses } from '../courses'
 import { all } from '../core'
 import { computeDues } from '../due-rules'
 import { attemptDetail } from '../learning'
-import { business, memberNames, people } from '../people'
+import { business, memberNames } from '../people'
+import { directoryPeople, searchDirectory } from '../directory'
 import { queues } from '../records'
 import { formatDate, localDate, usZone } from '../time'
 import { providerCosts } from '../costs'
@@ -49,7 +50,7 @@ export async function businessPage(env: Bindings, actor: Actor, url: URL) {
 // ORG-004: the owner names each team's managers; the owner, or a learning administrator for a team of their units
 // (ORG-002), sets its members. The owner or a direct manager hands the team to someone for a while (coverage), with an
 // end and a reason, and either can end it early.
-function teamDetails(actor: Actor, team: Record<string, any>, list: Awaited<ReturnType<typeof people>>, everyone: { value: string; label: string }[], zone: string) {
+function teamDetails(actor: Actor, team: Record<string, any>, list: Awaited<ReturnType<typeof directoryPeople>>, everyone: { value: string; label: string }[], zone: string) {
   const grants = list.managers.filter(grant => grant.team === team.id && grant.state === 'active')
   const direct = grants.filter(grant => grant.kind === 'direct'), coverage = grants.filter(grant => grant.kind === 'coverage')
   const mine = actor.owner || direct.some(grant => grant.member === actor.id)
@@ -61,7 +62,10 @@ ${mine ? h`<details><summary>Hand this team to someone for a while</summary>${fo
 }
 
 export async function peoplePage(env: Bindings, actor: Actor, request: Request, url: URL) {
-  const list = await people(env, request, actor)
+  const list = await directoryPeople(env, request, actor)
+  const query = (url.searchParams.get('q') ?? '').trim()
+  const matches = searchDirectory(list.members, query)
+  const exportUrl = `/app/people.xlsx${query ? `?${new URLSearchParams({ q: query })}` : ''}`
   const everyone = [...await memberNames(env)].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label))
   const zone = (await business(env))!.timezone
   const teamOptions = list.teams.map(team => ({ value: team.id, label: team.name }))
@@ -70,7 +74,14 @@ export async function peoplePage(env: Bindings, actor: Actor, request: Request, 
   // A member restored from an archive has no sign-in account yet: Restore access sends them an invitation.
   const access = (member: any) => member.status === 'inactive' ? { label: 'No access', action: 'Restore access', status: 'active' } : member.status === null ? { label: 'Needs an invitation', action: 'Restore access', status: 'active' } : { label: member.status === 'invited' ? 'Invited' : 'Active', action: 'Remove access', status: 'inactive' }
   const body = h`<h1>People and teams</h1>
-<section class="card table-card" aria-labelledby="people"><h2 class="card-title table-title" id="people">People</h2><div class="table-wrap"><table class="stacked"><thead><tr><th scope="col">Name</th><th scope="col">Roles</th><th scope="col">Teams</th>${actor.owner ? h`<th scope="col">Access</th>` : ''}</tr></thead><tbody>${list.members.map(member => h`<tr><td>${cellLabel('Name')}<a href="/app/records/${member.id}">${member.name}</a><br><span class="muted">${[member.employeeId ? `ID ${member.employeeId}` : '', member.email ?? 'no work email', member.employment && member.employment !== 'active' ? EMPLOYMENT_LABELS[member.employment] : ''].filter(Boolean).join(' · ')}</span></td><td>${cellLabel('Roles')}${member.owner ? 'Owner (every role)' : actor.owner ? h`<details><summary>${roleNames(member.roles) || 'none'}</summary>${form('person.roles', '/app/people', [hidden('member', member.id), checks('Roles', 'roles', roleOptions, member.roles)], 'Save roles')}</details>` : roleNames(member.roles)}</td><td>${cellLabel('Teams')}${member.teams.map((team: string) => teamOptions.find(option => option.value === team)?.label).join(', ') || '—'}</td>${actor.owner ? h`<td class="cell-access">${cellLabel('Access')}${member.owner ? 'Owner' : member.erasedAt || member.erasurePending ? 'Erased or erasure in progress' : h`${access(member).label}${form('person.access', '/app/people', [hidden('member', member.id), hidden('status', access(member).status)], access(member).action, { secondary: true })}`}</td>` : ''}</tr>`)}</tbody></table></div></section>
+<section class="card table-card" aria-labelledby="people"><h2 class="card-title table-title" id="people">People</h2>
+<form method="get" action="/app/people" class="filters">
+  <div>${field('Search people', 'q', { type: 'search', value: query, required: false })}</div>
+  <button class="secondary" type="submit">Search</button>
+  ${query ? h`<a href="/app/people">Clear search</a>` : ''}
+  ${actor.owner ? h`<a href="${exportUrl}" download>Download people (Excel)</a>` : ''}
+</form>
+${matches.length ? h`<div class="table-wrap"><table class="stacked"><thead><tr><th scope="col">Name</th><th scope="col">Roles</th><th scope="col">Teams</th>${actor.owner ? h`<th scope="col">Access</th>` : ''}</tr></thead><tbody>${matches.map(member => h`<tr><td>${cellLabel('Name')}<a href="/app/records/${member.id}">${member.name}</a><br><span class="muted">${[member.employeeId ? `ID ${member.employeeId}` : '', member.email ?? 'no work email', member.employment && member.employment !== 'active' ? EMPLOYMENT_LABELS[member.employment] : ''].filter(Boolean).join(' · ')}</span>${member.custom?.filter(item => item.value !== null).map(item => h`<div class="muted">${item.label} · ${item.value}</div>`) ?? ''}</td><td>${cellLabel('Roles')}${member.owner ? 'Owner (every role)' : actor.owner ? h`<details><summary>${roleNames(member.roles) || 'none'}</summary>${form('person.roles', '/app/people', [hidden('member', member.id), checks('Roles', 'roles', roleOptions, member.roles)], 'Save roles')}</details>` : roleNames(member.roles)}</td><td>${cellLabel('Teams')}${member.teams.map((team: string) => teamOptions.find(option => option.value === team)?.label).join(', ') || '—'}</td>${actor.owner ? h`<td class="cell-access">${cellLabel('Access')}${member.owner ? 'Owner' : member.erasedAt || member.erasurePending ? 'Erased or erasure in progress' : h`${access(member).label}${form('person.access', '/app/people', [hidden('member', member.id), hidden('status', access(member).status)], access(member).action, { secondary: true })}`}</td>` : ''}</tr>`)}</tbody></table></div>` : h`<p>No people found.</p>`}</section>
 ${actor.owner ? card('Invite a staff member', h`<p class="muted">Beam is for adult staff. The invitation is an ordinary sign-in email.</p>${form('person.invite', '/app/people', [field('Name', 'name'), field('Email', 'email', { type: 'email' }), checks('Roles', 'roles', roleOptions, ['learner']), teamOptions.length ? checks('Teams', 'teams', teamOptions) : ''], 'Send invitation')}`)
     : unitTeams.length ? card('Invite a learner', h`<p class="muted">Beam is for adult staff. The invitation is an ordinary sign-in email; they join as a learner in the teams you choose. The owner gives other roles.</p>${form('person.invite', '/app/people', [field('Name', 'name'), field('Email', 'email', { type: 'email' }), hidden('roles', 'learner'), checks('Teams', 'teams', unitTeams)], 'Send invitation')}`) : ''}
 ${await directoryCards(env, actor)}

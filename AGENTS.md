@@ -10,6 +10,15 @@ Start in the checkout root. See [Run an existing checkout](README.md#run-an-exis
 for the npm bootstrap if `rer` is missing or the pinned runtime downloads fail.
 Use `rer run SCRIPT` when `pnpm` is unavailable on PATH.
 
+For a company adaptation, start with the [Brightpath Physio example](examples/brightpath-physio/README.md).
+Keep company answers and sample data in the example. `rer-setup.json` declares
+`APP_NAME` and `PRIMARY_COLOR`; setup writes local application branding. The owner
+sets the business name, time zone, employee theme and deferral policy through
+`business.configure`, `theme.save` and `exception.policy`. Use `person.field`
+and a roster preview/apply to populate a new directory field at creation.
+`GET /api/beam/people?q=VALUE` searches visible fields, `/api/beam/directory/:id`
+reads one record, and the owner can download `/app/people.xlsx?q=VALUE`.
+
 Enter the real owner mailbox through the setup prompt or `--owner-email` (or a
 private answers file inside the checkout: `--answers exports/answers.json
 --non-interactive`). `dev` prints `RER_OPEN`, which opens Beam signed in as the

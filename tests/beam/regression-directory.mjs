@@ -35,8 +35,24 @@ export async function directoryCheck(f) {
   // their whole record; someone outside their teams reads nothing.
   const managed = await api('manager', `directory/${ids.learner}`)
   assert.deepEqual([managed.person.employeeId, managed.person.location, managed.person.jobRole, 'mobile' in managed.person, 'hireDate' in managed.person, managed.person.custom, 'history' in managed], ['E100', 'Austin, TX', 'Line cook', false, false, [], false])
+  const search = 'people?q=medium-tall'
+  assert.deepEqual((await api('manager', search)).members, [])
+  assert.deepEqual((await api('owner', search)).members.map(member => [member.id, member.custom[0].value]), [[ids.learner, 'Medium-Tall']])
+  const list = await h.raw(`/app/${search}`, { cookie: cookies.owner }).then(response => response.text())
+  assert.match(list, /Uniform size · Medium-Tall/)
+  assert.match(list, /people\.xlsx\?q=medium-tall/)
+  const workbook = await h.raw('/app/people.xlsx?q=medium-tall', { cookie: cookies.owner })
+  assert.equal(workbook.status, 200)
+  assert.match(workbook.headers.get('content-type'), /spreadsheetml/)
+  assert.equal(workbook.headers.get('cache-control'), 'no-store')
+  const worksheet = Buffer.from(await workbook.arrayBuffer()).toString()
+  assert.match(worksheet, /Uniform size<\/t>/)
+  assert.match(worksheet, /Medium-Tall<\/t>/)
+  assert.doesNotMatch(worksheet, /Rosa Diaz<\/t>/)
+  assert.equal((await h.raw('/app/people.xlsx?q=medium-tall', { cookie: cookies.manager })).status, 403)
   await api('owner', 'person.field', { field: uniform, label: 'Uniform size', managersRead: true })
   assert.deepEqual((await api('manager', `directory/${ids.learner}`)).person.custom, [{ id: uniform, label: 'Uniform size', value: 'Medium-Tall' }])
+  assert.deepEqual((await api('manager', search)).members.map(member => member.id), [ids.learner])
   const own = await api('learner', `directory/${ids.learner}`)
   assert.deepEqual([own.person.mobile, own.person.hireDate, own.editable], ['+1 512 555 0100', '2024-03-01', false])
   await api('author', `directory/${ids.learner}`, undefined, 404)
@@ -86,6 +102,7 @@ export async function directoryCheck(f) {
   const role = (await api('owner', 'role.save', { name: 'Austin trainers', permissions: ['people'], locations: ['Austin, TX'] })).id
   await api('owner', 'role.grant', { role, member: ids.other })
   assert.deepEqual((await api('other', 'people')).members.map(member => member.id), [ids.learner])
+  assert.deepEqual((await api('other', search)).members, [])
   await api('other', `directory/${ids.learner}`, undefined, 404)
   // ORG-010: the same reach limits enrollment and reports to the location: the coordinator enrolls and reports on the
   // Austin learner, is refused the Denver manager, and sees no Denver row in the report or its CSV.
