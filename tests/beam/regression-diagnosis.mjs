@@ -72,11 +72,14 @@ async function diagnosisQuizEvidence({ api, h, ids, cookies, course, publish, ne
  assert.deepEqual(initialQuiz, ['available', 3, 50])
  // Midnight in Chicago is 06:00 UTC. Neither a submission nor a grading at that instant is prior evidence.
  await h.setClock(Date.parse('2030-02-01T06:00:00Z'))
+ const sameInstant = await importWindow('2030-02-02')
+ assert.deepEqual(quizValues(await read(sameInstant)), initialQuiz)
  await pending.grade(3)
  const late = await submit[0]()
  await late.grade(3)
  await (await submit[2]()).grade(1) // A new attempt with the same score does not add a difference.
  assert.deepEqual(quizValues(await read(beforeGrading)), initialQuiz, 'post-import grading cannot add a score to a receipt')
+ assert.deepEqual(quizValues(await read(sameInstant)), initialQuiz, 'a score committed after import stays excluded when timestamps tie')
  const page = async id => {
   const response = await h.raw(`/app/diagnoses?import=${id}`, { cookie: cookies.reviewer })
   assert.equal(response.status, 200)

@@ -18,8 +18,10 @@ async function quizEvidence(env: Bindings, revision: string, current: QuizScope,
  if (hidden) return unavailable('privacy_bound')
  const scopes = [current, ...earlier].map(scope => ({ id: scope.id, cohort: JSON.parse(scope.cohort_json), start: zonedInstant(scope.from_day, '00:00', scope.timezone), importedAt: scope.imported_at }))
  const scores = await all<QuizScore>(env, `WITH scopes AS (
-  SELECT value ->> 'id' AS id, value -> 'cohort' AS cohort, value ->> 'start' AS start, value ->> 'importedAt' AS importedAt
-  FROM json_each(?)
+  SELECT scope.value ->> 'id' AS id, scope.value -> 'cohort' AS cohort, scope.value ->> 'start' AS start,
+   scope.value ->> 'importedAt' AS importedAt, imported.id AS importAudit
+  FROM json_each(?) AS scope
+  LEFT JOIN beam_audit imported ON imported.action = 'diagnosis.import' AND imported.subject = (scope.value ->> 'id')
  ), ranked AS (
   SELECT s.id AS scope, a.learner_id AS member, 100.0 * t.score / t.max_score AS percent,
    ROW_NUMBER() OVER (PARTITION BY s.id, a.learner_id ORDER BY t.submitted_at DESC, t.rowid DESC) AS latest
@@ -31,6 +33,9 @@ async function quizEvidence(env: Bindings, revision: string, current: QuizScope,
   WHERE r.course_revision_id = ? AND t.kind = 'quiz' AND t.state = 'scored' AND t.score IS NOT NULL AND t.max_score > 0
    AND t.submitted_at < s.start AND t.submitted_at <= s.importedAt
    AND (g.graded_at IS NULL OR (g.graded_at < s.start AND g.graded_at <= s.importedAt))
+   AND NOT EXISTS (
+    SELECT 1 FROM beam_audit e WHERE e.action IN ('quiz.attempt', 'quiz.grade', 'quiz.expire') AND e.subject = t.id AND e.id > s.importAudit
+   )
    AND (t.close_reason IS NOT 'expired' OR EXISTS (
     SELECT 1 FROM beam_audit e WHERE e.action = 'quiz.expire' AND e.subject = t.id AND e.at < s.start AND e.at <= s.importedAt
    ))

@@ -2423,7 +2423,7 @@
       "executable": false
     },
     "src/beam/diagnosis-comparison.ts": {
-      "sha256": "7b630ac1dcc0b46be83061c742e8306aa83d7d3c93d47086c31cec47f3658fc8",
+      "sha256": "e5380213ac4e2abfa4c31815ae4a927729d047a8060e59e43e9019e1c47f1024",
       "executable": false
     },
     "src/beam/diagnosis-evidence.ts": {
@@ -6087,7 +6087,7 @@
       "executable": false
     },
     "tests/beam/regression-diagnosis.mjs": {
-      "sha256": "38001cbd69e2b13387fbcf88e9e7117dd84c9afbe0fc607ce0ab24dc28550262",
+      "sha256": "3c2501cf0ed26bc6b61f149fb66b194e4750f40f40dc560e2d8bccfa7b18010a",
       "executable": false
     },
     "tests/beam/regression-directory.mjs": {
