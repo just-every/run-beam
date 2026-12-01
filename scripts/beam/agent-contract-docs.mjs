@@ -6,17 +6,20 @@ if (!['write', 'check'].includes(mode) || (args.length && (args.length !== 2 || 
   throw Error('Usage: node scripts/beam/agent-contract-docs.mjs write|check [--clauses ID,ID]')
 }
 const source = readFileSync('CONTRACT.md', 'utf8'), lines = source.split('\n')
-const clauses = parseContract(source).clauses.filter(clause => /^(BASE-AGENT|SURFACE)-\d{3}$/.test(clause.id))
+const contract = parseContract(source).clauses
+const clauses = contract.filter(clause => /^(BASE-AGENT|SURFACE)-\d{3}$/.test(clause.id))
+const native = contract.filter(clause => clause.id === 'OPS-004')
 if (!clauses.length) throw Error('No agent surface clauses found')
 for (const id of args[1]?.split(',') ?? []) {
-  if (!clauses.some(clause => clause.id === id)) throw Error('Touched clause is outside the agent acceptance view: ' + id)
+  if (![...clauses, ...native].some(clause => clause.id === id)) throw Error('Touched clause is outside the generated acceptance view: ' + id)
 }
 const before = readFileSync('ACCEPTANCE.md', 'utf8'), marker = '## Agent surface adoption\n'
 const start = before.indexOf(marker)
 if (start < 0 || before.indexOf('\n## ', start + marker.length) !== -1) throw Error('Keep the agent adoption view as the final acceptance section')
+const cells = clause => lines[clause.row - 1].trim().slice(1, -1).split(/(?<!\\)\|/).map(cell => cell.trim())
 const rows = clauses.map(clause => {
-  const cells = lines[clause.row - 1].trim().slice(1, -1).split(/(?<!\\)\|/).map(cell => cell.trim())
-  return `| ${clause.id} | ${cells[1]}: every numbered acceptance point in CONTRACT.md. | ${clause.status} | ${cells[4]} | ${cells[5]} |`
+  const [, title, , status, evidence, gap] = cells(clause)
+  return `| ${clause.id} | ${title}: every numbered acceptance point in CONTRACT.md. | ${status} | ${evidence} | ${gap} |`
 })
 const section = [
   marker.trimEnd(),
@@ -26,7 +29,15 @@ const section = [
   '| --- | --- | --- | --- | --- |',
   ...rows,
 ].join('\n\n').replaceAll('|\n\n|', '|\n|') + '\n'
-const output = before.slice(0, start) + section
-if (mode === 'check' && output !== before) throw Error('Agent acceptance rows are stale; run agent-contract-docs.mjs write')
+let legacy = before.slice(0, start)
+for (const clause of native) {
+  const row = new RegExp(`^\\| ${clause.id} \\|.*$`, 'm')
+  const acceptance = lines[clause.line - 1].split('**Acceptance evidence:** ')[1]
+  if (!row.test(legacy) || !acceptance) throw Error('Missing acceptance row or evidence for ' + clause.id)
+  const [, , , status, evidence, gap] = cells(clause)
+  legacy = legacy.replace(row, () => `| ${clause.id} | ${acceptance} | ${evidence} | ${status} | ${gap} |`)
+}
+const output = legacy + section
+if (mode === 'check' && output !== before) throw Error('Acceptance rows are stale; run agent-contract-docs.mjs write')
 if (mode === 'write' && output !== before) writeFileSync('ACCEPTANCE.md', output)
-console.log(mode === 'check' ? 'Agent acceptance rows are current.' : 'Generated agent acceptance rows from CONTRACT.md.')
+console.log(mode === 'check' ? 'Generated acceptance rows are current.' : 'Generated acceptance rows from CONTRACT.md.')

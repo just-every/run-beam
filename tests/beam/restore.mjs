@@ -1,10 +1,11 @@
 // Export the journey's installation, restore it into a second fresh clone and
 // prove every portable row and stored file came back, with credentials excluded.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { chmod, copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { promisify } from 'node:util'
 import { readArchive } from '@runeditrun/rer/modules/portability'
 import { command, devKey, enter, serving } from './cli.mjs'
 import { procedureV1 } from './fixtures.mjs'
@@ -15,6 +16,74 @@ async function archive(path) {
   return records
 }
 const items = records => records.filter(record => record.kind === 'part').flatMap(record => record.items).map(({ index, ...item }) => item)
+
+const execute = promisify(execFile)
+async function backup(root, args, refusal) {
+  const command = execute(process.execPath, ['scripts/installer/backup.mjs', ...args], { cwd: root, timeout: 180_000 })
+  if (refusal) return assert.rejects(command, { stderr: refusal })
+  return (await command).stdout.trim()
+}
+
+async function scheduledArchive(root, scratch) {
+  const directory = join(scratch, 'backups'), keyDirectory = join(scratch, 'keys')
+  await mkdir(directory, { mode: 0o700 })
+  await mkdir(keyDirectory, { mode: 0o700 })
+  const key = join(keyDirectory, 'backup.key')
+  const wrongKey = join(keyDirectory, 'wrong.key')
+  await backup(root, ['keygen', '--key', key])
+  await backup(root, ['keygen', '--key', wrongKey])
+  assert.equal((await stat(key)).mode & 0o777, 0o600)
+  const config = ['configure', '--key', key, '--directory', directory, '--keep', '1', '--interval-minutes', '1440']
+  const status = async () => JSON.parse(await backup(root, ['status', '--json']))
+  await backup(root, ['tick'])
+  assert.equal((await status()).enabled, false, 'an unconfigured scheduler does no work')
+  await backup(root, config)
+  await backup(root, ['tick'])
+  const first = await status()
+  assert.equal(first.lastAttempt.outcome, 'succeeded')
+  assert.equal(Date.parse(first.nextDue) - Date.parse(first.lastAttempt.startedAt), 86_400_000)
+  await backup(root, ['tick'])
+  assert.deepEqual(await status(), first, 'a tick before the next due time does no work')
+  const unrelated = 'manual.rer'
+  await writeFile(join(directory, unrelated), 'keep this file', { mode: 0o600 })
+  await backup(root, ['run'])
+  const success = await status()
+  const input = success.lastSuccess.file
+  assert.notEqual(input, first.lastSuccess.file)
+  const retained = [basename(input), unrelated].sort()
+  assert.deepEqual((await readdir(directory)).sort(), retained, 'retention prunes only the earlier scheduled backup')
+  assert.equal((await stat(input)).mode & 0o777, 0o600)
+  const sealed = await readFile(input)
+  assert.equal(sealed.subarray(0, 14).toString(), 'BEAM-BACKUP-1\n')
+  assert.equal(sealed.includes(Buffer.from('beam_completions')), false)
+  assert.equal(sealed.includes(Buffer.from(procedureV1)), false)
+
+  // Reconfigure to make the next scheduled tick due, then deny destination
+  // writes while leaving the last archive readable.
+  await backup(root, config)
+  await chmod(directory, 0o500)
+  try {
+    await backup(root, ['tick'], /Beam backup: EACCES/)
+  } finally {
+    await chmod(directory, 0o700)
+  }
+  const failure = await status()
+  assert.deepEqual(failure.lastSuccess, success.lastSuccess)
+  assert.equal(failure.lastFailure.stage, 'storage')
+  assert.ok(failure.lastFailure.at >= failure.lastSuccess.at)
+  assert.equal(failure.lastAttempt.outcome, 'failed')
+  assert.match(await backup(root, ['status']), /Last successful backup: .+\nLast failure: .+storage/)
+  assert.deepEqual(await readFile(input), sealed, 'the failed write leaves the previous archive intact')
+  assert.deepEqual((await readdir(directory)).sort(), retained)
+  await backup(root, ['pause'])
+  await backup(root, ['tick'])
+  assert.equal((await status()).nextDue, null)
+  assert.deepEqual((await status()).lastFailure, failure.lastFailure)
+  const tampered = join(directory, 'tampered.rer')
+  sealed[sealed.length - 1] ^= 1
+  await writeFile(tampered, sealed, { mode: 0o600 })
+  return { input, key, wrongKey, tampered }
+}
 
 export async function restoreJourney({ root, target, port }) {
   // An archive in public/ would ship with the deployed assets: export refuses to
@@ -34,6 +103,7 @@ export async function restoreJourney({ root, target, port }) {
   assert.equal(rows('beam_completions').length, 2)
   assert.equal(rows('beam_certificates').length, 2)
 
+  const { input, key: backupKey, wrongKey, tampered } = await scheduledArchive(root, dirname(target))
   const clone = spawn('git', ['clone', '--quiet', '--no-local', root, target], { stdio: 'ignore' })
   assert.equal(await new Promise(resolve => clone.once('exit', resolve)), 0, 'fresh target clone')
   await command(target, ['install'])
@@ -42,7 +112,12 @@ export async function restoreJourney({ root, target, port }) {
   const corrupt = (await readFile(join(target, 'exports/journey.rer'), 'utf8')).replace('"kind":"part"', '"kind":"bad"')
   await writeFile(join(target, 'exports/corrupt.rer'), corrupt, { mode: 0o600 })
   await command(target, ['import', '--input', 'exports/corrupt.rer', '--yes'], { refuse: true })
-  await command(target, ['import', '--input', 'exports/journey.rer', '--yes'])
+  const restore = (file, key, refusal) => backup(target, ['restore', '--input', file, '--key', key, '--yes'], refusal)
+  await restore(input, wrongKey, /Backup authentication failed/)
+  await restore(tampered, backupKey, /Backup authentication failed/)
+  await restore(input, backupKey)
+  assert.equal(JSON.parse(await backup(target, ['status', '--json'])).enabled, false, 'restore leaves the host schedule paused')
+  await restore(input, backupKey, /rer import failed/)
   await command(target, ['import', '--input', 'exports/journey.rer', '--yes'], { refuse: true })
   await command(target, ['export', '--output', 'exports/restored.rer'])
   assert.deepEqual(items(await archive(join(target, 'exports/restored.rer'))), items(before), 'every portable row and file chunk survives an empty-target restore')
@@ -97,5 +172,5 @@ export async function restoreJourney({ root, target, port }) {
   } finally {
     await server.stop()
   }
-  console.log('BEAM-16 passed: rer export, public-path refusal, corrupt and nonempty import refused, fresh-clone restore with identical rows and file bytes, records and certificates readable after a new sign-in, a restored learner re-invited by the owner')
+  console.log('BEAM-16 / OPS-004 passed: failed scheduled write preserves the previous encrypted backup, empty-clone restore preserves portable rows and file bytes, and the owner can re-invite a restored learner')
 }

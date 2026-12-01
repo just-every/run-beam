@@ -3,7 +3,6 @@ import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:
 import { constants, createReadStream } from 'node:fs'
 import { link, lstat, mkdtemp, open, realpath, rm, statfs, unlink } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -103,6 +102,12 @@ async function transfer(root, action, args) {
   }
 }
 
+async function writeChunks(file, chunks) {
+  for await (const chunk of chunks) {
+    for (let offset = 0; offset < chunk.length;) offset += (await file.write(chunk, offset)).bytesWritten
+  }
+}
+
 async function encrypt(input, output, key) {
   const temporary = join(dirname(output), `.${basename(output)}.${randomUUID()}.partial`)
   const file = await open(temporary, 'wx', 0o600)
@@ -110,12 +115,9 @@ async function encrypt(input, output, key) {
     const header = Buffer.concat([magic, randomBytes(nonceSize)])
     const cipher = createCipheriv('aes-256-gcm', key, header.subarray(magic.length))
     cipher.setAAD(header)
-    async function* sealed() {
-      yield header
-      yield* createReadStream(input).compose(cipher)
-      yield cipher.getAuthTag()
-    }
-    await pipeline(Readable.from(sealed()), file.createWriteStream({ autoClose: false }))
+    await file.writeFile(header)
+    await pipeline(createReadStream(input), cipher, chunks => writeChunks(file, chunks))
+    await file.writeFile(cipher.getAuthTag())
     await file.sync()
     await file.close()
     // Publish without superseding any existing archive. Only the completed,
@@ -136,7 +138,7 @@ export async function exportBackup(root, output, key, beforeWrite) {
   })
 }
 
-export async function restoreBackup(root, input, key) {
+export async function restoreBackup(root, input, key, journal) {
   await withArchive(async archive => {
     const file = await ownerFile(input)
     try {
@@ -152,8 +154,8 @@ export async function restoreBackup(root, input, key) {
       decipher.setAuthTag(tag)
       const clear = await open(archive, 'wx', 0o600)
       try {
-        await pipeline(file.createReadStream({ start: headerSize, end: end - 1, autoClose: false }),
-          decipher, clear.createWriteStream({ autoClose: false }))
+        await pipeline(createReadStream(input, { fd: file.fd, start: headerSize, end: end - 1, autoClose: false }),
+          decipher, chunks => writeChunks(clear, chunks))
       } catch (error) {
         if (error.code) throw error
         throw Error('Backup authentication failed. Check the key and archive integrity.')
@@ -165,6 +167,6 @@ export async function restoreBackup(root, input, key) {
     }
     // Do not open or migrate the restore target until the entire archive
     // authenticates. rer then applies its ordinary schema and empty-target checks.
-    await transfer(root, 'import', ['--target', 'local', '--input', archive, '--yes'])
+    await transfer(root, 'import', ['--target', 'local', '--input', archive, '--yes', ...(journal ? ['--journal', journal] : [])])
   })
 }

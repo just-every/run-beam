@@ -55,8 +55,11 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
-The schedule and key belong to the original host. Configure a schedule again
-on the restored host when it is ready to take over.
+To restore an archive that predates an erasure, supply the later trusted
+privacy journal as `--journal exports/later.rer`, using an owner-only ordinary
+`rer export` archive from the same installation. The schedule and key belong to
+the original host. Configure a schedule again on the restored host when it is
+ready to take over.
 
 ## Export
 

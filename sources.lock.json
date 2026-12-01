@@ -333,7 +333,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "e14d956db35a4f19c7e3e547c5774dd2323ca66eeb93849e22a03971b30a7ce3",
+      "sha256": "9f2349b0fa1c2d5bbbe8a2e20dba4f166ea7b0431137a42d7d1d590ea11e7df4",
       "executable": false
     },
     "agent-surface.json": {
@@ -345,7 +345,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "edaa81bafd6c7dd7bb1d635e1c77bb02add7b3ad8124e36d700050f5463380b4",
+      "sha256": "8d3bc399ec7916f28bc6a8d6e7c0bb10dea55d2b318fabacab0fd60bdb3658c2",
       "executable": false
     },
     "base-copies.json": {
@@ -361,7 +361,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "600103dc1bdf7b223ba387d03129ef2cc493a583e3590bb9c47815c9b52632fb",
+      "sha256": "e548c48a1febbbe9ac282e12e7c80b40d5778dca6ad11a31937086ce121fde4e",
       "executable": false
     },
     "DEMO.md": {
@@ -389,7 +389,7 @@
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "0a6ea6729b6d564c230e603b3700d7594507f7586dd3466d1ecc7a424a48da5a",
+      "sha256": "d724e3099910c04fa162b8c839a898ce14ad9cf91571128395c54c30a6c5ff30",
       "executable": false
     },
     "docs/courses.md": {
@@ -1277,7 +1277,7 @@
       "executable": false
     },
     "scripts/beam/agent-contract-docs.mjs": {
-      "sha256": "39f48d282414958f70c55ce49ff84cbe6109b992deaf39cd48e707a0c54280b8",
+      "sha256": "e4eca8031fab527fbbd1ce7e6c9eca0a18ecdaab8e1d3661363db00360c6f32a",
       "executable": false
     },
     "scripts/beam/import-kit-migration.mjs": {
@@ -2013,11 +2013,11 @@
       "executable": false
     },
     "scripts/installer/backup-archive.mjs": {
-      "sha256": "2b4c5587280630b84aeb3fcdb80248b0471c9c598743b48df66ac8c13b8291ca",
+      "sha256": "36b5526230d5058258d01994cebacb99a74fa552fd73fbef94ac0e8d123fa6c4",
       "executable": false
     },
     "scripts/installer/backup.mjs": {
-      "sha256": "115c9420fc15981c65bf60556c8c9f4172886fc3bfd0098fb3a3234b6997a982",
+      "sha256": "c5c2fb26dc8e9d606896e7fdee477f04e02d76b7479530eb1d39b6a3f25984bf",
       "executable": false
     },
     "scripts/installer/configuration.mjs": {
@@ -6277,7 +6277,7 @@
       "executable": false
     },
     "tests/beam/restore.mjs": {
-      "sha256": "1d1a12d5f34e8bf7664eff6127742c233e22870c69d706ae0d7db49287da033a",
+      "sha256": "3229baabd2cf0420730d6d986c01be3d3a58ab0940c3bcc3cc9468752458cc2c",
       "executable": false
     },
     "tests/beam/scorm-fixtures.mjs": {

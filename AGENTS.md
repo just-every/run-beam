@@ -98,7 +98,7 @@ Rules that hold everywhere:
 CONTRACT.md remains authoritative for agent statuses, evidence and gaps.
 Regenerate the final agent adoption section of the legacy ACCEPTANCE.md after
 changing BASE-AGENT or SURFACE rows; the generator preserves all earlier prose
-and never changes a judgment. Pass touched ids as a comma-separated
+apart from the generated OPS-004 row, and never changes a judgment. Pass touched ids as a comma-separated
 `--clauses ID,ID` argument. Check with
 `node scripts/beam/agent-contract-docs.mjs check`.
 

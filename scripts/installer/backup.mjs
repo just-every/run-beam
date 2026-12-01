@@ -19,7 +19,7 @@ const usage = `Beam local backups
   tick
   run
   pause
-  restore --input FILE --key FILE --yes
+  restore --input FILE --key FILE [--journal FILE] --yes
 
 Default destination: exports/backups. Default interval: 1440 minutes. Default retention: 7 backups.
 Schedule tick once a minute with the host scheduler. Run an immediate backup with run.`
@@ -30,7 +30,7 @@ const options = {
   tick: {},
   run: {},
   pause: {},
-  restore: { input: { type: 'string' }, key: { type: 'string' }, yes: { type: 'boolean' } },
+  restore: { input: { type: 'string' }, key: { type: 'string' }, journal: { type: 'string' }, yes: { type: 'boolean' } },
 }
 
 function integer(value, fallback, max, flag) {
@@ -147,7 +147,7 @@ async function main() {
   }
   if (verb === 'restore') {
     if (!values.yes) throw Error('Restore requires --yes and an empty local installation.')
-    await restoreBackup(root, privatePath(root, values.input), await readKey(privatePath(root, values.key)))
+    await restoreBackup(root, privatePath(root, values.input), await readKey(privatePath(root, values.key)), values.journal)
     return console.log('Backup restored. Run rer setup to confirm the owner in this installation.')
   }
   if (verb === 'status' && !await inspect(stateDirectory)) return show(defaults, values.json)
