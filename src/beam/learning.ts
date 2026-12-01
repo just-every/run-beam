@@ -14,7 +14,7 @@ import { accessView, requireAccess } from './access'
 import { isManager, requireRole, type Actor } from './actor'
 import { revisionDetail, type Question } from './courses'
 import { SCORING_RULE, drawQuestions, presentQuestion, weightOf, type Answer } from './question-types'
-import { BeamError, all, commit, insist, newId, now, one, sha256Hex, stmt, type Row } from './core'
+import { BeamError, all, auditVia, commit, insist, newId, now, one, sha256Hex, stmt, type Row } from './core'
 import { serve, store } from './files'
 import type { Input } from './input'
 import { requireBusiness } from './people'
@@ -129,7 +129,7 @@ export async function assignmentView(env: Bindings, actor: Actor, id: string) {
     quiz: state.quizRequired ? { passPercent: assessment!.pass_percent, attemptsLeft: state.quizAttemptsLeft, passed: state.quizPassed, grading: state.quizGrading, bank: assessment!.questions.length, draw: assessment!.draw_count ?? null, shuffle: assessment!.shuffle === 1, feedback: assessment!.feedback ?? 'attempt', points: asked.reduce((sum, question) => sum + weightOf(question), 0), questions: (launchable ? asked : []).map(presentQuestion), ...timed! } : null,
     attendance: state.attendance.required === null ? null : { percent: state.attendance.required, met: state.attendance.met, record: state.attendance.record },
     survey: await surveyState(env, assignment.id, state.content.survey),
-    practical: state.practicalRequired ? { instructions: state.content.assessment!.practical_instructions, assessor: state.content.assessment!.assessor_id, accepted: state.practicalAccepted, pending: state.practicalPending } : null,
+    practical: state.practicalRequired ? { instructions: assessment!.practical_instructions, assessor: assessment!.assessor_id, checklist: launchable ? assessment!.checklist : [], accepted: state.practicalAccepted, pending: state.practicalPending } : null,
     attempts: learner || isManager(actor) ? state.attempts : [],
     // LIVE-003: attendance records and their amendments, like attempts, for the learner and their managers.
     attendanceRecords: learner || isManager(actor) ? await attendanceRecords(env, assignment.id) : [],
@@ -327,8 +327,10 @@ export async function submitPractical(env: Bindings, actor: Actor, input: Input)
 }
 
 async function loadAttempt(env: Bindings, id: string) {
-  return await one(env, 'SELECT t.*, a.learner_id, a.status AS assignment_status, s.assessor_id FROM beam_attempts t JOIN beam_assignments a ON a.id = t.assignment_id JOIN beam_assessment_revisions s ON s.id = t.assessment_revision_id WHERE t.id = ?', id)
+  return await one(env, 'SELECT t.*, a.learner_id, a.status AS assignment_status, s.assessor_id, s.practical_instructions, s.practical_checklist_json FROM beam_attempts t JOIN beam_assignments a ON a.id = t.assignment_id JOIN beam_assessment_revisions s ON s.id = t.assessment_revision_id WHERE t.id = ?', id)
 }
+
+type ChecklistScore = 'met' | 'not_met'
 
 export async function decidePractical(env: Bindings, actor: Actor, input: Input) {
   requireRole(actor, 'assessor')
@@ -339,13 +341,28 @@ export async function decidePractical(env: Bindings, actor: Actor, input: Input)
   insist(attempt.learner_id !== actor.id, 'self_assessment_refused', 403)
   insist(!attempt.reset_id, 'attempt_closed_by_reset', 409)
   insist(attempt.state === 'awaiting_review', 'attempt_decided', 409)
-  const decision = input.text('decision')
+  const checklist: string[] = JSON.parse(attempt.practical_checklist_json)
+  const scores = input.list('scores', { keepEmpty: true })
+  insist(scores.length === checklist.length && scores.every(score => score === 'met' || score === 'not_met'), 'invalid_checklist_scores')
+  const met = scores.filter(score => score === 'met').length
+  const decision = checklist.length ? (met === checklist.length ? 'accepted' : 'rejected') : input.text('decision')
   insist(decision === 'accepted' || decision === 'rejected', 'invalid_decision')
   const note = input.text('note', { max: 2000 })
-  await commit(env, [
-    stmt(env, 'INSERT INTO beam_review_decisions (id, attempt_id, assessor_id, decision, note, decided_at) VALUES (?, ?, ?, ?, ?, ?)', newId(), attempt.id, actor.id, decision, note, now()),
-    stmt(env, "UPDATE beam_attempts SET state = ?, passed = ?, retry_decision = ? WHERE id = ? AND state = 'awaiting_review'", decision, decision === 'accepted' ? 1 : 0, decision === 'accepted' ? 'accepted by the named assessor' : 'resubmission allowed', attempt.id),
-  ], { actor, action: `practical.${decision}`, subject: attempt.id, detail: { note } })
+  const decisionId = newId(), at = now()
+  const [saved] = await env.DB.batch([
+    stmt(env, `INSERT INTO beam_review_decisions (id, attempt_id, assessor_id, decision, note, decided_at, checklist_scores_json)
+      SELECT ?, id, ?, ?, ?, ?, ? FROM beam_attempts WHERE id=? AND state='awaiting_review' AND reset_id IS NULL
+      ON CONFLICT(attempt_id) DO NOTHING`, decisionId, actor.id, decision, note, at, checklist.length ? JSON.stringify(scores) : null, attempt.id),
+    stmt(env, `UPDATE beam_attempts SET state=?, passed=?, retry_decision=?, score=?, max_score=?
+      WHERE id=(SELECT attempt_id FROM beam_review_decisions WHERE id=?)`, decision, decision === 'accepted' ? 1 : 0,
+      decision === 'accepted' ? 'accepted by the named assessor' : 'resubmission allowed', checklist.length ? met : null, checklist.length || null, decisionId),
+    stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail, via) SELECT ?,?,?,?,?,? WHERE changes()=1',
+      at, actor.id, `practical.${decision}`, attempt.id, JSON.stringify({ note }), auditVia(actor)),
+  ])
+  if (!saved.meta.changes) {
+    insist(!(await loadAttempt(env, attempt.id))?.reset_id, 'attempt_closed_by_reset', 409)
+    throw new BeamError('attempt_decided', 409)
+  }
   // AUTHOR-010: a practical carried over by a move counts on the assignment it was moved to.
   const counting = await countingAssignment(env, attempt.assignment_id)
   const completion = counting ? await tryComplete(env, actor, counting) : null
@@ -366,9 +383,14 @@ export async function attemptDetail(env: Bindings, actor: Actor, id: string) {
   const learnerOnly = attempt.learner_id === actor.id && !isManager(actor)
   const feedback = learnerOnly ? await feedbackShown(env, attempt) : true
   const responses = order.map(question => rows.find(row => row.question === question)).filter(Boolean).map(row => ({ question: row!.question, prompt: bank.get(row!.question)?.prompt ?? '', kind: bank.get(row!.question)?.kind ?? 'choice', answer: JSON.parse(row!.answer), weight: row!.weight, ...(feedback ? { correct: row!.correct, points: row!.points } : {}) }))
-  const decision = await one(env, 'SELECT assessor_id AS assessor, decision, note, decided_at AS decidedAt FROM beam_review_decisions WHERE attempt_id = ?', id)
-    ?? await one(env, "SELECT assessor_id AS assessor, 'graded' AS decision, note, graded_at AS decidedAt FROM beam_quiz_gradings WHERE attempt_id = ?", id)
+  const review = await one(env, 'SELECT assessor_id AS assessor, decision, note, decided_at AS decidedAt, checklist_scores_json FROM beam_review_decisions WHERE attempt_id = ?', id)
+  const decision = review ? { assessor: review.assessor, decision: review.decision, note: review.note, decidedAt: review.decidedAt }
+    : await one(env, "SELECT assessor_id AS assessor, 'graded' AS decision, note, graded_at AS decidedAt FROM beam_quiz_gradings WHERE attempt_id = ?", id)
+  const items: string[] = attempt.kind === 'practical' ? JSON.parse(attempt.practical_checklist_json) : []
+  const scores: ChecklistScore[] = review?.checklist_scores_json ? JSON.parse(review.checklist_scores_json) : []
+  const checklist = items.map((item, index) => ({ item, score: scores[index] ?? null }))
   return { id, assignment: attempt.assignment_id, learner: attempt.learner_id, kind: attempt.kind, number: attempt.number, score: attempt.score, maxScore: attempt.max_score, passed: attempt.passed, scoringRule: attempt.scoring_rule, retryDecision: attempt.retry_decision, state: attempt.state, evidence: attempt.evidence_text, attachment: attempt.attachment_id, reset: attempt.reset_id ? await one(env, 'SELECT r.id, r.reason, r.reset_at AS resetAt, r.reset_by AS resetBy FROM beam_assignment_resets r WHERE r.id = ?', attempt.reset_id) : null, responses, feedback: feedback ? 'shown' : 'withheld', assessor: attempt.assessor_id, decision,
+    checklist, practicalInstructions: attempt.kind === 'practical' ? attempt.practical_instructions as string : null,
     timing: attempt.time_limit_minutes ? { timeLimitMinutes: attempt.time_limit_minutes, extraMinutes: attempt.extra_minutes, accommodation: attempt.accommodation_json ? JSON.parse(attempt.accommodation_json) : null, startedAt: attempt.started_at, closedAt: attempt.closed_at, closeReason: attempt.close_reason } : null }
 }
 

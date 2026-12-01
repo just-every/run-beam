@@ -31,7 +31,7 @@ export interface Draft {
   maxAttempts: number | null
   /** LEARN-018: an optional limit in minutes on the quiz; older drafts have none. */
   timeLimitMinutes?: number | null
-  practical: { instructions: string; assessor: string } | null
+  practical: { instructions: string; assessor: string; checklist?: string[] } | null
   /** LIVE-003: the share (1-100%) of a session's scheduled minutes a learner must attend; older drafts have none. */
   attendancePercent?: number | null
   /** LEARN-001: `questions` is the course's bank; each attempt asks `drawCount` of them at random (null: all), in a
@@ -118,7 +118,11 @@ export async function normaliseDraft(env: Bindings, value: unknown, course: stri
   if (draft.practical) {
     insist(typeof draft.practical.instructions === 'string' && draft.practical.instructions.trim() && draft.practical.instructions.length <= 5000 && typeof draft.practical.assessor === 'string', 'invalid_practical')
     insist(await one(env, 'SELECT 1 FROM beam_members WHERE id = ?', draft.practical.assessor), 'assessor_not_found', 404)
-    practical = { instructions: draft.practical.instructions.trim(), assessor: draft.practical.assessor }
+    const items = draft.practical.checklist ?? []
+    insist(Array.isArray(items) && items.length <= 20 && items.every(item => typeof item === 'string' && item.trim() && item.length <= 240 && !/[\r\n]/.test(item)), 'invalid_practical_checklist')
+    const checklist = items.map(item => item.trim())
+    insist(new Set(checklist).size === checklist.length, 'invalid_practical_checklist')
+    practical = { instructions: draft.practical.instructions.trim(), assessor: draft.practical.assessor, ...(checklist.length ? { checklist } : {}) }
   }
   const sequence = normaliseSequence(draft.sequence, lessons)
   return { ...(sequence ? { sequence } : {}), ...(xapiActivities.length ? { xapiActivities: [...new Set(xapiActivities)] } : {}), ...(packages.length ? { packages: [...new Set(packages)] } : {}), title: draft.title.trim(), summary: draft.summary.trim(), lessons, questions, passPercent, maxAttempts, timeLimitMinutes, practical, attendancePercent, drawCount, shuffle: draft.shuffle === true, feedback, assessor: practical ? null : assessor, survey }
@@ -234,7 +238,11 @@ export const saveAssessment = (env: Bindings, actor: Actor, input: Input) => edi
   draft.timeLimitMinutes = input.integer('timeLimitMinutes', { min: 1, max: 600, optional: true })
   const instructions = input.text('practicalInstructions', { max: 5000, optional: true })
   const assessor = input.text('assessor', { optional: true }) || null
-  draft.practical = instructions ? { instructions, assessor: input.text('assessor') } : null
+  const checklist = input.provided('practicalChecklist')
+    ? input.text('practicalChecklist', { max: 5000, optional: true }).split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    : instructions ? draft.practical?.checklist ?? [] : []
+  insist(instructions || !checklist.length, 'checklist_instructions_required')
+  draft.practical = instructions ? { instructions, assessor: input.text('assessor'), ...(checklist.length ? { checklist } : {}) } : null
   draft.assessor = assessor
   // LEARN-001: the bank's draw, its order and when learners see which answers were right.
   draft.drawCount = input.integer('drawCount', { min: 1, max: 60, optional: true })
@@ -281,7 +289,7 @@ export async function submitForReview(env: Bindings, actor: Actor, input: Input)
     ...(draft.xapiActivities ?? []).map((activityId, position) => stmt(env, 'INSERT INTO beam_revision_xapi(course_revision_id,activity_id,position) VALUES(?,?,?)', id, activityId, position)),
     ...(draft.packages ?? []).map((packageId, position) => stmt(env, 'INSERT INTO beam_revision_packages(course_revision_id,package_id,position) VALUES(?,?,?)', id, packageId, position)),
     ...draft.lessons.map((lesson, position) => stmt(env, 'INSERT INTO beam_lesson_revisions (id, course_revision_id, position, title, body, source_version_ids, blocks_json) VALUES (?, ?, ?, ?, ?, ?, ?)', lessonIds.get(lesson.id), id, position, lesson.title, lesson.body, JSON.stringify(lesson.sources), JSON.stringify(lesson.blocks ?? []))),
-    ...(assessed ? [stmt(env, 'INSERT INTO beam_assessment_revisions (id, course_revision_id, questions_json, pass_percent, max_attempts, time_limit_minutes, practical_instructions, assessor_id, draw_count, shuffle, feedback) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', newId(), id, JSON.stringify(draft.questions), draft.passPercent, draft.maxAttempts, draft.questions.length ? draft.timeLimitMinutes ?? null : null, draft.practical?.instructions ?? null, assessor, draft.questions.length ? draft.drawCount ?? null : null, draft.shuffle ? 1 : 0, draft.feedback ?? 'attempt')] : []),
+    ...(assessed ? [stmt(env, 'INSERT INTO beam_assessment_revisions (id, course_revision_id, questions_json, pass_percent, max_attempts, time_limit_minutes, practical_instructions, assessor_id, draw_count, shuffle, feedback, practical_checklist_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', newId(), id, JSON.stringify(draft.questions), draft.passPercent, draft.maxAttempts, draft.questions.length ? draft.timeLimitMinutes ?? null : null, draft.practical?.instructions ?? null, assessor, draft.questions.length ? draft.drawCount ?? null : null, draft.shuffle ? 1 : 0, draft.feedback ?? 'attempt', JSON.stringify(draft.practical?.checklist ?? []))] : []),
   ], { actor, action: 'revision.submit', subject: id, detail: { course: course.id, number, draftVersion: course.draft_version } })
   return { id, number }
 }
@@ -340,7 +348,7 @@ export async function revisionDetail(env: Bindings, id: string) {
   const lessons = (await all(env, 'SELECT id, position, title, body, source_version_ids, blocks_json FROM beam_lesson_revisions WHERE course_revision_id = ? ORDER BY position', id)).map(lesson => ({ id: lesson.id, position: lesson.position, title: lesson.title, body: lesson.body, sources: JSON.parse(lesson.source_version_ids) as string[], blocks: JSON.parse(lesson.blocks_json) as Block[] }))
   await assertMicrosoftSources(env, lessons)
   const assessment = await one(env, 'SELECT * FROM beam_assessment_revisions WHERE course_revision_id = ?', id)
-  return { revision, lessons, sequence: await revisionSequence(env, id), xapiActivities: await revisionXapi(env, id), packages: await revisionPackages(env, id), survey: revision.survey_json ? JSON.parse(revision.survey_json) as SurveyQuestion[] : [], assessment: assessment ? { ...assessment, questions: JSON.parse(assessment.questions_json) as Question[] } as Row & { questions: Question[] } : null }
+  return { revision, lessons, sequence: await revisionSequence(env, id), xapiActivities: await revisionXapi(env, id), packages: await revisionPackages(env, id), survey: revision.survey_json ? JSON.parse(revision.survey_json) as SurveyQuestion[] : [], assessment: assessment ? { ...assessment, questions: JSON.parse(assessment.questions_json) as Question[], checklist: JSON.parse(assessment.practical_checklist_json) as string[] } as Row & { questions: Question[]; checklist: string[] } : null }
 }
 
 export async function courseDetail(env: Bindings, actor: Actor, id: string) {
