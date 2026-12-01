@@ -6119,7 +6119,7 @@
       "executable": false
     },
     "tests/beam/regression-exceptions.mjs": {
-      "sha256": "ece38611414c1911ea70000475bf4fa76ddf87e77defa9c99d267e5f635ffdc1",
+      "sha256": "b0436df403120098f1db03a6634442ccf15fd30ae0c40fc2b2e60f28f1928f82",
       "executable": false
     },
     "tests/beam/regression-external.mjs": {

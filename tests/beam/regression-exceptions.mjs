@@ -45,7 +45,7 @@ export async function exceptionsCheck(f) {
   const administration = (await api('owner', 'admin.grant', { member: ids.manager, unit: otherUnit })).id
   await checkManagerExemption()
   await api('owner', 'admin.revoke', { grant: administration })
-  const enrollment = (await api('owner', 'role.create', { name: 'Other floor enrollment', permissions: ['enrollment'], teams: [other] })).id
+  const enrollment = (await api('owner', 'role.save', { name: 'Other floor enrollment', permissions: ['enrollment'], teams: [other] })).id
   const customGrant = (await api('owner', 'role.grant', { role: enrollment, member: ids.manager })).id
   await checkManagerExemption()
   await api('owner', 'role.revoke', { grant: customGrant })
@@ -110,6 +110,11 @@ export async function exceptionsCheck(f) {
   await api('owner', 'admin.grant', { member: ids.floorboss, unit })
   await api('floorboss', 'exception.grant', { ...exemption, assignment: again })
   assert.equal((await row(again)).exception.by, 'Outside Manager')
+
+  // A custom enrollment grant can exempt a learner it covers without manager or unit-admin authority.
+  const coordinator = (await api('owner', 'role.save', { name: 'Ladder training enrollment', permissions: ['enrollment'], teams: [unitTeam] })).id
+  await api('owner', 'role.grant', { role: coordinator, member: ids.assessor })
+  assert.equal((await api('assessor', 'exception.grant', { ...exemption, assignment: again }, 409)).error, 'exception_active')
 
   const audit = (await h.db.prepare("SELECT action FROM beam_audit WHERE (action LIKE 'blocker.%' OR action LIKE 'exception.%') ORDER BY id").all()).results.map(item => item.action)
   assert.deepEqual(audit, ['blocker.report', 'exception.policy', 'exception.deferral', 'blocker.report', 'blocker.decline', 'exception.exemption', 'exception.exemption'])
