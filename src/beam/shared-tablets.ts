@@ -22,6 +22,7 @@ export function tabletCookie(request: Request, env: Bindings): string | undefine
 
 export async function registerTablet(env: Bindings, actor: Actor, input: Input) {
   requireOwner(actor)
+  insist(!actor.agent, 'human_required', 403)
   const id = newId(), name = input.text('name', { max: 80 }), code = opaque(), expiresAt = now() + PAIR_MS
   await commit(env, [stmt(env, 'INSERT INTO beam_shared_tablets(id,name,pair_hash,pair_expires_at) VALUES(?,?,?,?)', id, name, await hash(code), expiresAt)],
     { actor, action: 'tablet.register', subject: id, detail: { name } })
@@ -30,6 +31,7 @@ export async function registerTablet(env: Bindings, actor: Actor, input: Input) 
 
 export async function revokeTablet(env: Bindings, actor: Actor, input: Input) {
   requireOwner(actor)
+  insist(!actor.agent, 'human_required', 403)
   const id = input.text('tablet')
   insist(await one(env, 'SELECT 1 FROM beam_shared_tablets WHERE id=?', id), 'tablet_not_found', 404)
   const time = now()
@@ -58,13 +60,15 @@ export async function pairedTablet(env: Bindings, request: Request) {
     'SELECT id,session_id FROM beam_shared_tablets WHERE browser_hash=? AND revoked_at IS NULL', await hash(secret)) : null
 }
 
-export async function tabletSession(env: Bindings, request: Request, session: Session) {
+export async function tabletSession(env: Bindings, request: Request, session: Session): Promise<(Session & { tablet?: true }) | null> {
   // A paired browser can only use its current tablet session. A replay of
   // that session on another browser must also prove the tablet registration.
   const secret = tabletCookie(request, env)
-  if (secret) return (await pairedTablet(env, request))?.session_id === session.id ? { ...session, tablet: true as const } : null
-  if (session.kind === 'password' && await one(env, 'SELECT 1 FROM beam_shared_tablets WHERE session_id=?', session.id)) return null
-  return { ...session, tablet: false as const }
+  if (secret) return (await pairedTablet(env, request))?.session_id === session.id ? { ...session, tablet: true } : null
+  if (session.kind !== 'password') return session
+  const ordinary = await one(env, `SELECT 1 FROM oa_sessions s WHERE s.id=? AND s.revoked_at IS NULL AND s.expires_at>?
+    AND NOT EXISTS(SELECT 1 FROM beam_shared_tablets WHERE session_id=s.id)`, session.id, now())
+  return ordinary ? session : null
 }
 
 export async function startTabletSession(env: Bindings, tablet: string, session: string) {

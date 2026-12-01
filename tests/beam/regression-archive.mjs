@@ -36,6 +36,9 @@ export async function archiveCheck(f) {
   await api('owner', 'frontline.policy', { enabled: true })
   cookies.learner = await h.signIn('learner@example.test')
   const verifier = await h.db.prepare('SELECT hash,salt FROM beam_frontline_credentials WHERE member_id=?').bind(ids.learner).first()
+  const pendingTablet = await api('owner', 'tablet.register', { name: 'Unpaired tablet' })
+  const pairedTablet = await api('owner', 'tablet.register', { name: 'Paired tablet' })
+  assert.equal((await h.raw('/auth/tablet/pair', { form: new URLSearchParams({ code: pairedTablet.code }) })).status, 303)
   const app = await api('owner', 'app.issue', { name: 'Payroll report sync', audience: 'reports.read', expiresInDays: 30 })
   const bearer = (worker, token) => worker.fetch('/api/beam/v1/report', { headers: { authorization: `Bearer ${token}` } })
   assert.equal((await bearer(h, app.token)).status, 200)
@@ -81,7 +84,7 @@ export async function archiveCheck(f) {
     assert.ok(verifiers.every(value => !text.includes(value)), 'OPS-007: the archive carries no verifier hash')
     const rows = []
     for await (const record of fileRecords(archive, readArchive)) if (record.kind === 'part') rows.push(...record.items.filter(item => item.kind === 'row'))
-    assert.ok(!rows.some(item => ['beam_frontline_credentials', 'beam_frontline_policy'].includes(item.table)), 'archives omit both frontline credential rows and method activation')
+    assert.ok(!rows.some(item => ['beam_frontline_credentials', 'beam_frontline_policy', 'beam_shared_tablets'].includes(item.table)), 'archives omit credentials, method activation and tablet registrations')
     assert.ok(!rows.some(item=>item.table==='beam_tutor_questions'),'Private tutor question caches never travel in archives')
     assert.deepEqual(rows.filter(item => item.table === 'beam_portal_attempts').map(item => [item.row.enrollment_id, item.row.assessment_revision_id, item.row.percent]), [[portalEnrollment.id, portalAttempt.assessmentRevision, 100]])
     assert.deepEqual(rows.filter(item => item.table === 'beam_portal_completions').map(item => [item.row.id, item.row.enrollment_id, item.row.attempt_id]), [[portalCompletion.id, portalEnrollment.id, portalAttempt.id]])
@@ -113,6 +116,7 @@ export async function archiveCheck(f) {
         // First-run confirmation belongs to the installation, not the archive.
         await t.raw('/setup', { cookie: owner, form: new URLSearchParams({ confirm: 'yes' }) })
         assert.equal((await t.raw('/auth/frontline', { body: { username: frontline.username, secret: frontline.initialSecret, newPassword: 'synthetic-beam-2-password' } })).status, 403, 'restored installs require explicit fresh authentication provisioning')
+        assert.equal((await t.raw('/auth/tablet/pair', { form: new URLSearchParams({ code: pendingTablet.code }) })).status, 403, 'pending pairing cannot be completed on a restored installation')
         await t.api(`tutor/${tutor.id}`,owner,undefined,404)
         assert.equal((await t.raw(`/app/tutor/${tutor.id}/citation?passage=${tutor.citation}`,{cookie:owner})).status,404,'Restored answered caches cannot disclose citations')
         const restoredData=await (await t.raw('/app/data-export.json',{cookie:owner})).json()

@@ -33,6 +33,16 @@ outcome, and applying again never repeats a change or an invitation. Base sends 
 in 15 minutes, so a large file's later invitations wait and go out when you continue later. People without an email
 keep their username and mobile number and are never emailed.
 
+## Sign in on a shared tablet
+
+1. Import a roster with an employee ID and name for each learner without work email.
+2. As the owner, open **Access → Shared tablets**. Turn on **Frontline sign-in** and **PIN sign-in**, then save the sign-in methods.
+3. In **Set up a learner’s PIN**, choose the learner, enter their username or use the saved one, and issue a setup code. Give the username and code directly to the learner. Beam shows the code once.
+4. Register the tablet and use its dedicated browser to open the pairing address. Enter the one-time pairing code within 15 minutes.
+5. Have the learner enter their username and setup code. Under **First time signing in?**, they choose a PIN with at least six digits. They use that PIN on later visits.
+
+**Switch account** ends the current learner’s session and opens a blank sign-in form. Beam signs the learner out after five minutes without activity. The owner can revoke a paired tablet from **Shared tablets**.
+
 ## Teams
 
 Teams group people who need the same training, such as a front desk. As the owner, add one under **Teams** with **Add team**, then open it and tick its **Members**. You can assign a course to a whole team, and a [role path](/docs/assign#role-paths) belongs to one team.

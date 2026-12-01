@@ -59,6 +59,7 @@ export async function viewing(env: Bindings, request: Request, viewer: Actor): P
   const learner = await requireViewable(env, viewer, session.learner_id).catch(() => null)
   if (!learner) { await endView(env, viewer.id, session, 'authority_ended'); return null }
   return {
+    tabletSessionId: viewer.tabletSessionId,
     id: learner.id, sessionId: session.id, sessionKind: 'view', email: learner.email, name: learner.name, business: viewer.business, owner: false, agent: false,
     roles: new Set(['learner']), adminUnits: [], authorOf: [], managedTeams: [], teams: [], learners: [], grants: {}, auditor: false,
     viewAs: { session: session.id, viewer: { id: viewer.id, name: viewer.name }, expiresAt: session.expires_at },

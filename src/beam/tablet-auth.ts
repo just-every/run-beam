@@ -5,6 +5,7 @@ import { Input } from './input'
 import { endTabletSession, pairTablet, pairedTablet, tabletCookie, touchTabletSession, TABLET_SCRIPT, TABLET_SIGNIN } from './shared-tablets'
 import { card, h, page } from './ui/html'
 import { tabletClientResponse } from './ui/tablet-client'
+import { viewCookie } from './view-as'
 
 const PAIR = TABLET_SIGNIN + '/pair'
 const SIGNOUT = TABLET_SIGNIN + '/signout'
@@ -41,16 +42,14 @@ function tabletPage(pair: boolean, error?: string, status = 200) {
           <label>New PIN<input type="password" name="newPassword" inputmode="numeric" pattern="[0-9]{6,256}" maxlength="256" autocomplete="new-password"></label>
         </details>
         <button type="submit">Sign in</button></form>`
-  const response = page(title, null, h`<h1>${title}</h1>
+  return page(title, null, h`<h1>${title}</h1>
     ${error ? h`<p role="alert" class="flash error">${messages[error] ?? 'The request could not be completed.'}</p>` : ''}
     ${error === 'tablet_unregistered' && !pair ? h`<p><a href="${PAIR}">Pair tablet</a></p>` : card(pair ? 'Owner registration' : 'Sign in with your PIN', form)}
-    ${pair ? '' : h`<p>Beam signs you out after five minutes without activity.</p>`}`, { status, brandHref: TABLET_SIGNIN })
-  response.headers.set('referrer-policy', 'no-referrer')
-  return response
+    ${pair ? '' : h`<p>Beam signs you out after five minutes without activity.</p>`}`, { status, brandHref: TABLET_SIGNIN, script: TABLET_SCRIPT })
 }
 
 export async function sharedTabletResponse(env: Bindings, request: Request): Promise<Response | null> {
-  const path = new URL(request.url).pathname
+  const { origin, pathname: path } = new URL(request.url)
   const registered = tabletCookie(request, env)
   if (path === TABLET_SCRIPT && request.method === 'GET') return tabletClientResponse()
   if (!path.startsWith(TABLET_SIGNIN + '/') && path !== TABLET_SIGNIN) {
@@ -58,6 +57,7 @@ export async function sharedTabletResponse(env: Bindings, request: Request): Pro
     if (path === '/signin') return redirect(TABLET_SIGNIN)
     return path.startsWith('/auth/') ? new Response(null, { status: 403, headers }) : null
   }
+  if (origin !== env.AUTH_ORIGIN) return new Response(null, { status: 403, headers })
   if (![TABLET_SIGNIN, PAIR, SIGNOUT, SESSION].includes(path)) return new Response(null, { status: 404, headers })
 
   const auth = operatorAuth(env)
@@ -83,12 +83,12 @@ export async function sharedTabletResponse(env: Bindings, request: Request): Pro
     if (path === PAIR) {
       insist(!await pairedTablet(env, request), 'already_paired', 409)
       const cookie = await pairTablet(env, input)
-      return redirect(TABLET_SIGNIN, [(await auth.signOut(request)).cookie, cookie])
+      return redirect(TABLET_SIGNIN, [(await auth.signOut(request)).cookie, viewCookie(env, null), cookie])
     }
     const tablet = await pairedTablet(env, request)
     if (path === SIGNOUT) {
       if (tablet && await endTabletSession(env, tablet.id, input.text('session'))) {
-        return redirect(TABLET_SIGNIN, [(await auth.signOut(request)).cookie])
+        return redirect(TABLET_SIGNIN, [(await auth.signOut(request)).cookie, viewCookie(env, null)])
       }
       return redirect(TABLET_SIGNIN)
     }
@@ -98,7 +98,7 @@ export async function sharedTabletResponse(env: Bindings, request: Request): Pro
       secret: input.text('secret', { max: 256 }),
       newPassword: input.text('newPassword', { max: 256, optional: true }) || undefined,
     }), tablet.id)
-    return redirect(result.returnTo, [result.cookie])
+    return redirect(result.returnTo, [result.cookie, viewCookie(env, null)])
   } catch (error) {
     const { code, status } = error as { code?: string; status?: number }
     return tabletPage(path === PAIR, code ?? 'invalid_credentials', status ?? 401)

@@ -71,6 +71,7 @@
         "node tests/beam/model-browser.mjs",
         "node tests/beam/erasure-browser.mjs",
         "node tests/beam/mobile-learning-browser.mjs",
+        "node tests/beam/shared-tablet-browser.mjs",
         "node tests/beam/regressions.mjs --only=OPS-008 --browser"
       ]
     },

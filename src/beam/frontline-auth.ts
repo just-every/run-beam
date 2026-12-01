@@ -19,9 +19,13 @@ const same = (left: string, right: string) => {
 }
 const recovery = `EXISTS(SELECT 1 FROM beam_admin_grants g WHERE g.member_id=m.id AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>?))`
 
+export function frontlinePolicy(env: Bindings) {
+  return one<{ enabled: number; password_enabled: number; pin_enabled: number; initial_days: number }>(env, 'SELECT * FROM beam_frontline_policy WHERE singleton=1')
+}
+
 export async function configureFrontline(env: Bindings, actor: Actor, input: Input) {
   requireOwner(actor)
-  const previous = await one<{ enabled: number; password_enabled: number; pin_enabled: number; initial_days: number }>(env, 'SELECT * FROM beam_frontline_policy WHERE singleton=1')
+  const previous = await frontlinePolicy(env)
   const enabled = input.has('enabled') ? input.flag('enabled') : !!previous?.enabled
   const passwordEnabled = input.has('passwordEnabled') ? input.flag('passwordEnabled') : previous?.password_enabled !== 0
   const pinEnabled = input.has('pinEnabled') ? input.flag('pinEnabled') : previous?.pin_enabled !== 0
@@ -140,9 +144,9 @@ export async function frontlineSignIn(env: Bindings, request: Request, input: In
     row.salt = salt
   }
   const result = await operatorAuth(env).admitVerifiedPassword(request, row.operator_id, { returnTo: '/app/learning' })
-  const current = await one(env, `SELECT 1 FROM beam_frontline_credentials c JOIN beam_frontline_policy p ON p.singleton=1 JOIN beam_members m ON m.id=c.member_id JOIN oa_operators o ON o.id=m.operator_id WHERE c.member_id=? AND c.revision=? AND c.salt=? AND p.enabled=1 AND p.revision=? AND ((c.mode='password' AND p.password_enabled=1) OR (c.mode='pin' AND p.pin_enabled=1)) AND m.employment<>'terminated' AND m.erased_at IS NULL AND m.erasure_pending=0 AND c.locked_until<=? AND o.role='member' AND o.status='active' AND NOT ${recovery}`, row.member_id, row.revision, row.salt, policy.revision, now(), now())
   // Base session preparation must not carry a first use past its deadline.
   try {
+    const current = await one(env, `SELECT 1 FROM beam_frontline_credentials c JOIN beam_frontline_policy p ON p.singleton=1 JOIN beam_members m ON m.id=c.member_id JOIN oa_operators o ON o.id=m.operator_id WHERE c.member_id=? AND c.revision=? AND c.salt=? AND p.enabled=1 AND p.revision=? AND ((c.mode='password' AND p.password_enabled=1) OR (c.mode='pin' AND p.pin_enabled=1)) AND m.employment<>'terminated' AND m.erased_at IS NULL AND m.erasure_pending=0 AND c.locked_until<=? AND o.role='member' AND o.status='active' AND NOT ${recovery}`, row.member_id, row.revision, row.salt, policy.revision, now(), now())
     insist(current && (initialExpires === null || initialExpires > now()), 'invalid_credentials', 401)
     if (tablet) await startTabletSession(env, tablet, result.session.id)
     await env.DB.prepare('UPDATE beam_frontline_credentials SET failures=0,locked_until=0 WHERE member_id=? AND revision=?').bind(row.member_id, row.revision).run()

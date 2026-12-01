@@ -1,11 +1,17 @@
 const script = `
 (() => {
-  const session = document.documentElement.dataset.tabletSession;
-  if (!session) return;
+  const documentState = document.documentElement.dataset;
+  const session = documentState.tabletSession;
+  if (!session) {
+    const clear = () => { for (const form of document.forms) form.reset(); };
+    addEventListener('pagehide', clear);
+    addEventListener('pageshow', event => { if (event.persisted) clear(); });
+    return;
+  }
   const root = document.body;
   const signIn = '/auth/tablet';
   let idleTimer, activityTimer, lastActivity = 0, ended = false, check = 0;
-  const hide = () => { root.style.visibility = 'hidden'; };
+  const hide = () => { delete documentState.tabletActive; };
   function locked() {
     if (ended) return;
     ended = true;
@@ -30,15 +36,18 @@ const script = `
     const attempt = ++check;
     try {
       const response = await fetch(signIn + '/session', {
-        method, credentials: 'same-origin', cache: 'no-store',
+        method, credentials: 'same-origin', cache: 'no-store', keepalive: method === 'POST',
         headers: { 'x-beam-tablet-session': session },
       });
       if (!response.ok) { locked(); return; }
       const { remainingMs } = await response.json();
       if (ended || attempt !== check) return;
       clearTimeout(idleTimer);
-      idleTimer = setTimeout(locked, remainingMs);
-      if (!document.hidden) root.style.visibility = '';
+      idleTimer = setTimeout(() => {
+        hide();
+        verify();
+      }, remainingMs);
+      if (!document.hidden) documentState.tabletActive = '';
     } catch { locked(); }
   }
 
