@@ -995,7 +995,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "89f231efed986158bffbc5e6682ad5eecba6ffbb8da03d9d966afeeefa37ffe5",
+      "sha256": "d051cb72db1f0871b7bcce76c1bac9700132add092ff7035623ad19d23a6b1bc",
       "executable": false
     },
     "package.json": {
@@ -3267,7 +3267,7 @@
       "executable": false
     },
     "src/beam/ui/managing.ts": {
-      "sha256": "205be54df9e7a235db9fec2f11f735d090284d7f8fdd5f06dfd4807c435777ab",
+      "sha256": "e0f9e2b9fe90962a4c6da7c8652cda318b45d9c37afe24b4e7dbe710e7b509b6",
       "executable": false
     },
     "src/beam/ui/media.ts": {
@@ -6367,7 +6367,7 @@
       "executable": false
     },
     "UPGRADING.md": {
-      "sha256": "7d9cc5f174b8b1d5f4fd05068701eb52ccc9c355f1d93ab852696376c6ea43e1",
+      "sha256": "f5b70ded6fa6127d51feb0e468c44c8fb4885972aeda0233f4b55ed2b93b3a85",
       "executable": false
     },
     "verification.json": {

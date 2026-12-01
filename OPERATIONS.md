@@ -31,6 +31,22 @@ capabilities. `rer check --profile first-party` validates the
 declared command contract; it does not run application journeys or contact a
 provider.
 
+## Existing Cloud checkouts
+
+The npm entry point can install dependencies without putting `rer` on PATH.
+Use `./node_modules/.bin/rer` from the checkout after that install. If a
+Linux x64 Cloud shell supplies a different Node or pnpm, put the two runtimes
+that Beam's install cached ahead of the host shims before running setup, dev or
+verify:
+
+```sh
+export PATH="$HOME/.rer/node/node-v22.20.0-linux-x64/bin:$HOME/.rer/pnpm/pnpm-10.12.4/shim:$PATH"
+node --version
+pnpm --version
+```
+
+Read the current pins from `rer describe` when upgrading to a different release.
+
 ## Local data and recovery
 
 Setup and development use explicit owner identity and real local migrations.

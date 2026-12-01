@@ -53,8 +53,9 @@ lives in source, so keep that change in its own commit. The
 - Keep the target release's `package.json` version, `seed.json` release metadata,
   and `RELEASE.json`. Preserve your intentional dependency changes and
   regenerate `pnpm-lock.yaml` with the target's pinned pnpm when dependencies
-  differ. Once that is settled, regenerate `sources.lock.json` with
-  `node scripts/edition-authoring/cli.mjs lock`, with your intended files staged, then run
+  differ. Stage the intended files, including new example files, then
+  regenerate `sources.lock.json` with `node scripts/edition-authoring/cli.mjs lock`.
+  Run
   `node scripts/edition-authoring/cli.mjs check` and
   `node scripts/edition-authoring/cli.mjs verify-base --offline`.
 - Preserve the installation's project identity and the filenames and bytes of
