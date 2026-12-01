@@ -331,7 +331,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "e14d956db35a4f19c7e3e547c5774dd2323ca66eeb93849e22a03971b30a7ce3",
+      "sha256": "e7d82c0afe7188f41d2cb91bf9d5c65fa46d97f9651718bfb4e81b79075ec3b1",
       "executable": false
     },
     "agent-surface.json": {
@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "33673678c0e26085f6f23bc007688694af2d72e0c122ae5da689f934e95b6e9f",
+      "sha256": "a79940820cbda90337164bb6c1015803c0c71e9270e0a2138329b5af44e3210c",
       "executable": false
     },
     "DEMO.md": {
@@ -2795,7 +2795,7 @@
       "executable": false
     },
     "src/beam/packages/player.ts": {
-      "sha256": "4bf0ce2e9342990fcca7fd45aa79879de2a309957a588e9ac2213f1e912fa260",
+      "sha256": "4ca334c29465f2c68c88211fc3041f380d64ababee992ddac6df0e71843ed743",
       "executable": false
     },
     "src/beam/packages/runtime.ts": {
@@ -5967,7 +5967,7 @@
       "executable": false
     },
     "tests/beam/package-browser.mjs": {
-      "sha256": "d546cb25adce23b5cecdc72ee79de470f7a0e79f485b058a8ead85e622c4f063",
+      "sha256": "ce3df6928489adef3c505e236ff6343473d397e54465794d6a4c7beaf64ef1cd",
       "executable": false
     },
     "tests/beam/portal-browser.mjs": {
@@ -6271,7 +6271,7 @@
       "executable": false
     },
     "tests/beam/scorm-fixtures.mjs": {
-      "sha256": "a79e845af72a78ad665a2c7e58210b2aabc5b6ba50b63b005581cf5c7519be96",
+      "sha256": "945c9b272988fd187899a058478aad06a3a136e5b84f1079be72c564b786c6ee",
       "executable": false
     },
     "tests/beam/source-browser.mjs": {

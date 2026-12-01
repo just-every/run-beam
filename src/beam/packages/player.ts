@@ -1,4 +1,4 @@
-import { parse, type DefaultTreeAdapterTypes } from 'parse5'
+import { html, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import { cmi5Evidence } from './cmi5-runtime'
 import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
@@ -65,9 +65,13 @@ async function packageCompatibility(env: Bindings, packageId: string, path: stri
     const node = pending.pop()!
     if ('childNodes' in node) for (const child of node.childNodes) pending.push(child)
     if (!('tagName' in node)) continue
-    const attributes = assetAttributes.get(node.tagName)
+    const attr = (name: string, namespace?: string) => node.attrs.find(item => item.name === name && item.namespace === namespace)?.value
+    if (node.namespaceURI === html.NS.SVG && node.tagName === 'image') {
+      const value = attr('href') ?? attr('href', html.NS.XLINK)
+      if (value) check(value, true, false)
+    }
+    const attributes = node.namespaceURI === html.NS.HTML ? assetAttributes.get(node.tagName) : undefined
     if (!attributes) continue
-    const attr = (name: string) => node.attrs.find(item => item.name === name)?.value
     if (node.tagName === 'link' && !assetLink.test(attr('rel') ?? '')) continue
     if (node.tagName === 'iframe' && attr('srcdoc') !== undefined) continue
     for (const name of attributes) {
