@@ -360,7 +360,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "11eba309384cec8e62a05bb3da3c8ed5ebeca3906f913437db1556230b471de4",
+      "sha256": "d05812ba770955e498599c62be3b3d657f0e07667296e0ca095d1beb8a19b743",
       "executable": false
     },
     "DEMO.md": {
@@ -2608,7 +2608,7 @@
       "executable": false
     },
     "src/beam/learning.ts": {
-      "sha256": "7417238d5a4ac66d066cc2f1473a532eca4865b0dd8aa8b8b1eaac5ae7c4acfd",
+      "sha256": "31ac4d41a2958d76464230962f75dd27914749a83f01eb80f876dc627dbf1624",
       "executable": false
     },
     "src/beam/lesson-tables.ts": {
@@ -6040,7 +6040,7 @@
       "executable": false
     },
     "tests/beam/regression-archive.mjs": {
-      "sha256": "96c78d6fde6288515f69ff00f00c4cd0164d74f3e1ae8d6e661d7affd7b2f816",
+      "sha256": "37fd1194224a4c9395591858c21f961b6b391062539258f0a2cd50af5b24bfe7",
       "executable": false
     },
     "tests/beam/regression-attendance.mjs": {
@@ -6268,7 +6268,7 @@
       "executable": false
     },
     "tests/beam/regression-xapi.mjs": {
-      "sha256": "54b977b95cfc46312c6b8d4970c3e00da79c3ed4e2c9a24fbf52609c1fbe4456",
+      "sha256": "b9a40db656d3c727bffc319634d3be2cec4e5d3c8a2f7137a36de0e561009160",
       "executable": false
     },
     "tests/beam/regressions.mjs": {
@@ -6280,7 +6280,7 @@
       "executable": false
     },
     "tests/beam/scorm-alternative-browser.mjs": {
-      "sha256": "3d86707ce56fe5d176a95792e9439b05f06c8edba4f52e28054b8d9b93aef00f",
+      "sha256": "c8652a747194de100ddba681d935d970818724cd7fcec00b631c9349b0cb3418",
       "executable": false
     },
     "tests/beam/scorm-fixtures.mjs": {

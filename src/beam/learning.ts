@@ -46,8 +46,8 @@ async function progress(env: Bindings, assignment: any) {
   const content = await revisionDetail(env, assignment.course_revision_id)
   const done = new Set((await all<{ lesson_revision_id: string }>(env, 'SELECT lesson_revision_id FROM beam_lesson_progress WHERE assignment_id = ?', assignment.id)).map(row => row.lesson_revision_id))
   const route = assignment.scorm_route as ScormRoute | null
-  const lessons = lessonsForScormRoute(content.lessons, content.scormAlternatives, route)
-  const waitingForRoute = content.scormAlternatives.length > 0 && !route
+  const waitingForRoute = assignment.status === 'open' && content.scormAlternatives.length > 0 && !route
+  const lessons = waitingForRoute ? [] : lessonsForScormRoute(content.lessons, content.scormAlternatives, route)
   // Attempts closed by a reset (LEARN-019) stay as history and no longer count.
   // AUTHOR-010: attempts of earlier assignments moved here with an unchanged assessment count too.
   const recorded = await all(env, `${ATTEMPT_CHAIN} SELECT id, kind, number, submitted_at AS submittedAt, score, max_score AS maxScore, passed, scoring_rule AS scoringRule, retry_decision AS retryDecision, state, evidence_text AS evidenceText, attachment_id AS attachment, reset_id AS reset, close_reason AS closeReason FROM beam_attempts WHERE assignment_id IN (SELECT id FROM chain) ORDER BY submitted_at`, assignment.id)
@@ -67,7 +67,7 @@ async function progress(env: Bindings, assignment: any) {
     practicalRequired: !!assessment?.practical_instructions,
     practicalAccepted: attempts.some(attempt => attempt.kind === 'practical' && attempt.state === 'accepted'),
     practicalPending: attempts.some(attempt => attempt.kind === 'practical' && attempt.state === 'awaiting_review'),
-    resumeLesson: waitingForRoute ? null : lessons.find(lesson => lesson.id === assignment.last_lesson_id && !done.has(lesson.id)) ?? lessons.find(lesson => !done.has(lesson.id)) ?? null,
+    resumeLesson: lessons.find(lesson => lesson.id === assignment.last_lesson_id && !done.has(lesson.id)) ?? lessons.find(lesson => !done.has(lesson.id)) ?? null,
     attendance: await attendanceState(env, assignment.id, content.revision.attendance_percent),
   }
 }
@@ -86,7 +86,7 @@ export async function chooseScormRoute(env: Bindings, actor: Actor, input: Input
   const route = input.text('route')
   insist(route === 'scorm' || route === 'native_alternative', 'invalid_scorm_route')
   insist(scormAlternatives(assignment.scorm_alternatives_json).length, 'scorm_alternative_not_available', 409)
-  if (assignment.scorm_route === route) return { route }
+  if (assignment.status !== 'open' && assignment.scorm_route === route) return { route }
   insist(assignment.status === 'open', 'assignment_closed', 409)
   requireAccess(assignment)
   insist(await prerequisiteMet(env, assignment), 'prerequisite_incomplete', 409)
@@ -97,7 +97,7 @@ export async function chooseScormRoute(env: Bindings, actor: Actor, input: Input
   ])
   insist(results[0].meta.changes === 1 || (await loadAssignment(env, actor, assignment.id)).scorm_route === route, 'scorm_route_already_chosen', 409)
   // A moved assignment may already have qualifying lessons and quiz evidence.
-  if (results[0].meta.changes === 1 && route === 'native_alternative') await tryComplete(env, actor, assignment.id)
+  if (route === 'native_alternative') await tryComplete(env, actor, assignment.id)
   return { route }
 }
 

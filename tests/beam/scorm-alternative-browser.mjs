@@ -80,6 +80,9 @@ export async function scormAlternativeBrowserCheck(f, as, width) {
   assert.equal(copy.draft.packages, undefined)
   assert.equal(copy.draft.scormAlternatives, undefined)
   await api('author', 'course.details', { course: copy.id, draftVersion: copy.draftVersion, title: copy.title, summary: 'Update the copied draft.' })
+  const removed = await api('author', 'package.remove', { course: c.id, draftVersion, package: c.package })
+  const restored = await api('author', 'course.restore', { course: c.id, draftVersion: removed.draftVersion, revision })
+  assert.deepEqual(restored.draft.scormAlternatives, frozen.scormAlternatives)
 
   const assignment = await f.assign(c)
   const launch = (role, assignment, status) => api(role, 'package.launch', { package: c.package, sco, assignment }, status)
@@ -91,6 +94,8 @@ export async function scormAlternativeBrowserCheck(f, as, width) {
   await learner.getByText(barrier, { exact: false }).waitFor()
   await activate(learner, learner.getByRole('button', { name: 'Choose accessible native route' }))
   await learner.getByText('Selected route: Accessible native route.').waitFor()
+  await api('learner', 'package.route', { assignment, route: 'native_alternative' })
+  assert.equal((await api('learner', 'package.route', { assignment, route: 'scorm' }, 409)).error, 'scorm_route_already_chosen')
   assert.equal(await learner.locator('form[action="/app/do/package.launch"]').count(), 0)
   assert.equal((await launch('learner', assignment, 409)).error, 'scorm_activity_replaced')
   await activate(learner, learner.getByRole('link', { name: title }))
