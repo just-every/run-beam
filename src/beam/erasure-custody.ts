@@ -150,7 +150,9 @@ export async function personCustody(env: Bindings, memberId: string, aliases: st
   for (const [table, refs] of Object.entries(authored)) await count(`beam_${table}`, refs.split(' ').map(column => `${column}=?1`).join(' OR '), 'authored')
   for (const [table, fields] of Object.entries(snapshots)) for (const column of fields.split(' ')) {
     const before = rows.length
-    await count(`beam_${table}`, nested(column), 'personal', { column, unsupported: true })
+    // The personal inventory already deletes a report execution and its attempts for its named recipient.
+    const shared = table === 'automation_executions' ? " AND NOT (kind='report' AND learner_id=?1)" : ''
+    await count(`beam_${table}`, `${nested(column)}${shared}`, 'personal', { column, unsupported: true })
     if (rows.length > before) unsupported.push(`beam_${table}.${column}`)
   }
   const explicit = new Map<string, Set<string>>()

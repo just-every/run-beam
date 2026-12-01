@@ -2488,7 +2488,7 @@
       "executable": false
     },
     "src/beam/erasure-custody.ts": {
-      "sha256": "be60ee33d5be0cc72fdc700cb2b1b61865c8ed22dca49660a497dd339b3edfda",
+      "sha256": "5bc431e17a5e4b002f2247436749d54f409799b198a38e8aece5088af0d8ac16",
       "executable": false
     },
     "src/beam/erasure-fence.ts": {
