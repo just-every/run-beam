@@ -1,7 +1,7 @@
 import { entraAuth, entraSessionAllowed } from './beam/entra'
 import { entraProviderConfig } from './beam/entra/oidc'
 import { frontlineResponse } from './beam/frontline-auth'
-import { tabletSession } from './beam/shared-tablets'
+import { hasTabletSession, tabletSession } from './beam/shared-tablets'
 import { sharedTabletResponse } from './beam/tablet-auth'
 import { createDependencies } from './modules/dependencies/index.mjs'
 import { createIdpOwnerClaimHandler, createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
@@ -121,6 +121,10 @@ export function operatorAuth(env: Bindings, scheduledPolicies?: () => ScheduledP
   } : {}),
   identitySettings: async (request: Request) => (await providerControls()).identitySettings(request),
   setIdentitySettings: async (request: Request, input: { idpSignIn: boolean }) => (await providerControls()).setIdentitySettings(request, input),
+  async hasTabletSession(request: Request) {
+   const session = await auth.getSession(request)
+   return session?.kind === 'password' && await hasTabletSession(env, session.id)
+  },
   getSession: async (request: Request) => { const session = await auth.getSession(request); return session && await entraSessionAllowed(env, session.operator.id) ? tabletSession(env, request, session) : null } }
 }
 

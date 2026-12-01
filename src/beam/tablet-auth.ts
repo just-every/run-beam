@@ -1,4 +1,5 @@
 import { operatorAuth, type Bindings } from '../auth.server'
+import { AuthError } from '../modules/operator-auth/index.mjs'
 import { insist, now } from './core'
 import { frontlineSignIn } from './frontline-auth'
 import { Input } from './input'
@@ -53,9 +54,19 @@ export async function sharedTabletResponse(env: Bindings, request: Request): Pro
   const registered = tabletCookie(request, env)
   if (path === TABLET_SCRIPT && request.method === 'GET') return tabletClientResponse()
   if (!path.startsWith(TABLET_SIGNIN + '/') && path !== TABLET_SIGNIN) {
-    if (!registered) return null
-    if (path === '/signin') return redirect(TABLET_SIGNIN)
-    return path.startsWith('/auth/') ? new Response(null, { status: 403, headers }) : null
+    if (registered && path === '/signin') return redirect(TABLET_SIGNIN)
+    if (!path.startsWith('/auth/')) return null
+    if (registered) return new Response(null, { status: 403, headers })
+    // Some Base account operations authenticate internally, without Beam's session wrapper.
+    if (request.headers.has('cookie')) {
+      try {
+        if (await operatorAuth(env).hasTabletSession(request)) return new Response(null, { status: 401, headers })
+      } catch (error) {
+        if (!(error instanceof AuthError)) throw error
+        return new Response(null, { status: error.status, headers })
+      }
+    }
+    return null
   }
   if (origin !== env.AUTH_ORIGIN) return new Response(null, { status: 403, headers })
   if (![TABLET_SIGNIN, PAIR, SIGNOUT, SESSION].includes(path)) return new Response(null, { status: 404, headers })
@@ -87,7 +98,8 @@ export async function sharedTabletResponse(env: Bindings, request: Request): Pro
     }
     const tablet = await pairedTablet(env, request)
     if (path === SIGNOUT) {
-      if (tablet && await endTabletSession(env, tablet.id, input.text('session'))) {
+      const session = await auth.getSession(request)
+      if (tablet && session?.tablet && session.id === input.text('session') && await endTabletSession(env, tablet.id, session.id)) {
         return redirect(TABLET_SIGNIN, [(await auth.signOut(request)).cookie, viewCookie(env, null)])
       }
       return redirect(TABLET_SIGNIN)

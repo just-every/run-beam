@@ -74,7 +74,11 @@ try {
       }
       const login = page.waitForResponse(response => response.url() === url('/auth/tablet') && response.request().method() === 'POST')
       await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-      assert.equal((await login).status(), 303, 'the PIN form signs in on a registered tablet')
+      const response = await login
+      if (response.status() !== 303) {
+        const message = (await response.text()).match(/<p role="alert"[^>]*>([^<]*)<\/p>/)?.[1]
+        assert.fail(`Tablet sign-in failed with HTTP ${response.status()}: ${message ?? 'no sign-in message'}`)
+      }
       await page.waitForURL('**/app/learning')
       await expect(who()).toHaveText(learner.name)
       await expect(page.getByRole('heading', { name: 'My learning', exact: true })).toBeVisible()
@@ -83,16 +87,25 @@ try {
     await signIn(first)
     const firstCookie = await cookie()
     assert.equal((await h.raw('/api/beam/me', { cookie: firstCookie })).status, 200)
-    assert.equal((await h.raw('/api/beam/me', { cookie: firstCookie.split('; ').find(part => part.startsWith('__Host-operator_session=')) })).status, 401, 'a tablet session also requires the pairing cookie')
+    const sessionOnly = firstCookie.split('; ').find(part => part.startsWith('__Host-operator_session='))
+    assert.ok(sessionOnly, 'tablet sign-in issued a Base session')
+    assert.equal((await h.raw('/api/beam/me', { cookie: sessionOnly })).status, 401, 'a tablet session also requires the pairing cookie')
+    assert.equal((await h.raw('/auth/display-name', { cookie: sessionOnly, body: { displayName: first.name } })).status, 401, 'Base account actions also require the pairing cookie')
     const privateRecord = url('/app/records/' + first.id)
     await page.goto(privateRecord)
     await expect(page.getByRole('heading', { name: first.name })).toBeVisible()
+    const otherTab = await tablet.newPage()
+    await otherTab.goto(privateRecord)
+    await expect(otherTab.getByRole('heading', { name: first.name })).toBeVisible()
+    await page.bringToFront()
 
     await page.getByRole('button', { name: 'Switch account' }).click()
     await page.waitForURL('**/auth/tablet')
     assert.equal((await h.raw('/api/beam/me', { cookie: firstCookie })).status, 401, 'switching revokes the old cookie on the server')
     await expect(page.getByLabel('Username')).toBeEmpty()
     await expect(page.getByLabel('PIN or setup code')).toBeEmpty()
+    await expect(otherTab.getByText(first.name, { exact: true })).toHaveCount(0)
+    await otherTab.close()
     await page.goBack()
     await expect(page.getByRole('heading', { name: 'Shared tablet sign-in' })).toBeVisible()
     await expect(page.getByText(first.name, { exact: true })).toHaveCount(0)

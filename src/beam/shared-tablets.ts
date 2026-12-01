@@ -8,8 +8,11 @@ export const TABLET_IDLE_MS = 5 * 60_000
 export const TABLET_SIGNIN = '/auth/tablet'
 export const TABLET_SCRIPT = '/auth/tablet/client.js'
 const PAIR_MS = 15 * 60_000
-const nameFor = (env: Bindings) => env.AUTH_LOCAL === 'true'
-  ? `beam_tablet_${new URL(env.AUTH_ORIGIN).port || '80'}` : '__Host-beam_tablet'
+function nameFor(env: Bindings) {
+  if (env.AUTH_LOCAL !== 'true') return '__Host-beam_tablet'
+  const origin = new URL(env.AUTH_ORIGIN)
+  return `beam_tablet_${origin.port || (origin.protocol === 'https:' ? '443' : '80')}`
+}
 const opaque = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), value => value.toString(16).padStart(2, '0')).join('')
 const hash = (value: string) => sha256Hex(new TextEncoder().encode(value))
 
@@ -60,6 +63,10 @@ export async function pairedTablet(env: Bindings, request: Request) {
     'SELECT id,session_id FROM beam_shared_tablets WHERE browser_hash=? AND revoked_at IS NULL', await hash(secret)) : null
 }
 
+export async function hasTabletSession(env: Bindings, session: string) {
+  return !!await one(env, 'SELECT 1 FROM beam_shared_tablets WHERE session_id=?', session)
+}
+
 export async function tabletSession(env: Bindings, request: Request, session: Session): Promise<(Session & { tablet?: true }) | null> {
   // A paired browser can only use its current tablet session. A replay of
   // that session on another browser must also prove the tablet registration.
@@ -75,11 +82,11 @@ export async function startTabletSession(env: Bindings, tablet: string, session:
   const time = now()
   const [linked] = await env.DB.batch([
     stmt(env, `UPDATE beam_shared_tablets SET session_id=?,switched_at=? WHERE id=? AND revoked_at IS NULL AND
-      EXISTS (SELECT 1 FROM oa_sessions WHERE id=? AND revoked_at IS NULL AND expires_at>?)`, session, time, tablet, session, time),
+      EXISTS (SELECT 1 FROM oa_sessions WHERE id=? AND revoked_at IS NULL AND expires_at>?) RETURNING id`, session, time, tablet, session, time),
     stmt(env, `UPDATE oa_sessions SET expires_at=MIN(expires_at,?) WHERE id=? AND
       EXISTS (SELECT 1 FROM beam_shared_tablets WHERE id=? AND session_id=?)`, time + TABLET_IDLE_MS, session, tablet, session),
   ])
-  insist(linked.meta.changes === 1, 'invalid_credentials', 401)
+  insist(linked.results.length === 1, 'invalid_credentials', 401)
 }
 
 export async function touchTabletSession(env: Bindings, session: string) {
