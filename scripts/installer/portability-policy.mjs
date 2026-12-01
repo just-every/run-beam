@@ -43,6 +43,8 @@ export default {
     if (table === 'beam_xapi_activities') return { ...row, producer_sealed: WITHHELD, revoked_at: row.revoked_at ?? Date.now() }
     if (table === 'beam_lti_platform_keys') return { ...row, private_cipher: WITHHELD }
     if (table === 'beam_webhook_subscriptions') return { ...row, key_cipher: WITHHELD, enabled: 0 }
+    if (table === 'beam_assignment_reminder_policy' && row.enabled) return { ...row, enabled: 0, version: row.version + 1 }
+    if (table === 'beam_assignment_reminders' && row.state === 'sending') return { ...row, state: 'uncertain' }
     if (table === 'beam_app_credentials') return { ...row, secret_sha256: WITHHELD }
     // A named report viewer has no token; only link rows carry one.
     if (LINKS.has(table) && row.token_hash !== null) return { ...row, token_hash: `${WITHHELD}:${row.id}` }

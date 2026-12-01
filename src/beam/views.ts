@@ -20,6 +20,7 @@ import { webhookView } from './webhooks'
 import { sourceExtraction } from './source-extraction'
 import { renewalView } from './renewals'
 import { escalationPolicy } from './escalations'
+import { assignmentReminderView } from './assignment-reminder-mail'
 import { errorFeeds } from './error-feeds'
 import { compareErrors } from './diagnosis-comparison'
 // Read models served at GET /api/beam/... and rendered by the pages.
@@ -140,6 +141,7 @@ export const views: Record<string, View> = {
   record: (env, actor, _request, id) => learnerRecord(env, actor, id === 'me' ? actor.id : id),
   queues: (env, actor) => queues(env, actor),
   reminders: (env, actor) => reminders(env, actor),
+  'assignment-reminders': assignmentReminderView,
   certificate: (env, actor, _request, id) => certificateRecord(env, actor, id),
   'certificate-templates': async (env, actor) => { insist(actor.owner || actor.grants.certificates, 'forbidden', 403); return await templates(env) },
   imports: (env, actor) => importJobs(env, actor),
@@ -201,6 +203,7 @@ const ROUTES: [RegExp, string][] = [
   [/^webhooks$/, 'webhooks'], [/^language$/, 'language'], [/^lti$/, 'lti'], [/^xapi$/, 'xapi'],
   [/^sources\/([\w-]+)\/extraction$/, 'source-extraction'],
   [/^escalation-policy$/, 'escalation-policy'],
+  [/^assignment-reminders$/, 'assignment-reminders'],
   [/^notifications$/, 'notifications'], [/^notification-rules$/, 'notification-rules'],
   [/^renewals$/, 'renewals'],
   [/^automation-controls$/, 'automation-controls'],

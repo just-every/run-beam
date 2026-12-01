@@ -1,5 +1,8 @@
 // Trusted system error descriptions, shared by learner form alerts and error pages.
 const ERRORS: Record<string, string> = {
+  assignment_reminders_disabled: 'enable assignment reminders in Automation before replaying.',
+  assignment_reminder_unavailable: 'this reminder can no longer be sent. Check the assignment and the reminder status.',
+  assignment_reminder_work_hours: 'replay this reminder between 9 a.m. and 5 p.m. in the learner’s time zone, once the notice is due.',
   microsoft_rights_unavailable: 'Microsoft refused this document. Its source is withdrawn. Confirm current access with the tenant administrator before approving a new snapshot.',
   microsoft_source_rights_revoked: 'this Microsoft source is withdrawn. Retrieval and new distribution are stopped; restoring a permission does not reactivate it.',
   microsoft_connection_disabled: 'authorize a Microsoft document library in Settings before selecting a procedure.',

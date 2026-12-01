@@ -34,6 +34,7 @@ import { saveRenewal, previewRenewal, setRenewalState, replayRenewal } from './r
 import { setRenewalNoticeConsent } from './renewal-notice-outbox'
 import { replayRenewalNotice } from './renewal-notices'
 import { saveEscalationPolicy, resolveEscalation, runEscalationsNow } from './escalations'
+import { replayAssignmentReminder, saveAssignmentReminderPolicy } from './assignment-reminder-mail'
 import { reportRecoveryBounce } from './recovery'
 import { authorizeErrorFeed, revokeErrorFeed } from './error-feeds'
 import { withdrawErrors } from './diagnosis-evidence'
@@ -144,6 +145,8 @@ export const actions: Record<string, Handler> = {
   'escalation.policy': saveEscalationPolicy,
   'escalation.resolve': resolveEscalation,
   'escalation.run': runEscalationsNow,
+  'assignment-reminders.policy': saveAssignmentReminderPolicy,
+  'assignment-reminders.replay': replayAssignmentReminder,
   'dashboard.create': createDashboard,
   'dashboard.share': shareDashboard,
   'dashboard.link': linkDashboard,

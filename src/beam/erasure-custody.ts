@@ -91,7 +91,7 @@ const authored: Record<string, string> = {
   admin_grants: 'granted_by revoked_by', agent_proposals: 'prepared_by decided_by withdrawn_by', announcements: 'sender_id', app_credentials: 'issued_by revoked_by',
   assessment_revisions: 'assessor_id', assignment_moves: 'moved_by', assignment_resets: 'reset_by', assignments: 'assigned_by', attachments: 'uploaded_by',
   attendance: 'recorded_by', audience_exclusions: 'excluded_by lifted_by', audiences: 'created_by enabled_by', auditor_grants: 'granted_by revoked_by',
-  automation_executions: 'approved_by', automation_policy: 'updated_by', automation_rules: 'created_by enabled_by', badges: 'created_by', blockers: 'decided_by',
+  assignment_reminder_policy: 'updated_by', automation_executions: 'approved_by', automation_policy: 'updated_by', automation_rules: 'created_by enabled_by', badges: 'created_by', blockers: 'decided_by',
   certificate_corrections: 'issued_by', certificate_links: 'created_by revoked_by', certificate_templates: 'created_by', challenges: 'created_by', cmi5_packages: 'consent_by',
   completions: 'recorded_by', content_feedback: 'closed_by', content_reviews: 'decided_by', course_authors: 'granted_by', course_comments: 'author_id resolved_by',
   course_locales: 'prepared_by submitted_by approved_by', course_revisions: 'submitted_by reviewed_by', courses: 'reviewer_id created_by retired_by owner_id fallback_owner_id',

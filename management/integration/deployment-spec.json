@@ -778,6 +778,12 @@
       "name": "0128_beam_assignment_reminders.sql",
       "sha256": "6f6877f4bc95c0b4d90456899175babe7c895d84f4120f53ef3d947e2a1101e8",
       "sql": "-- NOTICE-001: each assignment deadline has one outbox entry per reminder kind.\nCREATE TABLE beam_assignment_reminders (\n id TEXT PRIMARY KEY,\n assignment_id TEXT NOT NULL REFERENCES beam_assignments(id) ON DELETE CASCADE,\n kind TEXT NOT NULL CHECK(kind IN ('due_soon','overdue')),\n due_at INTEGER NOT NULL,\n queued_at INTEGER NOT NULL,\n state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','sending','accepted','development','rejected','uncertain','suppressed')),\n UNIQUE(assignment_id, kind, due_at)\n);\nCREATE INDEX beam_assignment_reminders_pending ON beam_assignment_reminders(queued_at, id) WHERE state='pending';\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0129_beam_assignment_reminder_delivery.sql",
+      "sha256": "974d76104a4a382c01f7555ce60fc275a2e78157046bd9c19a08fc827b369709",
+      "sql": "-- Provider delivery is explicitly enabled by the installation owner.\nCREATE TABLE beam_assignment_reminder_policy (\n id INTEGER PRIMARY KEY CHECK(id=1),\n version INTEGER NOT NULL DEFAULT 0,\n enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),\n cost_cents INTEGER NOT NULL DEFAULT 0 CHECK(cost_cents>=0),\n updated_by TEXT\n);\nINSERT INTO beam_assignment_reminder_policy(id) VALUES(1);\nALTER TABLE beam_assignment_reminders ADD COLUMN started_at INTEGER;\nALTER TABLE beam_assignment_reminders ADD COLUMN provider_message_id TEXT;\nCREATE INDEX beam_open_assignments_due ON beam_assignments(due_at) WHERE status='open';\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

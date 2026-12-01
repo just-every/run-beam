@@ -4,7 +4,8 @@ import { themeAsset, themeDocument } from './beam/portal-theme'
 import { runWebhooks } from './beam/webhooks'
 import { runRenewals } from './beam/renewals'
 import { runEscalations } from './beam/escalations'
-import { ASSIGNMENT_REMINDER_CRON, queueAssignmentReminders } from './beam/assignment-reminders'
+import { ASSIGNMENT_REMINDER_CRON } from './beam/assignment-reminders'
+import { runAssignmentReminders } from './beam/assignment-reminder-mail'
 import { withDemo } from './modules/demo/index.mjs'
 import start from '@tanstack/react-start/server-entry'
 import { Hono } from 'hono'
@@ -36,7 +37,7 @@ function noTransform(response: Response): Response {
 export default withDemo({
   async scheduled(controller, env) {
     const bindings = runtimeBindings(env)
-    if (controller.cron === ASSIGNMENT_REMINDER_CRON) return queueAssignmentReminders(bindings)
+    if (controller.cron === ASSIGNMENT_REMINDER_CRON) return runAssignmentReminders(bindings)
     // One job's failure never skips the other; both are still reported as failures.
     for (const result of await Promise.allSettled([scheduledInactivity(bindings), runUpkeep(bindings), runEscalations(bindings), runRenewals(bindings), runWebhooks(bindings)])) if (result.status === 'rejected') throw result.reason
   },
