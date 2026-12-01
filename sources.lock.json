@@ -451,7 +451,7 @@
       "executable": false
     },
     "examples/atlas-robotics/README.md": {
-      "sha256": "30c63b86abfc2957870c3a474ba3758ddf8601e188c70df1ae82f45f8fc5d5eb",
+      "sha256": "21cc2170f0ec0d208492bf15f8b2ef04fe72db6affa917465faba1535a0de148",
       "executable": false
     },
     "examples/atlas-robotics/setup.example.json": {
