@@ -1,5 +1,40 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { workbook } from './fixtures.mjs'
+import { file } from './harness.mjs'
 import { fixture } from './regression-fixture.mjs'
+
+async function creditStaffTraining(f, course) {
+  const { h, cookies, api } = f
+  const bundle = Buffer.from(JSON.stringify({
+    courseList: file('courses.csv', 'ID,Course,Code,Category\r\n301,California staff edition,CA,Operations\r\n'),
+    dateFormat: 'YMD',
+    mappings: { 301: course.id },
+    reports: [{ course: '301', file: file('staff-training.xlsx', workbook([['Users', [
+      ['User', 'Email', 'Completion date', 'Score'], ['Manager', 'manager@example.test', '2027-03-01', 100],
+    ]]])) }],
+  }))
+  const door = async (action, body) => {
+    const response = await h.fetch(`/api/operator/import/${action}`, {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: h.origin, 'X-Import-Source': 'talentlms', cookie: cookies.owner },
+      body: JSON.stringify(body),
+    })
+    assert.equal(response.status, 200, `import ${action}`)
+    return response.json()
+  }
+  const sha = createHash('sha256').update(bundle).digest('hex')
+  const { uploadId } = await door('uploads', {
+    name: 'staff-training.json', bundleSha256: sha, totalBytes: bundle.length, totalChunks: 1, index: 0, chunkSha256: sha, base64: bundle.toString('base64'),
+  })
+  const plan = await door('plan', { uploadId })
+  let state
+  for (let batch = 0; batch < 50 && state !== 'completed'; batch++) {
+    state = (await door('apply', { planId: plan.planId, reviewedFingerprint: plan.fingerprint })).job.state
+  }
+  assert.equal(state, 'completed')
+  const decision = await api('owner', 'credit.approve', { course: course.id, intervalDays: 730, reason: 'Reviewed the imported staff edition' })
+  return decision.credit.find(credit => credit.member === f.ids.manager)
+}
 
 export async function complianceProgramsCheck() {
   const f = await fixture({ clock: Date.parse('2028-02-29T12:00:00Z') })
@@ -53,6 +88,11 @@ export async function complianceProgramsCheck() {
     await f.publish(newerIllinois, { reassignment: 'none' })
     await tick()
     assert.deepEqual(await records('manager'), [], 'unknown California supervisor status is held')
+    const credit = await creditStaffTraining(f, staff)
+    assert.equal(credit.expiresOn, '2029-02-28')
+    await edit('manager', { supervisorStatus: 'non_supervisor' })
+    await tick()
+    assert.deepEqual(await records('manager'), [], 'current imported credit covers the approved staff edition')
     const [staffAssignment] = await byCourse('learner', staff)
     assert.equal(staffAssignment.dueDate, '2028-08-29')
     assert.deepEqual((await byCourse('other', newYork)).map(row => row.dueDate), ['2029-02-28'])
@@ -76,6 +116,7 @@ export async function complianceProgramsCheck() {
     await advance('2029-01-28')
     await tick()
     assert.equal((await byCourse('assessor', illinois)).length, 1)
+    assert.deepEqual(await records('manager'), [])
     await advance('2029-01-29')
     await Promise.all([tick(), api('owner', 'compliance.run', {})])
     await tick()
@@ -84,6 +125,9 @@ export async function complianceProgramsCheck() {
     const renewal = illinoisRecords.find(row => row.status === 'open')
     assert.equal(renewal.dueDate, '2029-02-28')
     assert.equal((await api('owner', `assignments/${renewal.id}`)).assignment.revision, illinois.revision)
+    const creditedRecord = await api('owner', `records/${ids.manager}`)
+    assert.deepEqual(creditedRecord.assignments.map(row => [row.course, row.dueDate]), [[staff.id, credit.expiresOn]])
+    assert.deepEqual(creditedRecord.completions, [], 'credit and renewal preserve the imported record as history')
 
     await edit('learner', { location: ' Albany ' })
     await tick()
@@ -91,6 +135,13 @@ export async function complianceProgramsCheck() {
     assert.equal((await byCourse('learner', supervisor))[0].status, 'cancelled')
     assert.deepEqual((await byCourse('learner', newYork)).map(row => row.status), ['open'])
     assert.equal((await byCourse('assessor', illinois)).length, 2)
+    await edit('learner', { employment: 'terminated' })
+    await tick()
+    assert.equal((await byCourse('learner', newYork))[0].status, 'cancelled')
+    await edit('learner', { employment: 'active' })
+    await tick()
+    await tick()
+    assert.deepEqual((await byCourse('learner', newYork)).map(row => row.status), ['open', 'cancelled'])
   } finally {
     await h.close()
   }

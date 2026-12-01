@@ -21,7 +21,10 @@ export async function saveAutomationPolicy(env: Bindings, actor: Actor, input: I
     const kind = input.text('kind'), rule = input.text('rule'), mode = input.text('mode')
     insist(['follow_on', 'audience', 'notification', 'escalation', 'renewal', 'webhook'].includes(kind) && ['automatic', 'approval'].includes(mode), 'invalid_control')
     const exists = kind === 'webhook' ? await one(env, 'SELECT 1 FROM beam_webhook_subscriptions WHERE id=?', rule) : kind === 'renewal' ? await one(env, 'SELECT 1 FROM beam_renewal_rules WHERE id=?', rule) : kind === 'escalation' ? await one(env, "SELECT 1 FROM beam_escalation_policy WHERE id=1 AND ?='overdue-work'", rule) : await one(env, `SELECT 1 FROM ${kind === 'follow_on' ? 'beam_automation_rules' : kind === 'audience' ? 'beam_audiences' : 'beam_notification_rules'} WHERE id=?`, rule)
-    insist(exists, 'rule_not_found', 404)
+    const programRule = !exists && (kind === 'audience' || kind === 'renewal') && await one(env,
+      `SELECT 1 FROM beam_compliance_requirements r JOIN beam_compliance_active p ON p.program_id=r.program_id
+        WHERE r.id=?1 OR (?2='audience' AND p.program_id=?1) LIMIT 1`, rule, kind)
+    insist(exists || programRule, 'rule_not_found', 404)
     controls.push(stmt(env, 'INSERT INTO beam_automation_controls VALUES(?,?,?) ON CONFLICT(kind,rule_id) DO UPDATE SET mode=excluded.mode', kind, rule, mode))
   } else policy = { ...current, paused: input.flag('paused') ? 1 : 0, quietStart: input.integer('quietStart', { max: 23 })!, quietEnd: input.integer('quietEnd', { max: 23 })!, dailyLimit: input.integer('dailyLimit', { max: 100000 })!,
     dailySpendLimitCents: input.has('dailySpendLimitCents') ? input.integer('dailySpendLimitCents', { max: MAX_AUTOMATION_CENTS })! : current.dailySpendLimitCents }

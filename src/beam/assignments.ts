@@ -33,7 +33,7 @@ export interface NewAssignment {
   dueAnchor?: Anchor
   dueDays?: number
   /** LIB-002 binds enrollment to an approved revision and the current roster placement. */
-  compliance?: { requirement: string; revision: string; placement: number }
+  compliance?: { requirement: string; revision: string; placement: number; completion: string | null; credit: string | null }
 }
 
 /** Inserts assignments bound to each course's published revision; an open one for the same learner and course is kept.
@@ -54,11 +54,12 @@ export async function insertAssignments(env: Bindings, actor: Actor, items: NewA
     const [result] = await env.DB.batch([
       stmt(env, `INSERT OR IGNORE INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days, compliance_requirement_id)
         SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,'open',?12,?13,?14,?15,?16,?17,?18,?19,?20
-        WHERE ?20 IS NULL OR EXISTS(SELECT 1 FROM beam_compliance_placements p JOIN beam_courses c ON c.id=?3
+        WHERE ?20 IS NULL OR EXISTS(SELECT 1 FROM beam_compliance_evidence p JOIN beam_courses c ON c.id=p.course_id
           WHERE p.member_id=?2 AND p.requirement_id=?20 AND p.revision_id=?4 AND p.placement=?21 AND p.employment='active'
+            AND p.course_id=?3 AND p.completion_id IS ?22 AND p.credit_id IS ?23
             AND c.retired_at IS NULL AND c.archived_at IS NULL) RETURNING id`,
         id, item.learner, item.course, revision, item.pathRevision ?? null, item.prerequisite ?? null, item.renewalDays ?? null, item.dueDate, item.dueTime, item.timezone, dueAt, item.reason, actor.id, at, window.opensAt, window.closesAt, window.rule, item.dueAnchor ?? null, item.dueDays ?? null,
-        item.compliance?.requirement ?? null, item.compliance?.placement ?? null),
+        item.compliance?.requirement ?? null, item.compliance?.placement ?? null, item.compliance?.completion ?? null, item.compliance?.credit ?? null),
       stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, action, id, JSON.stringify(item)),
     ])
     ;(result.results.length === 1 ? created : kept).push(result.results.length === 1 ? id : `${item.learner}:${item.course}`)

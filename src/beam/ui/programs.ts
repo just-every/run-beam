@@ -2,11 +2,14 @@ import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
 import { programsView } from '../compliance'
 import { formatDate } from '../time'
-import { card, field, form, h, hidden, page, select } from './html'
+import { area, card, field, form, h, hidden, page, select } from './html'
 
 export async function programsPage(env: Bindings, actor: Actor, url: URL) {
   const { templates, editions, approved } = await programsView(env, actor)
-  const options = editions.map(edition => ({ value: edition.id, label: `${edition.title} · revision ${edition.number}` }))
+  const options = editions.map(edition => ({
+    value: edition.id,
+    label: [edition.title, `revision ${edition.number}`, edition.language, edition.durationMinutes && `${edition.durationMinutes} min expected`].filter(Boolean).join(' · '),
+  }))
   const path = '/app/programs'
   return page('Programs', actor, h`<h1>State compliance programs</h1>
     <p>Set each employee’s work location and California supervisor status in People. Beam checks eligibility daily and assigns the reviewed edition.</p>
@@ -21,7 +24,7 @@ export async function programsPage(env: Bindings, actor: Actor, url: URL) {
           <p>${live.note}</p>` : h`<p>Awaiting qualified review.</p>`}
         ${editions.length ? form('compliance.approve', path, [
           hidden('state', state), hidden('previous', live?.id ?? ''),
-          field('Work locations', 'locations', { value: live?.locations.join(', ') ?? state, hint: 'Enter the exact directory work locations, separated by commas.' }),
+          h`<p class="muted">Enter one exact directory work location per line.</p>${area('Work locations', 'locations', live?.locations.join('\n') ?? state)}`,
           ...template.requirements.map(rule => {
             const saved = live?.requirements.find(item => item.audience === rule.audience)
             const key = rule.audience

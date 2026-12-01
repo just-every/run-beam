@@ -231,15 +231,11 @@ export async function complianceAudience(env: Bindings, member?: string) {
       c.id AS completion,c.completed_at AS completedAt,
       CASE WHEN origin.compliance_requirement_id=r.id THEN c.expires_at END AS nativeExpiry,origin.timezone AS nativeTimezone,
       credit.credit_id AS credit,credit.expires_at AS creditedExpiry,k.approved_at AS creditApprovedAt
-    FROM beam_compliance_placements p JOIN beam_compliance_requirements r ON r.id=p.requirement_id
+    FROM beam_compliance_evidence p JOIN beam_compliance_requirements r ON r.id=p.requirement_id
     JOIN beam_courses co ON co.id=r.course_id
-    LEFT JOIN beam_completions c ON c.id=(SELECT done.id FROM beam_completions done WHERE done.learner_id=p.member_id
-      AND done.course_revision_id=p.revision_id ORDER BY done.completed_at DESC,done.id DESC LIMIT 1)
+    LEFT JOIN beam_completions c ON c.id=p.completion_id
     LEFT JOIN beam_assignments origin ON origin.id=c.assignment_id
-    LEFT JOIN beam_history_credit_people credit ON credit.member_id=p.member_id AND credit.credit_id=(
-      SELECT h.credit_id FROM beam_history_credit_people h JOIN beam_history_credits decision ON decision.id=h.credit_id
-      WHERE h.member_id=p.member_id AND decision.course_id=r.course_id AND decision.undone_at IS NULL
-      ORDER BY h.expires_at DESC,decision.approved_at DESC,decision.id DESC LIMIT 1)
+    LEFT JOIN beam_history_credit_people credit ON credit.member_id=p.member_id AND credit.credit_id=p.credit_id
     LEFT JOIN beam_history_credits k ON k.id=credit.credit_id
     WHERE p.employment='active' AND co.retired_at IS NULL AND co.archived_at IS NULL AND (?1 IS NULL OR p.member_id=?1)
       AND NOT EXISTS(SELECT 1 FROM beam_assignments a WHERE a.learner_id=p.member_id AND a.course_id=r.course_id AND a.status='open')

@@ -127,11 +127,12 @@ export async function programsView(env: Bindings, actor: Actor) {
     all<{ id: string; state: string; locations: string; note: string; approvedAt: number; reviewer: string }>(env,
       `SELECT p.id,p.state,p.locations_json AS locations,p.review_note AS note,p.approved_at AS approvedAt,m.name AS reviewer
        FROM beam_compliance_active a JOIN beam_compliance_programs p ON p.id=a.program_id JOIN beam_members m ON m.id=p.approved_by`),
-    all<{ id: string; course: string; title: string; number: number }>(env,
-      `SELECT r.id,r.course_id AS course,r.title,r.number FROM beam_course_revisions r JOIN beam_courses c ON c.published_revision_id=r.id
+    all<{ id: string; course: string; title: string; number: number; durationMinutes: number | null; language: string }>(env,
+      `SELECT r.id,r.course_id AS course,r.title,r.number,c.duration_minutes AS durationMinutes,c.language
+       FROM beam_course_revisions r JOIN beam_courses c ON c.published_revision_id=r.id
        WHERE c.retired_at IS NULL AND c.archived_at IS NULL ORDER BY r.title,r.number`),
-    all<{ program: string; audience: string; course: string; revision: string; title: string; number: number; minutes: number; interactive: number; initialMonths: number; renewalMonths: number; leadDays: number }>(env,
-      `SELECT r.program_id AS program,r.audience,r.course_id AS course,r.revision_id AS revision,v.title,v.number,r.minutes,r.interactive,
+    all<{ id: string; program: string; audience: string; course: string; revision: string; title: string; number: number; minutes: number; interactive: number; initialMonths: number; renewalMonths: number; leadDays: number }>(env,
+      `SELECT r.id,r.program_id AS program,r.audience,r.course_id AS course,r.revision_id AS revision,v.title,v.number,r.minutes,r.interactive,
         r.initial_months AS initialMonths,r.renewal_months AS renewalMonths,r.lead_days AS leadDays
        FROM beam_compliance_requirements r JOIN beam_compliance_active a ON a.program_id=r.program_id
        JOIN beam_course_revisions v ON v.id=r.revision_id`),
@@ -149,7 +150,7 @@ export async function approveProgram(env: Bindings, actor: Actor, input: Input) 
   const template = STATE_PROGRAMS[state as keyof typeof STATE_PROGRAMS]
   const previous = input.text('previous', { optional: true }) || null
   // SQLite folds ASCII in directory comparisons. Apply the same normalization here.
-  const locations = [...new Set(input.text('locations', { max: 1600 }).split(/[,\n]/)
+  const locations = [...new Set(input.text('locations', { max: 1600 }).split(/\r?\n/)
     .map(location => location.trim().replace(/[A-Z]/g, letter => letter.toLowerCase())).filter(Boolean))]
   insist(locations.length && locations.length <= 30 && locations.every(location => location.length <= 80), 'invalid_program_locations')
   insist(input.flag('qualified'), 'program_review_required')

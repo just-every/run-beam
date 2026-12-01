@@ -187,11 +187,11 @@ export async function runCompliancePrograms(env: Bindings, manual = false) {
       if (await one(env, 'SELECT 1 FROM beam_assignments WHERE id=?', artifact)) return 'assigned'
       const live = (await complianceAudience(env, row.member)).find(item => item.requirement === row.requirement && item.placement === row.placement)
       const current = live && programCycle(live, at, timezone)
-      insist(current?.source === cycle.source && current.dueDate === cycle.dueDate && current.timezone === cycle.timezone, 'program_placement_changed', 409)
+      insist(live && current?.source === cycle.source && current.dueDate === cycle.dueDate && current.timezone === cycle.timezone, 'program_placement_changed', 409)
       const { created } = await insertAssignments(env, { id: row.authority } as Actor, [{
         id: artifact, learner: row.member, course: row.course, dueDate: current.dueDate, dueTime: '17:00', timezone: current.timezone,
         reason: `${row.state} compliance ${initial ? 'program' : 'renewal'}`,
-        compliance: { requirement: row.requirement, revision: row.revision, placement: row.placement },
+        compliance: { requirement: row.requirement, revision: row.revision, placement: row.placement, completion: live.completion, credit: live.credit },
       }], initial ? 'compliance.assign' : 'compliance.renew')
       insist(created.length, 'program_placement_changed', 409)
       return 'assigned'
