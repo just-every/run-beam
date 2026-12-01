@@ -2295,7 +2295,7 @@
       "executable": false
     },
     "src/beam/attendance.ts": {
-      "sha256": "7f4924abc84f13a64db9b19eacb8ced77fff6e75a0a92109c051ebe14066513b",
+      "sha256": "dfc9f8cd2116a22c902bd2792c9618ea58879a19bb4c9df8b47531eb7ca31ea9",
       "executable": false
     },
     "src/beam/audiences.ts": {
@@ -2927,7 +2927,7 @@
       "executable": false
     },
     "src/beam/registrations.ts": {
-      "sha256": "8bda98ba8af801f59e69a3e268c91866cb4e32d5c1630b20b7e4e283a6b832f7",
+      "sha256": "2266e6272a2be3d9bf9a128f87876385ccb466cfc92abcf10b40cbbf92733d42",
       "executable": false
     },
     "src/beam/renewal-notice-content.ts": {
@@ -3087,7 +3087,7 @@
       "executable": false
     },
     "src/beam/ui/attendance.ts": {
-      "sha256": "e8f2ed8f1a01cb87af0fa8523871b677a73a42cb4cce8ea2d38ae0cd40fd0211",
+      "sha256": "34335fa054630ccd8df3564cef76fbf00e049a5a22c67118c9fb20b2418b1b81",
       "executable": false
     },
     "src/beam/ui/audiences.ts": {
@@ -6035,7 +6035,7 @@
       "executable": false
     },
     "tests/beam/regression-attendance.mjs": {
-      "sha256": "1b919a1378d0a16e9efd3f03c5491b0cafe832d5039c5dcfea0bcb967a8448bf",
+      "sha256": "258b983533acc209f58e85df1db3de2aa033a1e19b4cd18aacc06f6f643630d6",
       "executable": false
     },
     "tests/beam/regression-audiences.mjs": {

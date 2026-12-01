@@ -97,18 +97,19 @@ export async function roster(env: Bindings, actor: Actor, id: string) {
       (SELECT COUNT(*) FROM beam_lesson_progress p WHERE p.assignment_id = a.id) AS lessonsDone, (SELECT COUNT(*) FROM beam_lesson_revisions l WHERE l.course_revision_id = a.course_revision_id) AS lessonsTotal,
       (SELECT k.id FROM beam_completions k WHERE k.assignment_id = a.id) AS completion
     FROM beam_session_registrations r JOIN beam_members m ON m.id = r.learner_id JOIN beam_assignments a ON a.id = r.assignment_id JOIN beam_course_revisions cr ON cr.id = a.course_revision_id
-    WHERE r.session_id = ? AND r.id = (
-      SELECT prev.id FROM beam_session_registrations prev WHERE prev.session_id = r.session_id AND prev.learner_id = r.learner_id
-        AND (prev.state = 'registered' OR EXISTS (SELECT 1 FROM beam_attendance t WHERE t.registration_id = prev.id))
-      ORDER BY (prev.state = 'registered') DESC, prev.registered_at DESC, prev.rowid DESC LIMIT 1
-    ) ORDER BY m.name`, id)
-  const timeline = await all(env, `SELECT t.id, t.learner_id AS learner, t.status, t.minutes, t.decision, t.note, t.attachment_id AS attachment, t.recorded_at AS recordedAt, b.name AS recordedByName, t.amends_id AS amends, t.amend_reason AS reason, t.superseded_at AS supersededAt
+    WHERE r.session_id = ? AND (r.state = 'registered' OR (
+      r.id = (SELECT t.registration_id FROM beam_attendance t
+        WHERE t.session_id = r.session_id AND t.learner_id = r.learner_id AND t.superseded_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM beam_session_registrations active
+        WHERE active.course_id = r.course_id AND active.learner_id = r.learner_id AND active.session_id = r.session_id AND active.state = 'registered')
+    )) ORDER BY m.name`, id)
+  const timeline = await all(env, `SELECT t.id, t.learner_id AS learner, t.registration_id AS registration, t.status, t.minutes, t.decision, t.note, t.attachment_id AS attachment, t.recorded_at AS recordedAt, b.name AS recordedByName, t.amends_id AS amends, t.amend_reason AS reason, t.superseded_at AS supersededAt
     FROM beam_attendance t JOIN beam_members b ON b.id = t.recorded_by WHERE t.session_id = ? ORDER BY t.recorded_at, t.rowid`, id)
   const started = session.first <= now()
   const learners = await Promise.all(people.map(async ({ active, ...person }) => {
     const history = timeline.filter(item => item.learner === person.learner)
     const current = history.find(item => item.supersededAt === null) ?? null
-    const missed = current && (current.status === 'absent' || current.status === 'partial')
+    const missed = current && current.registration === person.registration && (current.status === 'absent' || current.status === 'partial')
     const canRebook = !!(session.scheduler && started && missed && active && person.registrationState === 'registered' && person.assignmentStatus === 'open')
     const rebookings = session.scheduler && current ? await all(env, `SELECT s.id, s.title, r.state FROM beam_session_registrations r
       JOIN beam_sessions s ON s.id = r.session_id WHERE r.assignment_id = ?1 AND s.id <> ?2 AND s.state = 'scheduled' AND r.state = 'registered'

@@ -38,7 +38,7 @@ function rebookForm(person: Row, options: Row[], back: string, home: string) {
 export async function rosterPage(env: Bindings, actor: Actor, id: string, url: URL) {
   const view = await roster(env, actor, id)
   const home = actor.shell!.zone, back = `/app/sessions/${id}/roster`
-  const learners = view.learners.map(person => card(person.learnerName, h`<p class="muted">Revision ${person.revisionNumber} · ${needs(person)}</p>
+  const learners = view.learners.map(person => card(person.learnerName, h`<p class="muted">Revision ${person.revisionNumber} · ${needs(person)}${person.registrationState === 'cancelled' ? ' · Registration ended' : ''}</p>
 ${person.current ? h`<p>${describe(person.current)} — ${person.current.recordedByName}, ${formatInstant(person.current.recordedAt, home)}${person.current.attachment ? h` · <a href="/app/files/attachment/${person.current.attachment}">Evidence</a>` : ''}</p>` : h`<p class="muted">No attendance recorded.</p>`}
 ${!view.session.started ? '' : person.current ? h`<details><summary>Amend</summary>${form('attendance.amend', back, [hidden('attendance', person.current.id), ...fields(view.session.scheduled, person.current), field('Reason for the correction', 'reason')], 'Record amendment', { multipart: true })}</details>`
   : form('attendance.record', back, [hidden('session', id), hidden('learner', person.learner), ...fields(view.session.scheduled, null)], 'Record attendance', { multipart: true })}

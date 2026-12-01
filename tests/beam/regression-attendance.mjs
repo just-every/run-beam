@@ -24,7 +24,7 @@ export async function attendanceCheck(f) {
   const path = (await api('manager', 'path.create', { name: 'Scaffold crew', team: ids.team })).id
   await api('manager', 'path.revise', { path, courses: [theory.id, c.id], prerequisites: ['', ''], dueDays: ['14', '30'], renewalDays: ['', ''] })
   await api('manager', 'path.assign', { path })
-  await api('owner', 'assignment.create', { course: c.id, learners: [ids.assessor, ids.author], dueDate: '2030-10-01', dueTime: '17:00', timezone: 'UTC' })
+  await api('owner', 'assignment.create', { course: c.id, learners: [ids.assessor, ids.author, ids.reviewer], dueDate: '2030-10-01', dueTime: '17:00', timezone: 'UTC' })
   await api('owner', 'instructor.grant', { member: ids.other })
   const session = (await api('owner', 'session.schedule', { course: c.id, title: 'Scaffold yard', format: 'classroom', location: 'Yard C', instructor: ids.other, date: '2030-12-10', time: '08:00', minutes: 60, timezone: 'America/Phoenix' })).id
   for (const person of ['learner', 'assessor', 'author']) await api(person, 'session.register', { session })
@@ -75,7 +75,14 @@ export async function attendanceCheck(f) {
   assert.equal((await h.raw(`/app/files/attachment/${evidence}`, { cookie: cookies.reviewer })).status, 404)
   await api('owner', 'team.managers', { team: crew, members: [] })
 
-  const makeup = (await api('owner', 'session.schedule', { course: c.id, title: 'Scaffold makeup', format: 'classroom', location: 'Yard C', date: '2030-12-17', time: '08:00', minutes: 60, timezone: 'America/Phoenix', capacity: 1 })).id
+  const unit = (await api('owner', 'unit.create', { name: 'Scaffold training' })).id
+  await api('owner', 'course.unit', { course: c.id, unit })
+  const grant = (await api('owner', 'admin.grant', { unit, member: ids.manager })).id
+  const later = { format: 'classroom', location: 'Yard C', date: '2030-12-17', time: '08:00', minutes: 60, timezone: 'America/Phoenix', capacity: 1 }
+  const makeup = (await api('manager', 'session.schedule', { ...later, course: c.id, title: 'Scaffold makeup' })).id
+  const full = (await api('manager', 'session.schedule', { ...later, course: c.id, title: 'Scaffold practice', time: '11:00' })).id
+  const unrelated = (await api('owner', 'session.schedule', { ...later, course: theory.id, title: 'Theory review' })).id
+  await api('reviewer', 'session.register', { session: full })
   const originalRoster = `/app/sessions/${session}/roster`
   const original = ['assessor', 'author'].map(name => ({ learner: ids[name], assignment: person(name).assignment, attendance: person(name).current.id, status: person(name).current.status }))
   const rebooking = attendance => ({ attendance, session: makeup, waitlist: true })
@@ -86,11 +93,14 @@ export async function attendanceCheck(f) {
   await api('other', 'attendance.rebook', rebooking(original[0].attendance), 403)
   await api('learner', 'attendance.rebook', rebooking(original[0].attendance), 404)
   await api('owner', 'attendance.rebook', rebooking(attended.id), 409)
+  await api('manager', 'attendance.rebook', { attendance: original[0].attendance, session: unrelated, waitlist: true }, 404)
+  assert.equal((await api('manager', 'attendance.rebook', { attendance: original[0].attendance, session: full }, 409)).error, 'session_full')
+  assert.equal((await api('manager', 'sessions')).managed.find(row => row.id === full).waiting, 0)
 
   // Submit one booking through the roster form and race it against the other learner's JSON action.
   const [returned] = await Promise.all([
     h.submit('attendance.rebook', cookies.owner, { ...rebooking(original[0].attendance), waitlist: 'yes' }, originalRoster),
-    api('owner', 'attendance.rebook', rebooking(original[1].attendance)),
+    api('manager', 'attendance.rebook', rebooking(original[1].attendance)),
   ])
   assert.equal(returned.searchParams.get('error'), null)
   const destination = (await api('owner', 'sessions')).managed.find(row => row.id === makeup)
@@ -109,6 +119,17 @@ export async function attendanceCheck(f) {
   assert.ok((await page(originalRoster, 'owner')).includes(`/app/sessions/${makeup}/roster`))
   const rebookAudit = (await api('owner', 'audit?q=attendance')).events.filter(event => event.action === 'attendance.rebook')
   assert.deepEqual(rebookAudit.map(event => event.detail.outcome).sort(), ['registered', 'waitlisted'])
+
+  // The existing seat offer promotes the waiting learner on the original assignment when they accept.
+  const seated = ['assessor', 'author'].find(name => ids[name] === booked.learner)
+  await api(seated, 'session.leave', { session: makeup })
+  assert.ok((await api(waiting, 'sessions')).waits.some(row => row.session === makeup && row.state === 'offered'))
+  await api(waiting, 'session.accept', { session: makeup })
+  const promoted = (await api('owner', `sessions/${makeup}/roster`)).learners[0]
+  assert.equal(promoted.assignment, original.find(item => item.learner === ids[waiting]).assignment)
+  roster = await api('other', `sessions/${session}/roster`)
+  assert.deepEqual(original.map(item => roster.learners.find(row => row.learner === item.learner).current.id), original.map(item => item.attendance))
+  await api('owner', 'admin.revoke', { grant })
 
   // Amend a mistake with a reason: the partial record is superseded and stays in the timeline.
   await api('other', 'attendance.amend', { attendance: person('author').current.id, status: 'attended', decision: 'complete' }, 400)

@@ -159,7 +159,7 @@ export async function rebook(env: Bindings, actor: Actor, source: Row, attendanc
   const booked = 'EXISTS (SELECT 1 FROM beam_session_registrations WHERE id = ?)'
   const waiting = 'EXISTS (SELECT 1 FROM beam_session_waitlist WHERE id = ?)'
   const detail = { from: source.id, to: destination, learner: attendance.learner_id, attendance: attendance.id, assignment: assignment.id }
-  const [released, , queued, available] = await env.DB.batch<{ eligible: number }>([
+  const [, registered, queued, available] = await env.DB.batch<{ eligible: number }>([
     stmt(env, `UPDATE beam_session_registrations SET state = 'cancelled', ended_at = ?4, end_reason = 'switched'
       WHERE id = ?3 AND ${eligible} AND ${SEAT_FREE}`, ...sourceParams),
     stmt(env, `INSERT INTO beam_session_registrations (id, session_id, course_id, learner_id, assignment_id, state, registered_at)
@@ -175,7 +175,7 @@ export async function rebook(env: Bindings, actor: Actor, source: Row, attendanc
       SELECT ?, ?, 'attendance.rebook', ?, json_set(?, '$.outcome', CASE WHEN ${booked} THEN 'registered' ELSE 'waitlisted' END), ?
       WHERE ${booked} OR ${waiting}`, at, actor.id, destination, JSON.stringify(detail), registration, auditVia(actor), registration, wait),
   ])
-  if (released.meta.changes) return { id: destination, outcome: 'registered', registration }
+  if (registered.meta.changes) return { id: destination, outcome: 'registered', registration }
   if (queued.meta.changes) return { id: destination, outcome: 'waitlisted', waitlist: wait }
   insist(!available.results[0]?.eligible, 'session_full', 409)
   insist(false, 'rebooking_unavailable', 409)
