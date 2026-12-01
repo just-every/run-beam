@@ -344,7 +344,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "e3aa7613b0389bf4c858a7012ad19e999d1e974668a3bc004fae6ec9d5042579",
+      "sha256": "f3cf2fe7cbdde60f372c3b63eb4d0247b58f48bb56675d0f0049648d10fd21b7",
       "executable": false
     },
     "base-copies.json": {
@@ -2932,7 +2932,7 @@
       "executable": false
     },
     "src/beam/registrations.ts": {
-      "sha256": "3ad8abf8148e8af385b828cd785926925bd3e122e183231ed4faf92fa6bf0455",
+      "sha256": "10c1efd94765ef3d29cdf6f8bb5254ac2ee8b4e4136c6e1bc1c4a04421078346",
       "executable": false
     },
     "src/beam/renewal-notice-content.ts": {
@@ -6208,7 +6208,7 @@
       "executable": false
     },
     "tests/beam/regression-recovery.mjs": {
-      "sha256": "0c9f08841850be225d54dbeb2ba86669a5146f5207bd08b8d12786cec046f66b",
+      "sha256": "60d16a80416a21ae569e718e5b482491db4bb44cf765473c712bb421a55ba865",
       "executable": false
     },
     "tests/beam/regression-renewal-notices.mjs": {

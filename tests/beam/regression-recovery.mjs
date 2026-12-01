@@ -19,7 +19,7 @@ export async function paidRecoveryCheck(f) {
   const first = await schedule('Yard practical at shift end', '06:30')
   const later = await schedule('Later yard practical', '07:00')
 
-  const windowFields = { assignment, team: ids.team, startDate: '2030-10-03', startTime: '06:00', endDate: '2030-10-03', endTime: '07:30', timezone: 'UTC' }
+  const windowFields = { assignment, team: ids.team, startDate: '2030-10-02', startTime: '23:00', endDate: '2030-10-03', endTime: '00:30', timezone: 'America/Los_Angeles' }
   const open = async (role, path) => {
     const page = await h.raw(path, { cookie: cookies[role] })
     assert.equal(page.status, 200)
@@ -33,9 +33,9 @@ export async function paidRecoveryCheck(f) {
   const confirmed = await h.submit('recovery.window', cookies.manager, windowFields, '/app/agent')
   assert.equal(confirmed.searchParams.get('error'), null)
   const confirmedPage = await open('manager', '/app/agent')
-  const window = confirmedPage.match(/Window ID <code>([^<]+)<\/code>/)?.[1]
+  const window = confirmedPage.match(/id="paid-recovery"[\s\S]*?<code>([^<]+)<\/code>/)?.[1]
   assert.ok(window)
-  assert.match(confirmedPage, /Propose a session/)
+  assert.match(confirmedPage, /action="\/app\/do\/agent.propose"/)
 
   const prepare = { kind: 'process_change', title: 'Book the shift-end practical', inputs: [{ type: 'assignment', id: assignment }],
     reasons: ['The practical is overdue and the shift-end window is paid.'], payload: { recovery: { window } } }
@@ -70,7 +70,9 @@ export async function paidRecoveryCheck(f) {
   const approve = { ...decision, proposal: next.id, sha256: next.sha256 }
   const approvals = await Promise.all([1, 2].map(() => h.submit('agent.decide', cookies.other, approve, '/app/agent')))
   assert.deepEqual(approvals.map(result => result.searchParams.get('error') ?? 'approved').sort(), ['approved', 'proposal_decided'])
-  assert.match(await open('other', '/app/agent?state=approved'), /Seat booked on the learner’s agenda/)
+  const approved = (await api('other', 'proposals?state=approved')).find(p => p.id === next.id)
+  assert.equal(approved.result.session, later.id)
+  assert.match(await open('other', '/app/agent?state=approved'), /Book the later practical/)
   assert.match(await open('learner', '/app/sessions'), /id="agenda"[\s\S]*Later yard practical/)
   const { agenda, history } = await api('learner', 'sessions')
   assert.deepEqual(agenda.map(row => row.id), [later.id])

@@ -19,8 +19,9 @@ export const FIRST = '(SELECT MIN(starts_at) FROM beam_session_meetings m WHERE 
 export const POLICIES = ['offer', 'assign'] as const
 export const ORDERS = ['joined', 'due'] as const
 /** Registered learners and held offers occupy seats. A null capacity means unlimited. */
-const freeCapacity = (session: string) => `(${session}.capacity IS NULL OR ${session}.capacity > (SELECT COUNT(*) FROM beam_session_registrations r WHERE r.session_id = ${session}.id AND r.state = 'registered')
-  + (SELECT COUNT(*) FROM beam_session_waitlist w WHERE w.session_id = ${session}.id AND w.state = 'offered'))`
+const freeCapacity = (session: string, at?: string) => `(${session}.capacity IS NULL OR ${session}.capacity >
+  (SELECT COUNT(*) FROM beam_session_registrations r WHERE r.session_id = ${session}.id AND r.state = 'registered')
+  + (SELECT COUNT(*) FROM beam_session_waitlist q WHERE q.session_id = ${session}.id AND q.state = 'offered'${at ? ` AND q.offer_expires_at > ${at}` : ''}))`
 const SEAT_FREE = `(SELECT ${freeCapacity('s')} FROM beam_sessions s WHERE s.id = ?1)`
 
 const event = (env: Bindings, session: string, learner: string, kind: string, detail: unknown = {}, when = '1') =>
@@ -44,8 +45,9 @@ export function recoverySessionQuery(windows: string) {
     JOIN beam_sessions s ON s.course_id = w.course AND s.instructor_id = w.assessor
     JOIN beam_session_meetings d ON d.session_id = s.id
     WHERE s.state = 'scheduled' AND (s.registration_closes_at IS NULL OR s.registration_closes_at > w.at)
-      AND ${freeCapacity('s')}
-      AND NOT EXISTS (SELECT 1 FROM beam_session_waitlist q WHERE q.session_id = s.id AND q.state IN ('waiting', 'offered'))
+      AND ${freeCapacity('s', 'w.at')}
+      AND NOT EXISTS (SELECT 1 FROM beam_session_waitlist q WHERE q.session_id = s.id
+        AND (q.state = 'waiting' OR (q.learner_id = w.learner AND q.state = 'offered' AND q.offer_expires_at > w.at)))
       AND NOT EXISTS (SELECT 1 FROM beam_session_registrations r WHERE r.course_id = w.course AND r.learner_id = w.learner AND r.state = 'registered')
     GROUP BY w.assignment, s.id
     HAVING MIN(d.starts_at) > w.at AND MIN(d.starts_at) >= w.startsAt AND MAX(d.ends_at) <= w.endsAt`

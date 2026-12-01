@@ -446,8 +446,8 @@ or posts `recovery.window` with `assignment`, `team`, `startDate`, `startTime`,
 is the confirmation id. Beam selects the earliest available future session led
 by the assignment revision’s named assessor with all meetings inside the window.
 The current manager or cover approves the exact proposal in Agent work. The
-seat and approval commit together; a taken seat or changed session requires a
-new proposal. The learner’s Sessions agenda shows the booking and the original
+seat and approval commit together. If the seat is taken or the session changes,
+prepare a fresh proposal for an available session. The learner’s Sessions agenda shows the booking and the original
 due date and assessment evidence stay intact.
 
 ## Frontline web credentials (ORG-011, partial)
