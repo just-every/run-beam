@@ -319,7 +319,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "6959c5db4516e6e5adc5d3864d1c00df3be52df98e452f07709cbcfd29f6ac71",
+      "sha256": "41b215b398b6d66db93e374806dd9e78b1bd527787dab3806212336f710fc7b2",
       "executable": false
     },
     ".gitignore": {
@@ -347,7 +347,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "95eb9180cbacbcd2a31ef4beb230769ba8184118866b94cbf1b7040149ea83e3",
+      "sha256": "db9b95d17d793f74672cdeb98bfe5f36f09dcfa19dfe5cac6f9899f24f23ae83",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -1288,6 +1288,10 @@
     },
     "scripts/ci/chromium-probe.mjs": {
       "sha256": "4992d0cad051c708566587b679fa344488c45f63929a34897bf7f345bcad5de9",
+      "executable": false
+    },
+    "scripts/ci/test-budget.mjs": {
+      "sha256": "65ec940c74ea7c2eef25a5d2a9e9e4c4a9930286d9d30a5c13a04dd86100266c",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
@@ -5758,6 +5762,10 @@
       "sha256": "96f4ee2db056e6673fdd85619864fa6774bbb94376d6862b25495da8bf217f56",
       "executable": false
     },
+    "test-budget.json": {
+      "sha256": "3a8a0e6f5a8ac9ec1e27f114096a262452498c33350889c615257c9a1007b1dc",
+      "executable": false
+    },
     "tests/beam/access-browser.mjs": {
       "sha256": "53ef64543bd8c22b53753673bf951b9fc6ca6b3db79786b893d9ec2e76b2476f",
       "executable": false
@@ -6351,7 +6359,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "604b529e49aeeca87b216ae869207742959ad634e72f4049f482bac5a1f85876",
+      "sha256": "fd50190087f6abbe1a5251be4b340093a099c25a12ec4baccea65f56e107c7e5",
       "executable": false
     },
     "vite.config.ts": {
