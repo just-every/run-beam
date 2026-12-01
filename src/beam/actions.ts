@@ -30,7 +30,8 @@ import { subscribeWebhook, rotateWebhook, setWebhookState, replayWebhook, runWeb
 import { saveBlock, changeBlock, reuseBlock } from './blocks'
 import { saveEmbedPolicy } from './media'
 import { convertSource } from './source-extraction'
-import { saveRenewal, previewRenewal, setRenewalState, replayRenewal } from './renewals'
+import { saveRenewal, previewRenewal, setRenewalState, replayRenewal, replayCompliancePrograms } from './renewals'
+import { approveProgram } from './compliance'
 import { setRenewalNoticeConsent } from './renewal-notice-outbox'
 import { replayRenewalNotice } from './renewal-notices'
 import { saveEscalationPolicy, resolveEscalation, runEscalationsNow } from './escalations'
@@ -232,6 +233,8 @@ export const actions: Record<string, Handler> = {
   'automation.preview': (env, actor, input) => previewRule(env, actor, input),
   'automation.state': (env, actor, input) => setRuleState(env, actor, input),
   'automation.replay': (env, actor, input) => replayRule(env, actor, input),
+  'compliance.approve': (env, actor, input) => approveProgram(env, actor, input),
+  'compliance.run': (env, actor) => replayCompliancePrograms(env, actor),
   'audience.save': (env, actor, input) => saveAudience(env, actor, input),
   'audience.preview': (env, actor, input) => previewAudience(env, actor, input),
   'audience.state': (env, actor, input) => setAudienceState(env, actor, input),

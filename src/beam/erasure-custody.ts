@@ -98,6 +98,7 @@ const authored: Record<string, string> = {
   automation_executions: 'approved_by', automation_policy: 'updated_by', automation_rules: 'created_by enabled_by', badges: 'created_by', blockers: 'decided_by',
   certificate_corrections: 'issued_by', certificate_links: 'created_by revoked_by', certificate_templates: 'created_by', challenges: 'created_by', cmi5_packages: 'consent_by',
   completions: 'recorded_by', content_feedback: 'closed_by', content_reviews: 'decided_by', course_authors: 'granted_by', course_comments: 'author_id resolved_by',
+  compliance_programs: 'approved_by',
   course_locales: 'prepared_by submitted_by approved_by', course_revisions: 'submitted_by reviewed_by', courses: 'reviewer_id created_by retired_by owner_id fallback_owner_id',
   custom_role_grants: 'granted_by revoked_by', custom_roles: 'created_by updated_by', dashboard_shares: 'granted_by revoked_by', dashboards: 'revoked_by',
   diagnoses: 'recorded_by reviewed_by', recovery_delivery: 'recorded_by', diagnosis_imports: 'actor reviewer', error_feeds: 'actor', directory_conflicts: 'created_by resolved_by', discussion_files: 'decided_by',

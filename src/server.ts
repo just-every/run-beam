@@ -2,7 +2,7 @@ import { beamAgentDoor } from './beam/agent-door/index'
 import { entraResponse } from './beam/entra'
 import { themeAsset, themeDocument } from './beam/portal-theme'
 import { runWebhooks } from './beam/webhooks'
-import { runRenewals } from './beam/renewals'
+import { runCompliancePrograms, runRenewals } from './beam/renewals'
 import { runEscalations } from './beam/escalations'
 import { REPORT_CRON, runScheduledReports } from './beam/scheduled-reports'
 import { withDemo } from './modules/demo/index.mjs'
@@ -38,7 +38,7 @@ export default withDemo({
     const bindings = runtimeBindings(env)
     if (controller.cron === REPORT_CRON) return runScheduledReports(bindings, controller.scheduledTime)
     // Independent daily jobs still run when another job fails.
-    for (const result of await Promise.allSettled([scheduledInactivity(bindings), runUpkeep(bindings), runEscalations(bindings), runRenewals(bindings), runWebhooks(bindings)])) if (result.status === 'rejected') throw result.reason
+    for (const result of await Promise.allSettled([scheduledInactivity(bindings), runUpkeep(bindings), runEscalations(bindings), runRenewals(bindings), runCompliancePrograms(bindings), runWebhooks(bindings)])) if (result.status === 'rejected') throw result.reason
   },
   async fetch(request, env, execution) {
     const bindings = runtimeBindings(env)

@@ -56,6 +56,7 @@ import { dashboard, learnOverview, lessonPage, notFound, practicalPage, quizPage
 import { attemptPage, businessPage, pathsPage, peoplePage } from './ui/managing'
 import { operationsPage } from './ui/operations'
 import { managePage } from './ui/compliance'
+import { programsPage } from './ui/programs'
 import { importBrowserResponse } from './movein/browser'
 import { importPage, previewPage, importProgressPage } from './ui/movein'
 import { bankFileResponse, bankPreviewPage } from './ui/bank'
@@ -347,6 +348,7 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
   if ((match = path.match(/^\/app\/sources\/([\w-]+)\/compare$/))) return sourceComparePage(env, actor, match[1], url)
   if ((match = path.match(/^\/app\/revisions\/([\w-]+)$/))) return revisionPage(env, actor, match[1], url)
   if (path === '/app/paths') return pathsPage(env, actor, url)
+  if (path === '/app/programs') return programsPage(env, actor, url)
   if (path === '/app/manage') return managePage(env, actor, request, url)
   if ((match = path.match(/^\/app\/records\/([\w-]+)$/))) return recordPage(env, actor, match[1], url)
   if ((match = path.match(/^\/app\/records\/([\w-]+)\/transcript$/))) return transcriptPage(env, actor, match[1], url)

@@ -14,17 +14,20 @@ import type { Input } from './input'
 import { requireBusiness } from './people'
 import { localDate, validTimezone } from './time'
 
+export const SUPERVISOR_STATUSES = ['supervisor', 'non_supervisor'] as const
+type SupervisorStatus = typeof SUPERVISOR_STATUSES[number]
+
 export const EMPLOYMENT = ['active', 'leave', 'terminated'] as const
 type Employment = typeof EMPLOYMENT[number]
 /** The fields a manager reads for people in their own teams. */
 const MANAGER_FIELDS = ['employeeId', 'name', 'preferredName', 'email', 'language', 'employment', 'manager', 'jobRole', 'department', 'location'] as const
 const TEXT_FIELDS = { preferredName: 'preferred_name', mobile: 'mobile', language: 'language', jobRole: 'job_role', department: 'department', location: 'location', timeZone: 'time_zone' } as const
 type TextField = keyof typeof TEXT_FIELDS
-const LABELS: Record<string, string> = { employeeId: 'employee id', name: 'name', preferredName: 'preferred name', email: 'work email', mobile: 'mobile number', language: 'preferred language', employment: 'employment state', manager: 'manager', jobRole: 'role', department: 'department', location: 'location', hireDate: 'hire date', transferDate: 'transfer date', timeZone: 'time zone' }
+const LABELS: Record<string, string> = { employeeId: 'employee id', name: 'name', preferredName: 'preferred name', email: 'work email', mobile: 'mobile number', language: 'preferred language', employment: 'employment state', manager: 'manager', jobRole: 'role', department: 'department', location: 'location', hireDate: 'hire date', transferDate: 'transfer date', timeZone: 'time zone', supervisorStatus: 'supervisor status', supervisorSince: 'supervisor since' }
 
-export interface Person { id: string; name: string; email: string | null; operator_id: string | null; employee_id: string | null; preferred_name: string | null; mobile: string | null; language: string | null; employment: Employment; manager_id: string | null; job_role: string | null; department: string | null; location: string | null; hire_date: string | null; transfer_date: string | null; custom_json: string; username: string | null; time_zone: string | null }
+export interface Person { id: string; name: string; email: string | null; operator_id: string | null; employee_id: string | null; preferred_name: string | null; mobile: string | null; language: string | null; employment: Employment; manager_id: string | null; job_role: string | null; department: string | null; location: string | null; hire_date: string | null; transfer_date: string | null; custom_json: string; username: string | null; time_zone: string | null; supervisor_status: SupervisorStatus | null; supervisor_since: string | null }
 /** One person's directory values, as an edit or a roster row gives them; absent keys stay as they are. */
-export interface Values { employeeId?: string | null; name?: string; email?: string | null; mobile?: string | null; employment?: Employment; manager?: string | null; hireDate?: string | null; transferDate?: string | null; custom?: Record<string, string | null>; preferredName?: string | null; language?: string | null; jobRole?: string | null; department?: string | null; location?: string | null; timeZone?: string | null }
+export interface Values { employeeId?: string | null; name?: string; email?: string | null; mobile?: string | null; employment?: Employment; manager?: string | null; hireDate?: string | null; transferDate?: string | null; custom?: Record<string, string | null>; preferredName?: string | null; language?: string | null; jobRole?: string | null; department?: string | null; location?: string | null; timeZone?: string | null; supervisorStatus?: SupervisorStatus | null; supervisorSince?: string | null }
 
 export async function directoryFields(env: Bindings) {
   return await all<{ id: string; label: string; managersRead: number }>(env, 'SELECT id, label, managers_read AS managersRead FROM beam_directory_fields ORDER BY label')
@@ -71,7 +74,7 @@ export async function personDirectory(env: Bindings, actor: Actor, memberId: str
   const record: Row = {
     id: person.id, employeeId: person.employee_id, name: person.name, preferredName: person.preferred_name, email: person.email, mobile: person.mobile, language: person.language,
     employment: person.employment, manager: manager && { id: manager.id, name: manager.name, employeeId: manager.employee_id }, jobRole: person.job_role, department: person.department,
-    location: person.location, hireDate: person.hire_date, transferDate: person.transfer_date, username: person.username, timeZone: person.time_zone,
+    location: person.location, hireDate: person.hire_date, transferDate: person.transfer_date, username: person.username, timeZone: person.time_zone, supervisorStatus: person.supervisor_status, supervisorSince: person.supervisor_since,
     custom: fields.filter(field => access === 'full' || field.managersRead).map(field => ({ id: field.id, label: field.label, value: custom[field.id] ?? null })),
   }
   if (access === 'manager') for (const key of Object.keys(record)) if (!['id', 'custom', ...MANAGER_FIELDS].includes(key)) delete record[key]
@@ -83,7 +86,7 @@ export async function personDirectory(env: Bindings, actor: Actor, memberId: str
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
-const validDate = (value: string) => DATE.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)
+const validDate = (value: string) => DATE.test(value) && new Date(`${value}T00:00:00Z`).toJSON()?.startsWith(value) === true
 
 /** Reads the directory values an edit form or JSON body gives; a field that is not sent stays as it is. */
 async function valuesFrom(env: Bindings, input: Input): Promise<Values> {
@@ -97,6 +100,8 @@ async function valuesFrom(env: Bindings, input: Input): Promise<Values> {
   if (input.has('manager') || input.has('managerSent')) values.manager = optional('manager', 64)
   if (input.has('hireDate') || input.has('hireDateSent')) values.hireDate = optional('hireDate', 10)
   if (input.has('transferDate') || input.has('transferDateSent')) values.transferDate = optional('transferDate', 10)
+  if (input.has('supervisorStatus') || input.has('supervisorStatusSent')) values.supervisorStatus = optional('supervisorStatus', 20) as SupervisorStatus | null
+  if (input.has('supervisorSince') || input.has('supervisorSinceSent')) values.supervisorSince = optional('supervisorSince', 10)
   const custom: Record<string, string | null> = {}
   for (const field of await directoryFields(env)) if (input.has(`custom_${field.id}`) || input.has(`custom_${field.id}Sent`)) custom[field.id] = optional(`custom_${field.id}`, 200)
   if (Object.keys(custom).length) values.custom = custom
@@ -120,6 +125,8 @@ export function check(values: Values) {
   if (values.employment !== undefined) insist((EMPLOYMENT as readonly string[]).includes(values.employment), 'invalid_employment')
   if (values.hireDate) insist(validDate(values.hireDate), 'invalid_hire_date')
   if (values.transferDate) insist(validDate(values.transferDate), 'invalid_transfer_date')
+  if (values.supervisorStatus != null) insist(SUPERVISOR_STATUSES.includes(values.supervisorStatus), 'invalid_supervisor_status')
+  if (values.supervisorSince) insist(validDate(values.supervisorSince), 'invalid_supervisor_date')
   if (values.timeZone) insist(validTimezone(values.timeZone), 'invalid_timezone')
   if (values.mobile) insist(/^\+?[0-9 ().-]{7,30}$/.test(values.mobile) && values.mobile.replace(/\D/g, '').length >= 7, 'invalid_mobile')
   if (values.employeeId !== undefined && values.employeeId !== null) insist(/^[\w.-]{1,40}$/.test(values.employeeId), 'invalid_employee_id')
@@ -139,17 +146,24 @@ export async function applyValues(env: Bindings, request: Request, actor: Actor,
     insist(await one(env, 'SELECT 1 FROM beam_members WHERE id = ?', values.manager), 'manager_not_found', 404)
   }
   if (values.email) insist(!await one(env, 'SELECT 1 FROM beam_members WHERE email = ? AND id <> ?', values.email, person.id), 'email_in_use', 409, { email: values.email })
-  const current: Record<string, unknown> = { employeeId: person.employee_id, name: person.name, email: person.email, mobile: person.mobile, employment: person.employment, manager: person.manager_id, hireDate: person.hire_date, transferDate: person.transfer_date, preferredName: person.preferred_name, language: person.language, jobRole: person.job_role, department: person.department, location: person.location, timeZone: person.time_zone }
+  const current: Record<string, unknown> = { employeeId: person.employee_id, name: person.name, email: person.email, mobile: person.mobile, employment: person.employment, manager: person.manager_id, hireDate: person.hire_date, transferDate: person.transfer_date, preferredName: person.preferred_name, language: person.language, jobRole: person.job_role, department: person.department, location: person.location, timeZone: person.time_zone, supervisorStatus: person.supervisor_status, supervisorSince: person.supervisor_since }
   if (values.transferDate === undefined && (['jobRole', 'department', 'location'] as const).some(key => values[key] !== undefined && current[key] !== null && values[key] !== current[key]))
     values.transferDate = localDate(now(), (await requireBusiness(env)).timezone)
+  if (values.supervisorStatus !== undefined && values.supervisorStatus !== 'supervisor') values.supervisorSince = null
+  else if (!values.supervisorSince && person.supervisor_status === 'non_supervisor' && values.supervisorStatus === 'supervisor')
+    values.supervisorSince = localDate(now(), (await requireBusiness(env)).timezone)
+  if (values.supervisorSince) {
+    insist((values.supervisorStatus ?? person.supervisor_status) === 'supervisor', 'invalid_supervisor_status')
+    insist(values.supervisorSince <= localDate(now(), (await requireBusiness(env)).timezone), 'invalid_supervisor_date')
+  }
   const changed = Object.keys(values).filter(key => key !== 'custom' && (values as Record<string, unknown>)[key] !== current[key])
   const custom = JSON.parse(person.custom_json) as Record<string, string>
   const customChanged = Object.entries(values.custom ?? {}).filter(([id, value]) => (custom[id] ?? null) !== value).map(([id]) => id)
   for (const [id, value] of Object.entries(values.custom ?? {})) if (value === null) delete custom[id]; else custom[id] = value
   if (!changed.length && !customChanged.length) return { id: person.id, action: null, changed: [] as string[], customFields: [] as string[] }
   const next = { ...current, ...values } as Record<string, any>
-  const statements = [stmt(env, `UPDATE beam_members SET employee_id = ?, name = ?, email = ?, mobile = ?, employment = ?, manager_id = ?, hire_date = ?, transfer_date = ?, preferred_name = ?, language = ?, job_role = ?, department = ?, location = ?, time_zone = ?, custom_json = ? WHERE id = ?`,
-    next.employeeId, next.name, next.email, next.mobile, next.employment, next.manager, next.hireDate, next.transferDate, next.preferredName, next.language, next.jobRole, next.department, next.location, next.timeZone, JSON.stringify(custom), person.id)]
+  const statements = [stmt(env, `UPDATE beam_members SET employee_id = ?, name = ?, email = ?, mobile = ?, employment = ?, manager_id = ?, hire_date = ?, transfer_date = ?, preferred_name = ?, language = ?, job_role = ?, department = ?, location = ?, time_zone = ?, supervisor_status = ?, supervisor_since = ?, custom_json = ? WHERE id = ?`,
+    next.employeeId, next.name, next.email, next.mobile, next.employment, next.manager, next.hireDate, next.transferDate, next.preferredName, next.language, next.jobRole, next.department, next.location, next.timeZone, next.supervisorStatus, next.supervisorSince, JSON.stringify(custom), person.id)]
   // Field names only, plus the employee id, the email and the employment move: never a mobile number or custom value.
   const detail: Row = { employeeId: next.employeeId, fields: changed.map(key => LABELS[key]), customFields: customChanged }
   if (changed.includes('email')) detail.email = { from: person.email, to: next.email }

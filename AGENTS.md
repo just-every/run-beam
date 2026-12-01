@@ -120,6 +120,34 @@ confirms access again. The server scores the quiz and applies the usual
 completion requirements. Timed quizzes, other assessment and media types,
 and sessions or external activities use the online course.
 
+## State compliance programs (LIB-002, partial)
+
+Programs (`/app/programs`) lets the human owner or the named reviewer for all
+selected courses approve CA, NY and IL templates against exact published course
+revisions. The reviewer confirms their
+qualification and records the applicable language, addenda and evidence in a
+review note. Give each state its own set of directory location names and
+courses. Set California supervisor status in People. A non-supervisor promoted
+without a date uses the current employer date. California uses calendar months
+from hire or promotion. NY and IL default to twelve months from hire or transfer,
+with the approval date as the fallback for any program when no applicable
+directory date is present.
+
+The daily job checks the active roster and creates native assignments. On an
+applicability change, it withdraws only affected open program assignments and
+retains completions. Existing assignments for another edition of the same
+course appear in the owner's Programs page for review and cancellation. The
+ordinary renewal rules still run outside the applicable cohort. Existing
+program assignments keep their reviewed renewal interval. Renewals open 30 days
+before expiry by default, using the exact-edition native completion or
+approved history-credit expiry. Legacy credit applies only when the edition
+at approval can be determined from publication history. Owners set enrollment,
+renewal and withdrawal approval modes under Automation. Replacing a program
+preserves those modes. The owner can explicitly replay through Programs or
+`POST /api/beam/compliance.run`. Programs is also readable at
+`GET /api/beam/programs`. Licensed-provider receipt and measurement of the
+required seat time and interaction remain open.
+
 ## Agents operating Beam
 
 The canonical MCP door is `/mcp`; `/api/beam/mcp` is an alias of the same

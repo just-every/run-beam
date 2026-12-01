@@ -217,6 +217,31 @@ export async function audienceMembers(env: Bindings, audiences: string[]) {
   return await all<{ audience: string; member: string; name: string }>(env, 'SELECT s.audience_id AS audience, s.member_id AS member, m.name FROM beam_audience_members s JOIN beam_members m ON m.id = s.member_id WHERE s.left_at IS NULL AND s.audience_id IN (SELECT value FROM json_each(?)) ORDER BY m.name', JSON.stringify(audiences))
 }
 
+/** State programs use reviewed locations and an explicit California supervisor status. */
+export async function complianceAudience(env: Bindings, member?: string) {
+  return all<{
+    member: string; placement: number; state: string; program: string; requirement: string; revision: string; course: string; authority: string;
+    hiredOn: string | null; transferredOn: string | null; supervisorSince: string | null; approvedAt: number;
+    audience: string; initialMonths: number; renewalMonths: number; leadDays: number;
+    completion: string | null; completedAt: number | null; nativeExpiry: number | null; nativeTimezone: string | null;
+    credit: string | null; creditedExpiry: number | null; creditApprovedAt: number | null;
+  }>(env, `SELECT p.member_id AS member,p.placement,p.state,r.program_id AS program,p.requirement_id AS requirement,p.revision_id AS revision,r.course_id AS course,
+      p.approved_by AS authority,p.hire_date AS hiredOn,p.transfer_date AS transferredOn,p.supervisor_since AS supervisorSince,p.approved_at AS approvedAt,
+      r.audience,r.initial_months AS initialMonths,r.renewal_months AS renewalMonths,r.lead_days AS leadDays,
+      c.id AS completion,c.completed_at AS completedAt,
+      CASE WHEN origin.compliance_requirement_id IS NOT NULL THEN c.expires_at END AS nativeExpiry,origin.timezone AS nativeTimezone,
+      credit.credit_id AS credit,credit.expires_at AS creditedExpiry,k.approved_at AS creditApprovedAt
+    FROM beam_compliance_evidence p JOIN beam_compliance_requirements r ON r.id=p.requirement_id
+    JOIN beam_courses co ON co.id=r.course_id
+    LEFT JOIN beam_completions c ON c.id=p.completion_id
+    LEFT JOIN beam_assignments origin ON origin.id=c.assignment_id
+    LEFT JOIN beam_history_credit_people credit ON credit.member_id=p.member_id AND credit.credit_id=p.credit_id
+    LEFT JOIN beam_history_credits k ON k.id=credit.credit_id
+    WHERE p.employment='active' AND co.retired_at IS NULL AND co.archived_at IS NULL AND (?1 IS NULL OR p.member_id=?1)
+      AND NOT EXISTS(SELECT 1 FROM beam_assignments a WHERE a.learner_id=p.member_id AND a.course_id=r.course_id AND a.status='open')
+    ORDER BY r.id,p.member_id`, member ?? null)
+}
+
 /** The audiences this person may manage, each with its members, past stints with their reasons, and exclusions. */
 export async function audiencesView(env: Bindings, actor: Actor) {
   requireAdministrator(actor)

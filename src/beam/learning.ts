@@ -22,7 +22,7 @@ import { openSecret, sealSecret } from './integration-secrets'
 import { requireBusiness } from './people'
 import { resetHistory } from './resets'
 import { AWAITING_GRADING, type Accommodation, accommodationFor, closeSession, deadlineFor, extraMinutes, openSession, refuseLate, responseRows, retryDecision, savedAnswers, score, selectionsFrom, sessionQuestions, tally, upsertAnswers } from './timing'
-import { DAY } from './time'
+import { addMonths, DAY, localDate, zonedInstant } from './time'
 import { inScope, manages } from './scope'
 import { sharesFile } from './auditors'
 import { dueExceptions } from './assignments'
@@ -162,11 +162,15 @@ export async function assignmentView(env: Bindings, actor: Actor, id: string) {
   const session = timed?.session ? await openSession(env, assignment.id) : null
   const asked = !state.quizRequired ? [] : session ? sessionQuestions(session, assessment!.questions) : nextQuestions(assignment, assessment!, state.nextNumber('quiz'))
   const completion = await one(env, 'SELECT c.*, k.id AS certificate FROM beam_completions c LEFT JOIN beam_certificates k ON k.completion_id = c.id WHERE c.assignment_id = ?', id)
+  const compliance = assignment.compliance_requirement_id ? await one<{ state: string; minutes: number; interactive: number }>(env,
+    `SELECT p.state,r.minutes,r.interactive FROM beam_compliance_requirements r JOIN beam_compliance_programs p ON p.id=r.program_id
+     WHERE r.id=?`, assignment.compliance_requirement_id) : null
   // Outside the access window (AUTO-009) the lesson text and quiz questions are not served; records stay readable.
   const access = await accessView(env, assignment), launchable = access.state === 'open'
   return {
     access,
     assignment: { id: assignment.id, course: assignment.course_id, courseTitle: assignment.course_title, revision: assignment.course_revision_id, revisionNumber: state.content.revision.number, status: assignment.status, dueDate: assignment.due_date, dueTime: assignment.due_time, timezone: assignment.timezone, dueAt: assignment.due_at, reason: assignment.reason, learner: assignment.learner_id, assignedBy: assignment.assigned_by, pathRevision: assignment.path_revision_id },
+    compliance,
     blocked: !await prerequisiteMet(env, assignment),
     prerequisite: assignment.prerequisite_course_id,
     lessons: state.lessons.map(lesson => launchable ? { ...lesson, completed: state.done.has(lesson.id) } : { id: lesson.id, position: lesson.position, title: lesson.title, completed: state.done.has(lesson.id) }),
@@ -754,15 +758,21 @@ export async function recordCompletion(env: Bindings, actor: Actor | PortalLearn
     return earned ? { id: earned.id, certificate: earned.id, expiresAt: null } : null
   }
   insist(!('portal' in actor), 'employee_actor_required', 403)
+  let programCycle: { months: number; timezone: string } | null = null
   // A linked completion must describe exactly the assignment it closes.
   if (item.assignment) {
     const assignment = await one(env, 'SELECT * FROM beam_assignments WHERE id = ?', item.assignment)
     insist(assignment && assignment.status === 'open' && assignment.learner_id === item.learner && assignment.course_id === item.course && assignment.course_revision_id === item.revision, 'completion_assignment_mismatch', 409)
     item.renewalDays = assignment.renewal_days
+    if (assignment.compliance_requirement_id) {
+      const requirement = await one<{ renewal_months: number }>(env, 'SELECT renewal_months FROM beam_compliance_requirements WHERE id=?', assignment.compliance_requirement_id)
+      if (requirement) programCycle = { months: requirement.renewal_months, timezone: assignment.timezone }
+    }
   }
   const business = await requireBusiness(env)
   const id = newId(), at = item.completedAt ?? now()
-  const expires = item.renewalDays ? at + item.renewalDays * DAY : null
+  const expires = programCycle ? zonedInstant(addMonths(localDate(at, programCycle.timezone), programCycle.months), '17:00', programCycle.timezone)
+    : item.renewalDays ? at + item.renewalDays * DAY : null
   const certificate = { id: newId(), number: `${new Date(at).getUTCFullYear()}-${id.slice(0, 8).toUpperCase()}` }
   const learner = offline ? `(SELECT a.learner_id ${OFFLINE_ADMISSION})` : '?'
   await commit(env, [
