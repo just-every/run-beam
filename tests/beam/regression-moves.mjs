@@ -88,7 +88,7 @@ export async function movesCheck(f) {
   await refreshersCheck(f)
 }
 
-async function refreshersCheck({ api, h, cookies, ids }) {
+async function refreshersCheck({ api, h, cookies, ids, course: createCourse }) {
   const course = await api('author', 'course.create', { title: 'Loading dock safety', reviewer: ids.reviewer })
   let draftVersion = course.draftVersion
   const edit = async (action, fields) => {
@@ -106,11 +106,16 @@ async function refreshersCheck({ api, h, cookies, ids }) {
   await edit('course.lesson', { title: 'Check the dock plate', body: 'Set the dock plate before loading.', sources: [] })
   await edit('course.lesson', { title: 'Signal to the driver', body: 'Use the yellow flag.', sources: [] })
   await edit('course.question', { prompt: 'When do you set the dock plate?', choices: 'Before loading\nAfter loading', correct: '1' })
-  await edit('course.question', { prompt: 'Which flag signals the driver?', choices: 'Yellow\nRed', correct: '1' })
-  await edit('course.assessment', { passPercent: 100, maxAttempts: 3 })
+  await edit('course.question', { prompt: 'Which flag signals the driver?', choices: 'Yellow\nRed', correct: '1', points: 2 })
+  await edit('course.assessment', { passPercent: 60, maxAttempts: 3 })
   const first = await submit()
   await publish(first, 'none')
-  await api('owner', 'assignment.create', { course: course.id, learners: [ids.learner], dueDate: '2030-10-01', timezone: 'UTC' })
+  const prerequisite = await createCourse('Dock induction')
+  const path = (await api('owner', 'path.create', { name: 'Dock training', team: ids.team })).id
+  const pathRevision = (await api('owner', 'path.revise', { path, courses: [prerequisite.id, course.id], prerequisites: ['', prerequisite.id], dueDays: ['14', '21'], renewalDays: ['', '14'] })).id
+  await api('owner', 'path.assign', { path })
+  const induction = await view((await records()).assignments.find(row => row.course === prerequisite.id).id)
+  await done(induction.assignment.id, induction.lessons[0].id)
   const original = await view((await open()).id)
   for (const lesson of original.lessons) await done(original.assignment.id, lesson.id)
   const answers = Object.fromEntries(original.quiz.questions.map(question => [`q_${question.id}`, ['0']]))
@@ -118,11 +123,19 @@ async function refreshersCheck({ api, h, cookies, ids }) {
   const oldCompletion = (await records()).completions.find(row => row.id === graduated.completion.id)
   const oldCertificate = await api('learner', `certificates/${oldCompletion.certificate}`)
 
+  const enrolled = await api('owner', 'assignment.create', { course: course.id, learners: [ids.assessor], dueDate: '2030-10-01', timezone: 'UTC' })
+  const partial = await api('assessor', `assignments/${enrolled.created[0]}`)
+  for (const lesson of partial.lessons) await api('assessor', 'lesson.complete', { assignment: partial.assignment.id, lesson: lesson.id })
+  assert.ok((await api('assessor', 'quiz.submit', { assignment: partial.assignment.id, [`q_${partial.quiz.questions[1].id}`]: ['0'] })).completion)
+
   const { draft } = await api('author', `courses/${course.id}`)
   await edit('course.lesson', { lesson: draft.lessons[1].id, title: 'Signal to the driver', body: 'Use the red flag.', sources: [] })
-  await edit('course.question', { question: draft.questions[1].id, prompt: 'Which flag now signals the driver?', choices: 'Yellow\nRed', correct: '2' })
+  await edit('course.question', { question: draft.questions[1].id, prompt: 'Which flag now signals the driver?', choices: 'Yellow\nRed', correct: '2', points: 2 })
   const second = await submit()
-  const plan = (await api('reviewer', `revisions/${second}/moves`)).refreshers.eligible[0]
+  const preview = (await api('reviewer', `revisions/${second}/moves`)).refreshers
+  assert.deepEqual(preview.eligible.map(item => item.learner), [ids.learner])
+  assert.equal(preview.skipped.find(item => item.learner === ids.assessor)?.reason, 'unearned_quiz_credit')
+  const [plan] = preview.eligible
   assert.deepEqual([plan.learner, plan.lessons, plan.questions], [ids.learner, ['Signal to the driver'], ['Which flag now signals the driver?']])
   assert.match(await (await h.raw(`/app/revisions/${second}`, { cookie: cookies.reviewer })).text(), /value="refreshers"/)
   await publish(second, 'refreshers')
@@ -130,6 +143,8 @@ async function refreshersCheck({ api, h, cookies, ids }) {
   const assigned = await open()
   const refresher = await view(assigned.id)
   assert.equal(refresher.assignment.revision, second)
+  assert.deepEqual([refresher.assignment.pathRevision, refresher.prerequisite], [pathRevision, prerequisite.id])
+  assert.ok(!(await api('assessor', 'records/me')).assignments.some(row => row.course === course.id && row.status === 'open'))
   assert.deepEqual([assigned.lessonsDone, assigned.lessonsTotal, refresher.lessons.map(lesson => lesson.title)], [1, 2, ['Signal to the driver']])
   assert.deepEqual(refresher.quiz.questions.map(question => question.id), [draft.questions[1].id])
   const overview = await (await h.raw(`/app/learn/${assigned.id}`, { cookie: cookies.learner })).text()
@@ -158,6 +173,9 @@ async function refreshersCheck({ api, h, cookies, ids }) {
     [second, newRevision.assessment.id, oldCompletion.id, result.id])
   assert.deepEqual(after.find(row => row.id === oldCompletion.id), oldCompletion)
   assert.deepEqual(await api('learner', `certificates/${oldCompletion.certificate}`), oldCertificate)
+  const exported = await (await h.raw('/app/data-export.json', { cookie: cookies.owner })).json()
+  const exportedPlan = exported.records.beam_assignments.rows.find(row => row.id === assigned.id).refresher_json
+  assert.deepEqual(JSON.parse(exportedPlan), refreshed.evidence.refresher)
 
   // A further lesson-only change credits both previously completed questions.
   await edit('course.lesson', { lesson: draft.lessons[0].id, title: 'Check the dock plate', body: 'Inspect and set the dock plate before loading.', sources: [] })
@@ -170,7 +188,7 @@ async function refreshersCheck({ api, h, cookies, ids }) {
 
   // Question-only refreshers ask their fixed subset through the timed quiz door, too.
   await edit('course.question', { question: draft.questions[0].id, prompt: 'When must you inspect the dock plate?', choices: 'Before loading\nAfter loading', correct: '1' })
-  await edit('course.assessment', { passPercent: 100, maxAttempts: 3, timeLimitMinutes: 10 })
+  await edit('course.assessment', { passPercent: 60, maxAttempts: 3, timeLimitMinutes: 10 })
   const fourth = await submit()
   await publish(fourth, 'refreshers')
   const timed = await view((await open()).id)

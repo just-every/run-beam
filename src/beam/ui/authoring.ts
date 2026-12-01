@@ -180,7 +180,11 @@ ${preview.finished.length ? h`<p>Finished an earlier revision: ${preview.finishe
       title: `${item.learnerName} (completed revision ${item.revisionNumber})`,
       meta: h`<span>Lessons: ${item.lessons.join(', ') || 'none'}</span><br><span>Quiz questions: ${item.questions.join(', ') || 'none'}</span>`,
     }))) : h`<p class="muted">No graduates have a targeted refresher to complete.</p>`}
-    ${refreshers.skipped.length ? rows(refreshers.skipped.map(item => ({ title: item.learnerName, meta: item.reason === 'no_changes' ? 'No changed lessons or questions' : 'Needs a full reassignment to repeat the course' }))) : ''}`) : ''
+    ${refreshers.skipped.length ? rows(refreshers.skipped.map(item => ({ title: item.learnerName, meta: ({
+      no_changes: 'No changed lessons or questions',
+      full_course: 'Needs a full reassignment to repeat the course',
+      unearned_quiz_credit: 'Needs a full reassignment because the unchanged questions lack passing credit',
+    })[item.reason] }))) : ''}`) : ''
   const rolloutOptions = [
     { value: 'none', label: 'Keep current assignments on their revision' },
     { value: 'open', label: 'Move open assignments to this revision, keeping unchanged progress' },

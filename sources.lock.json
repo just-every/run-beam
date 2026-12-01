@@ -360,7 +360,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5eece6d1acccb6279b4266aa0adfc639fa6675597cfeb517b94b06b88de7f46f",
+      "sha256": "d66225411cecb50d7b146c76ebe64b2a86c8f876a42c92545b684fe8478ff1b5",
       "executable": false
     },
     "DEMO.md": {
@@ -432,7 +432,7 @@
       "executable": false
     },
     "docs/review.md": {
-      "sha256": "b23254320a6289c803fc6277f9bf62574867f63ed4b7bbb0e672d2c70a5b9efa",
+      "sha256": "1e91df7ca81723eda27605535ce326e8e5d9feda910b9edc5b0f3f65f9536453",
       "executable": false
     },
     "docs/site.json": {
@@ -2296,7 +2296,7 @@
       "executable": false
     },
     "src/beam/assignments.ts": {
-      "sha256": "0062e0b0a5fa31db1dc98da0884211cc9c59d978341bff22e59cb24760e270be",
+      "sha256": "6519a45e0dd41c5919c872bbb75bc7a7a185c380de0bcdd8530286222512471b",
       "executable": false
     },
     "src/beam/attendance.ts": {
@@ -2736,7 +2736,7 @@
       "executable": false
     },
     "src/beam/moves.ts": {
-      "sha256": "7c15f467e875633534b687bcf21d8599e56725394a470a02deacba920a360572",
+      "sha256": "cfab587b749f0d19a35dc6c534fd500ed77997632ca0c2eb895ead7978baa6a4",
       "executable": false
     },
     "src/beam/notification-delivery.ts": {
@@ -3104,7 +3104,7 @@
       "executable": false
     },
     "src/beam/ui/authoring.ts": {
-      "sha256": "659bd1cb0e178ddfa0706a4f4bc14d1da127f09cfcc93d112e4dad058bcac264",
+      "sha256": "596db7cb2977ccb57adf99bd5ff3a0bee2ddf2ca33c667573056c6dd29c5f438",
       "executable": false
     },
     "src/beam/ui/automation-controls.ts": {
@@ -6176,7 +6176,7 @@
       "executable": false
     },
     "tests/beam/regression-moves.mjs": {
-      "sha256": "1980c33f4659d608c2daf1e708ff736deae45793cec802d03d7bd94c1ba9d8f4",
+      "sha256": "98eea2d0a07e4c35cd6360e9667665ef7aca9b225d0e8403daf5d7fb6cfba1a4",
       "executable": false
     },
     "tests/beam/regression-notices.mjs": {

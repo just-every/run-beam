@@ -13,7 +13,11 @@ import type { Bindings } from '../auth.server'
 import type { Actor } from './actor'
 import { all, commit, insist, newId, now, one, stmt, type Row } from './core'
 import { insertAssignments } from './assignments'
-import { normaliseQuestion, type Question } from './question-types'
+import { normaliseQuestion, weightOf, type Question } from './question-types'
+
+// Match BEAM-12's ordering when completions have the same recorded time.
+export const COMPLETION_ORDER = "c.completed_at DESC, (SELECT max(id) FROM beam_audit WHERE action='completion.record' AND subject=c.id) DESC, c.id DESC"
+export const ACTIVE_GRADUATE = "m.employment='active' AND m.erasure_pending=0 AND m.erased_at IS NULL AND o.status='active'"
 
 /** Earlier assignments whose attempts count for this one: back through moves that kept the assessment unchanged. */
 export const ATTEMPT_CHAIN = `WITH RECURSIVE chain(id) AS (SELECT ?1 UNION SELECT m.from_assignment FROM beam_assignment_moves m JOIN chain c ON m.assignment_id = c.id WHERE m.assessment = 'unchanged')`
@@ -52,6 +56,7 @@ export interface Refresher {
   revision: string
   lessons: { id: string; from: string }[]
   questions: string[]
+  questionCredit: Record<string, number>
 }
 
 export function refresherOf(assignment: Row): Refresher | null {
@@ -77,42 +82,63 @@ type Graduate = {
   revisionNumber: number
   method: string
   assignment: string | null
+  pathRevision: string | null
   expiresAt: number | null
   completedLessons: string
+  questionCredit: string | null
+  quizPoints: string
 }
 
 /** Compare each graduate's latest completion directly with the revision being reviewed. */
 export async function refresherPreview(env: Bindings, course: string, revision: string, previous: string | null) {
-  const supported = !!previous && await fixedNativeQuiz(env, revision, await one(env, ASSESSMENT, revision))
-  const eligible: { learner: string; learnerName: string; revisionNumber: number; plan: Refresher; lessons: string[]; questions: string[] }[] = []
-  const skipped: { learner: string; learnerName: string; reason: 'no_changes' | 'full_course' }[] = []
-  if (!supported) return { supported, eligible, skipped }
+  const after = await one(env, ASSESSMENT, revision)
+  const supported = !!previous && !!await one(env, 'SELECT 1 FROM beam_courses WHERE id=? AND retired_at IS NULL', course)
+    && await fixedNativeQuiz(env, revision, after)
+  const eligible: { learner: string; learnerName: string; revisionNumber: number; pathRevision: string | null; plan: Refresher; lessons: string[]; questions: string[] }[] = []
+  const skipped: { learner: string; learnerName: string; reason: 'no_changes' | 'full_course' | 'unearned_quiz_credit' }[] = []
+  if (!supported || !after) return { supported, eligible, skipped }
+  const newQuestions = JSON.parse(after.questions_json) as Question[]
   const graduates = await all<Graduate>(env, `WITH latest AS (
-      SELECT c.*, ROW_NUMBER() OVER (PARTITION BY c.learner_id ORDER BY c.completed_at DESC, c.rowid DESC) AS rank
+      SELECT c.*, ROW_NUMBER() OVER (PARTITION BY c.learner_id ORDER BY ${COMPLETION_ORDER}) AS rank
       FROM beam_completions c WHERE c.course_id=?
     ) SELECT c.id AS completion, c.learner_id AS learner, m.name AS learnerName, c.course_revision_id AS revision,
       r.number AS revisionNumber, c.method, c.assignment_id AS assignment, c.expires_at AS expiresAt,
-      (SELECT json_group_array(lesson_revision_id) FROM beam_lesson_progress WHERE assignment_id=c.assignment_id) AS completedLessons
+      origin.path_revision_id AS pathRevision,
+      (SELECT json_group_array(lesson_revision_id) FROM beam_lesson_progress WHERE assignment_id=c.assignment_id) AS completedLessons,
+      json_extract(c.evidence_json,'$.refresher.questionCredit') AS questionCredit,
+      (SELECT json_group_object(response.question_id,response.points) FROM beam_responses response
+        JOIN beam_attempts attempt ON attempt.id=response.attempt_id
+        WHERE attempt.id=json_extract(c.evidence_json,'$.quizAttempt') AND attempt.kind='quiz' AND attempt.passed=1 AND attempt.reset_id IS NULL) AS quizPoints
     FROM latest c JOIN beam_members m ON m.id=c.learner_id JOIN beam_course_revisions r ON r.id=c.course_revision_id
-    WHERE c.rank=1 AND c.course_revision_id<>? AND m.employment='active'
+    JOIN oa_operators o ON o.id=m.operator_id LEFT JOIN beam_assignments origin ON origin.id=c.assignment_id
+    WHERE c.rank=1 AND c.course_revision_id<>? AND ${ACTIVE_GRADUATE}
       AND NOT EXISTS (SELECT 1 FROM beam_assignments a WHERE a.course_id=c.course_id AND a.learner_id=c.learner_id AND a.status='open')
     ORDER BY m.name, m.id`, course, revision)
-  const comparisons = new Map<string, { lessons: Awaited<ReturnType<typeof compare>>['lessons']; questions: Question[] } | null>()
+  const comparisons = new Map<string, { lessons: Awaited<ReturnType<typeof compare>>['lessons']; changed: Question[]; unchanged: Question[] } | null>()
+  const at = now()
   for (const graduate of graduates) {
-    const { learner, learnerName, revisionNumber } = graduate
+    const { learner, learnerName, revisionNumber, pathRevision } = graduate
+    if (graduate.method !== 'assessed' || !graduate.assignment || (graduate.expiresAt !== null && graduate.expiresAt <= at)) {
+      skipped.push({ learner, learnerName, reason: 'full_course' })
+      continue
+    }
     if (!comparisons.has(graduate.revision)) {
       const compared = await compare(env, graduate.revision, revision)
-      const before = compared.oldAssessment, after = compared.newAssessment!
+      const before = compared.oldAssessment
       let difference = null
-      if (await fixedNativeQuiz(env, graduate.revision, before) && before!.pass_percent === after.pass_percent) {
-        const oldQuestions = new Map((JSON.parse(before!.questions_json) as Question[]).map(question => [question.id, JSON.stringify(normaliseQuestion(question))]))
-        const questions = (JSON.parse(after.questions_json) as Question[]).filter(question => oldQuestions.get(question.id) !== JSON.stringify(normaliseQuestion(question)))
-        difference = { lessons: compared.lessons, questions }
+      if (before && before.pass_percent === after.pass_percent && await fixedNativeQuiz(env, graduate.revision, before)) {
+        const oldQuestions = new Map((JSON.parse(before.questions_json) as Question[]).map(question => [question.id, JSON.stringify(normaliseQuestion(question))]))
+        const changed: Question[] = [], unchanged: Question[] = []
+        for (const question of newQuestions) {
+          const same = oldQuestions.get(question.id) === JSON.stringify(normaliseQuestion(question))
+          ;(same ? unchanged : changed).push(question)
+        }
+        difference = { lessons: compared.lessons, changed, unchanged }
       }
       comparisons.set(graduate.revision, difference)
     }
     const difference = comparisons.get(graduate.revision)
-    if (!difference || graduate.method !== 'assessed' || !graduate.assignment || (graduate.expiresAt !== null && graduate.expiresAt <= now())) {
+    if (!difference) {
       skipped.push({ learner, learnerName, reason: 'full_course' })
       continue
     }
@@ -120,12 +146,25 @@ export async function refresherPreview(env: Bindings, course: string, revision: 
     const carried = difference.lessons.flatMap(lesson => lesson.from && done.has(lesson.from) ? [{ id: lesson.id, from: lesson.from }] : [])
     const carriedIds = new Set(carried.map(lesson => lesson.id))
     const lessons = difference.lessons.filter(lesson => !carriedIds.has(lesson.id)).map(lesson => lesson.title)
-    if (!lessons.length && !difference.questions.length) {
+    if (!lessons.length && !difference.changed.length) {
       skipped.push({ learner, learnerName, reason: 'no_changes' })
       continue
     }
-    eligible.push({ learner, learnerName, revisionNumber, lessons, questions: difference.questions.map(question => question.prompt),
-      plan: { completion: graduate.completion, revision: graduate.revision, lessons: carried, questions: difference.questions.map(question => question.id) } })
+    // A quiz pass alone does not prove the unchanged questions met the pass mark.
+    // Carry the points actually earned, including credits from an earlier refresher.
+    const points = { ...JSON.parse(graduate.questionCredit ?? '{}'), ...JSON.parse(graduate.quizPoints) }
+    const credit = difference.unchanged.flatMap(question => {
+      const earned = Object.hasOwn(points, question.id) ? points[question.id] : null
+      return typeof earned === 'number' ? [[question.id, earned] as const] : []
+    })
+    const earned = credit.reduce((sum, [, value]) => sum + value, 0)
+    const possible = difference.unchanged.reduce((sum, question) => sum + weightOf(question), 0)
+    if (credit.length !== difference.unchanged.length || earned * 100 < possible * after.pass_percent) {
+      skipped.push({ learner, learnerName, reason: 'unearned_quiz_credit' })
+      continue
+    }
+    eligible.push({ learner, learnerName, revisionNumber, pathRevision, lessons, questions: difference.changed.map(question => question.prompt),
+      plan: { completion: graduate.completion, revision: graduate.revision, lessons: carried, questions: difference.changed.map(question => question.id), questionCredit: Object.fromEntries(credit) } })
   }
   return { supported, eligible, skipped }
 }

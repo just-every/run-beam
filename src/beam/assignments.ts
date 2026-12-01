@@ -2,7 +2,7 @@ import { assertMicrosoftRevision } from './microsoft/rights'
 import { localizedRevision } from './course-locales'
 // Flows 4, 5 and renewals: role paths with prerequisites and renewal intervals,
 // assignments to individuals and teams with due dates in an explicit time zone.
-import { moveOpenAssignments, refresherPreview } from './moves'
+import { ACTIVE_GRADUATE, COMPLETION_ORDER, moveOpenAssignments, refresherPreview } from './moves'
 import type { Bindings } from '../auth.server'
 import { accessRule, enrolmentWindow, type Window } from './access'
 import { isManager, requireRole, type Actor } from './actor'
@@ -169,17 +169,20 @@ export async function prepareRefreshers(env: Bindings, actor: Actor, course: str
   if (!preview.eligible.length) return []
   const { timezone } = await requireBusiness(env)
   const at = now(), dueDate = addDays(localDate(at, timezone), dueDays), dueTime = '17:00'
-  const window = await enrolmentWindow(env, course, null, at)
-  const plans = JSON.stringify(preview.eligible.map(({ plan }) => ({ id: newId(), plan })))
+  const paths = [...new Set(preview.eligible.map(({ pathRevision }) => pathRevision))]
+  const windows = new Map(await Promise.all(paths.map(async path => [path, await enrolmentWindow(env, course, path, at)] as const)))
+  const plans = JSON.stringify(preview.eligible.map(({ plan, pathRevision }) => ({ id: newId(), plan, window: windows.get(pathRevision) })))
   return [
-    stmt(env, `INSERT INTO beam_assignments (id, learner_id, course_id, course_revision_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, refresher_json)
-      SELECT json_extract(p.value,'$.id'), c.learner_id, c.course_id, ?, origin.renewal_days, ?, ?, ?, ?, 'open', 'revision', ?, ?, ?, ?, ?, json_extract(p.value,'$.plan')
-      FROM json_each(?) p JOIN beam_completions c ON c.id=json_extract(p.value,'$.plan.completion')
-      JOIN beam_assignments origin ON origin.id=c.assignment_id JOIN beam_members m ON m.id=c.learner_id
-      JOIN beam_courses course ON course.id=c.course_id
-      WHERE changes()=1 AND course.retired_at IS NULL AND m.employment='active' AND (c.expires_at IS NULL OR c.expires_at>?)
-      AND c.id=(SELECT latest.id FROM beam_completions latest WHERE latest.learner_id=c.learner_id AND latest.course_id=c.course_id ORDER BY latest.completed_at DESC, latest.rowid DESC LIMIT 1)
-      ON CONFLICT DO NOTHING RETURNING id`, revision, dueDate, dueTime, timezone, zonedInstant(dueDate, dueTime, timezone), actor.id, at, window.opensAt, window.closesAt, window.rule, plans, at),
+    stmt(env, `INSERT INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, refresher_json)
+      SELECT json_extract(p.value,'$.id'), graduate.learner_id, graduate.course_id, ?, origin.path_revision_id, origin.prerequisite_course_id,
+        origin.renewal_days, ?, ?, ?, ?, 'open', 'revision', ?, ?, json_extract(p.value,'$.window.opensAt'),
+        json_extract(p.value,'$.window.closesAt'), json_extract(p.value,'$.window.rule'), json_extract(p.value,'$.plan')
+      FROM json_each(?) p JOIN beam_completions graduate ON graduate.id=json_extract(p.value,'$.plan.completion')
+      JOIN beam_assignments origin ON origin.id=graduate.assignment_id JOIN beam_members m ON m.id=graduate.learner_id
+      JOIN oa_operators o ON o.id=m.operator_id JOIN beam_courses course ON course.id=graduate.course_id
+      WHERE changes()=1 AND course.retired_at IS NULL AND ${ACTIVE_GRADUATE} AND (graduate.expires_at IS NULL OR graduate.expires_at>?)
+      AND graduate.id=(SELECT c.id FROM beam_completions c WHERE c.learner_id=graduate.learner_id AND c.course_id=graduate.course_id ORDER BY ${COMPLETION_ORDER} LIMIT 1)
+      ON CONFLICT DO NOTHING RETURNING id`, revision, dueDate, dueTime, timezone, zonedInstant(dueDate, dueTime, timezone), actor.id, at, plans, at),
     stmt(env, `INSERT INTO beam_lesson_progress (assignment_id, lesson_revision_id, completed_at)
       SELECT a.id, json_extract(l.value,'$.id'), old.completed_at
       FROM json_each(?) p JOIN beam_assignments a ON a.id=json_extract(p.value,'$.id')
