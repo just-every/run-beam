@@ -364,7 +364,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "fa3a8cb12c4738f172ae69a183ddff99b0b14957014bbe115d47dd8c57a132e0",
+      "sha256": "fbca4fdb0617f6220cd37a5d91ae8161499c0864b952f520a04c3445b07e7014",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -1388,7 +1388,7 @@
       "executable": false
     },
     "scripts/ci/test-budget.mjs": {
-      "sha256": "cbb5477c590db5df60fbd9813d7956ca846918487e0598de78626c8046f51976",
+      "sha256": "fe31aa0709289972a26cf0a8362fa83605df639d6d8a1219d5e87ab103a2ff37",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
@@ -5408,7 +5408,7 @@
       "executable": false
     },
     "src/modules/operator-auth/accounts/oa.mjs": {
-      "sha256": "8d7f6cbf75b15b9926696778219386bb8b5b89ce788a1571055eef1a08e2e721",
+      "sha256": "84508f8c507d12d3df4cd0d683baa8bbd5a3b60522bd08d31cf49ebb92a72aa1",
       "executable": false
     },
     "src/modules/operator-auth/accounts/one-click.mjs": {
@@ -5528,11 +5528,11 @@
       "executable": false
     },
     "src/modules/operator-auth/dev-admission.d.mts": {
-      "sha256": "a2ca09d933278f74ea89be9df8e901eb9e4f4d98039c4fe23a4ba294ae8f9377",
+      "sha256": "4fa20898bba75ecf5a09005fd4ea3ae520f8a43b4b2cca5ecb5069443cd72d1d",
       "executable": false
     },
     "src/modules/operator-auth/dev-admission.mjs": {
-      "sha256": "f150b6ba28bdd7fc6fa233b9807577fead5850fd40ea103554079ec93c4d2399",
+      "sha256": "d8c59cea293b24364961dc0a9a1f2bfb615ffee73cd48507147f37b577cc0ef8",
       "executable": false
     },
     "src/modules/operator-auth/dev-gate.mjs": {
@@ -5968,7 +5968,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "ac0053595fadc10f0166d2aee9349ec67fdd0693506b31e8a06bf82ba11b0dd6",
+      "sha256": "b05b56e6e7cd043e5ab2a4f14a8e63715fcde74992d34e252228f222de093bc6",
       "executable": false
     },
     "tests/beam/access-browser.mjs": {
@@ -6632,7 +6632,7 @@
       "executable": false
     },
     "vite.config.ts": {
-      "sha256": "45a431d24c37fca810bbf4fa9ac41cc7aed34b5c6aef63e315bde9aae182d560",
+      "sha256": "7d010d089c5b018fb6bc9e15d753a079963c4a89608fe44a2b8be4124abb7771",
       "executable": false
     },
     "vite.site.config.ts": {

@@ -17,7 +17,7 @@ const [flows, agentFlows, regressions, learning, site] = await Promise.all([
 // and desktop/mobile repetitions within a journey are not separate tests.
 const flowRegistration = /^\s*await\s+check\s*\(/gm;
 const flowCount = count(flows, flowRegistration) + count(agentFlows, flowRegistration);
-const regressionRegistration = /\[\s*(['"`])((?:[A-Z]+-\d{3}\b|SECURITY\b)(?:\\.|(?!\1)[^\r\n])*)\1\s*,\s*(?:async\b|[a-zA-Z_$][\w$]*\s*\])/g;
+const regressionRegistration = /\[\s*(['"`])((?:[A-Z]+-\d{3}\b|BEAM-\d{2}\b|SECURITY\b)(?:\\.|(?!\1)[^\r\n])*)\1\s*,\s*(?:async\b|[a-zA-Z_$][\w$]*\s*\])/g;
 const regressionNames = [regressions, learning].flatMap(source =>
   [...source.matchAll(regressionRegistration)].map(([, , name]) => name));
 const siteCount = count(site, /^\s*test\s*\(/gm);

@@ -3760,26 +3760,7 @@
         "modules/operator-auth/tests/vendor/axe-core/axe.min.js",
         "modules/operator-auth/tests/vendor/axe-core/provenance.json",
         "modules/operator-auth/tests/worker.mjs"
-      ],
-      "adapted": {
-        "src/modules/operator-auth/dev-admission.mjs": "8b925fa5ffaa577df9f2e4ebab6ede8af5155baa",
-        "src/modules/operator-auth/dev-admission.d.mts": "8b925fa5ffaa577df9f2e4ebab6ede8af5155baa",
-        "src/modules/operator-auth/accounts/oa.mjs": "8b925fa5ffaa577df9f2e4ebab6ede8af5155baa"
-      },
-      "acknowledged": {
-        "src/modules/operator-auth/dev-admission.mjs": {
-          "sha256": "f150b6ba28bdd7fc6fa233b9807577fead5850fd40ea103554079ec93c4d2399",
-          "mode": "100644"
-        },
-        "src/modules/operator-auth/dev-admission.d.mts": {
-          "sha256": "a2ca09d933278f74ea89be9df8e901eb9e4f4d98039c4fe23a4ba294ae8f9377",
-          "mode": "100644"
-        },
-        "src/modules/operator-auth/accounts/oa.mjs": {
-          "sha256": "8d7f6cbf75b15b9926696778219386bb8b5b89ce788a1571055eef1a08e2e721",
-          "mode": "100644"
-        }
-      }
+      ]
     },
     {
       "path": "src/modules/owner-claim",
