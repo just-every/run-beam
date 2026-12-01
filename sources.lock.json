@@ -1291,7 +1291,7 @@
       "executable": false
     },
     "scripts/ci/test-budget.mjs": {
-      "sha256": "5e62ee4852fd679d490ecd3fb73b684a738d9b9dde2f15e8294316c46ad7cbe0",
+      "sha256": "65ec940c74ea7c2eef25a5d2a9e9e4c4a9930286d9d30a5c13a04dd86100266c",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {

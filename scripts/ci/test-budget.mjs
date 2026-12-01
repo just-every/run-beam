@@ -15,10 +15,12 @@ const [flows, agentFlows, regressions, learning, site] = await Promise.all([
 // Beam's custom runners register flows with check() or a [name, function] pair.
 // Other entry points below are standalone journeys. Assertions, fixture helpers
 // and desktop/mobile repetitions within a journey are not separate tests.
-const flowCount = count(flows, /^\s*await check\('/gm) + count(agentFlows, /^\s*await check\('/gm);
-const regressionNames = [...regressions.concat(learning).matchAll(/\['((?:[A-Z]+-\d{3}\b|SECURITY\b)[^']*)',\s*(?:async\b|[a-zA-Z_$][\w$]*\])/g)]
-  .map(([, name]) => name);
-const siteCount = count(site, /^test\('/gm);
+const flowRegistration = /^\s*await\s+check\s*\(/gm;
+const flowCount = count(flows, flowRegistration) + count(agentFlows, flowRegistration);
+const regressionRegistration = /\[\s*(['"`])((?:[A-Z]+-\d{3}\b|SECURITY\b)(?:\\.|(?!\1)[^\r\n])*)\1\s*,\s*(?:async\b|[a-zA-Z_$][\w$]*\s*\])/g;
+const regressionNames = [regressions, learning].flatMap(source =>
+  [...source.matchAll(regressionRegistration)].map(([, , name]) => name));
+const siteCount = count(site, /^\s*test\s*\(/gm);
 if (!flowCount || !regressionNames.length || !siteCount) throw Error('Could not read Beam test registrations');
 
 // These scripts cover one journey each, with two exceptions. Email-link also
@@ -40,6 +42,11 @@ function commandCount(command) {
   const runner = command.replace(/^(?:[A-Z_]+=(?:"[^"]*"|\S+) )+/, '');
   const prefixMatches = (name, prefixes) => prefixes.some(prefix => name.startsWith(prefix));
   if (runner === 'pnpm run test:flows' || /^node tests\/beam\/regressions\.mjs(?: |$)/.test(runner)) {
+    for (const prefix of [...only, ...excluded]) {
+      if (!prefix || !regressionNames.some(name => name.startsWith(prefix))) {
+        throw Error(`Unknown regression prefix ${JSON.stringify(prefix)} in Verify command: ${command}`);
+      }
+    }
     const selected = regressionNames.filter(name => (!only.length || prefixMatches(name, only)) && !prefixMatches(name, excluded));
     if (!selected.length) throw Error(`No regression matches Verify command: ${command}`);
     return selected.length + (runner === 'pnpm run test:flows' ? flowCount : 0);
