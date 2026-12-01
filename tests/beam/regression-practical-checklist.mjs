@@ -138,10 +138,45 @@ export async function practicalChecklistCheck(f) {
     const review = records.beam_review_decisions.rows.find(row => row.attempt_id === attempt.id)
     assert.deepEqual(JSON.parse(review.checklist_scores_json), attempt.checklist.map(entry => entry.score))
   }
+  await checkLocalizedPackage(f, course.id, revision, pkg.id, items)
   if (process.argv.includes('--archive')) {
     const { packageArchiveCheck } = await import('./regression-archive.mjs')
     await packageArchiveCheck(f, { packageAssignment: assignment, completion: completion.id, checklistAttempts: [first.id, second.id] })
   }
+}
+
+async function checkLocalizedPackage(f, course, baseRevision, pkg, items) {
+  const { api, h, cookies, ids } = f
+  const locale = 'es-US'
+  const glossary = await api('author', 'glossary.save', { course, locale, terms: [{ source: 'cooler', target: 'cámara frigorífica' }] })
+  await api('owner', 'glossary.approve', { glossary: glossary.id, confirm: true })
+  const { template } = await api('author', `course-locales/${course}`)
+  const draft = { ...template, title: 'Seguridad en la cámara frigorífica' }
+  const request = { course, baseRevision, locale, glossary: glossary.id }
+  assert.equal((await api('author', 'locale.prepare', { ...request, draft: { ...draft, packages: [] } }, 409)).error, 'locale_structure_changed')
+  const translation = await api('author', 'locale.prepare', { ...request, draft })
+  await api('author', 'locale.submit', { translation: translation.id, version: translation.version })
+  const approved = await h.submit('locale.approve', cookies.owner, { translation: translation.id, version: translation.version, glossaryReviewed: 'yes', correctnessReviewed: 'yes' }, `/app/courses/${course}`)
+  assert.equal(approved.searchParams.get('error'), null)
+  const { revision_id: localized } = (await api('author', `course-locales/${course}`)).translations.find(row => row.id === translation.id)
+  const learner = await api('owner', 'person.invite', { email: 'checklist-spanish@example.test', name: 'Spanish learner', roles: ['learner'] })
+  await api('owner', 'person.directory', { member: learner.id, language: locale })
+  const cookie = await h.signIn('checklist-spanish@example.test', { requested: true })
+  const { created: [assignment] } = await api('owner', 'assignment.create', { course, learners: [learner.id], dueDate: '2030-10-01' })
+  const view = () => h.api(`assignments/${assignment}`, cookie)
+  const before = await view()
+  assert.equal(before.assignment.revision, localized)
+  assert.equal(before.packages[0].id, pkg)
+  assert.deepEqual(before.practical.checklist, items)
+  const attempt = await h.api('practical.submit', cookie, { assignment, evidence: 'The assessor observed both steps.' })
+  const decision = await api('assessor', 'practical.decide', { attempt: attempt.id, scores: ['met', 'met'], note: 'Both items met.' })
+  assert.equal(decision.completion, null, 'Accepting the practical cannot waive the package on a localized revision')
+  const session = await h.api('package.launch', cookie, { package: pkg, assignment, sco: 'one' })
+  const result = await h.api('package.runtime', cookie, { session: session.id, version: 0, event: 'terminate', values: { 'cmi.core.lesson_status': 'passed', 'cmi.core.score.raw': '90' } })
+  assert.ok(result.completion)
+  const after = await view()
+  assert.equal(after.completion.revision, localized)
+  assert.equal(after.completion.certificate, result.completion.certificate)
 }
 
 async function onPhone(f, role, work) {
@@ -163,7 +198,7 @@ async function onPhone(f, role, work) {
 async function scoreOnPhone(f, attempt, items, scores, note) {
   await onPhone(f, 'assessor', async page => {
     await page.goto(`${f.h.origin}/app/learning`)
-    await page.locator(`#assess a[href="/app/attempts/${attempt}"]`).tap()
+    await page.locator(`section[aria-labelledby="assess"] a[href="/app/attempts/${attempt}"]`).tap()
     const form = page.locator('form[action="/app/do/practical.decide"]')
     for (const [index, item] of items.entries()) {
       const score = form.getByLabel(item, { exact: true })

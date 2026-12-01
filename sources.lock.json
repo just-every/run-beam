@@ -2392,11 +2392,11 @@
       "executable": false
     },
     "src/beam/course-locale-validation.ts": {
-      "sha256": "5297f11ee59a07e50047c5af95a482619bb64a5aec39a5a8eac6154be577223a",
+      "sha256": "9ebc8df435c6ac70ce0a5566d0e4a812aff90d50c2ec996bc9179e83d7078313",
       "executable": false
     },
     "src/beam/course-locales.ts": {
-      "sha256": "35f656c190970686487aa3deb905cee054266cf8aeac9df1ab1e032ae4f31d44",
+      "sha256": "19a320e474550521ca2bf4b00ba870710f09606d5cd39fbd190dbb0238c07682",
       "executable": false
     },
     "src/beam/courses.ts": {
@@ -6200,7 +6200,7 @@
       "executable": false
     },
     "tests/beam/regression-practical-checklist.mjs": {
-      "sha256": "6a8c8f708b664413ca1ffca914680e56f28b0cd3d537eedcbb601a8d12958fc7",
+      "sha256": "e5f9aa0a591cd7e58eac1e260cd695f0002c16a2b70c22954210ae85caece891",
       "executable": false
     },
     "tests/beam/regression-questions.mjs": {
