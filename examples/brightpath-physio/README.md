@@ -32,7 +32,7 @@ On **Business settings → Employee portal theme**, enter these settings and sav
 1. In **People → Teams**, add `Headingley`, `Chapel Allerton`, `Roundhay` and `Horsforth`.
 2. In **People → Directory fields → Add or change a field**, create **Clinical specialty**. Tick **Managers may read it for people in their teams** and save.
 3. In **Import a roster**, upload [practitioners.csv](practitioners.csv), leave invitations off and keep the missing-person policy at **Keep them as they are**. Preview and confirm that **Clinical specialty** maps to the new field, then apply all 30 rows. The rows are fictitious staff records with no work email addresses.
-4. Search `sports rehab` in **Search people**. The six matching practitioners should appear with their specialty. **Download people (Excel)** should contain those six rows, with a **Clinical specialty** column. Clear search to return to the full directory.
+4. Search `sports rehab` in **Search people**. The six matching practitioners should appear with their specialty. **Download people (Excel)** should contain those six rows, with the **Directory field: Clinical specialty** column. Clear search to return to the full directory.
 
 ## Review training exceptions
 

@@ -159,6 +159,12 @@ export async function erasureCheck() {
     await api('owner', 'erasure.begin', { kind: 'person', subject: ids.learner, digest: 'stale', justification: 'Approved request', consent: true }, 409)
     const job = await api('owner', 'erasure.begin', { kind: 'person', subject: ids.learner, digest: preview.digest, justification: 'Employer approved erasure with investigation hold.', consent: true })
     await api('learner', 'me', undefined, 401)
+    const peopleWorkbook = async () => {
+      const workbook = await h.raw('/app/people.xlsx', { cookie: cookies.owner })
+      assert.equal(workbook.status, 200)
+      return Buffer.from(await workbook.arrayBuffer()).toString()
+    }
+    assert.ok(!(await peopleWorkbook()).includes('learner@example.test'))
     // Read/refresh never advances a destructive step. A fresh HTTP request resumes durable work.
     const before = await api('owner', `erasure/${job.id}`)
     assert.equal((await api('owner', `erasure/${job.id}`)).phase, before.phase)
@@ -169,6 +175,7 @@ export async function erasureCheck() {
       if (report.state === 'complete') break
       assert.notEqual(i, 59, 'erasure converges')
     }
+    assert.ok(!(await peopleWorkbook()).includes('Erased person'))
     assert.ok(report.outcomes.native.some(row => row.table === 'beam_sequence_answers' && row.removed > 0))
     assert.ok(report.providers.some(row => row.state === 'failed'), 'provider deletion remains visibly unresolved')
     assert.ok(report.providers.some(row=>row.connection_id==='model:openai' && row.state==='failed' && row.failure==='model_provider_erasure_api_required'),'Erasing the native answered cache never claims model-provider deletion')

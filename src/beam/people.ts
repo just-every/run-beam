@@ -154,11 +154,10 @@ export async function peopleWithOperators(env: Bindings, actor: Actor, operators
   const statuses = new Map(operators.map(operator => [operator.id, operator]))
   const links = new Map((await all<{ id: string; operator_id: string | null }>(env, 'SELECT id, operator_id FROM beam_members')).map(row => [row.id, row.operator_id]))
   const account = (member: Row) => { const operatorId = links.get(member.id); return operatorId ? statuses.get(operatorId) : undefined }
-  // ORG-001: People lists the employee id and employment state beside the name for the owner, managers and learning
-  // administrators; a custom role keeps the name, email, roles and teams only.
-  const directory = actor.owner || actor.managedTeams.length > 0 || actor.adminUnits.length > 0
+  // Custom People grants can add rows to this list without expanding the reader's directory scope.
+  const directory = !actor.agent && (actor.owner || actor.managedTeams.length > 0 || actor.adminUnits.length > 0)
   return {
-    members: members.map(member => ({ id: member.id, email: member.email, name: member.name, ...(actor.owner ? { erasedAt: member.erasedAt, erasurePending: member.erasurePending } : {}), ...(directory ? { employeeId: member.employeeId, employment: member.employment } : {}), roles: account(member)?.role === 'owner' ? [...ROLES] : JSON.parse(member.roles), teams: JSON.parse(member.teams), status: account(member)?.status ?? null, owner: account(member)?.role === 'owner' })),
+    members: members.map(member => ({ id: member.id, email: member.email, name: member.name, ...(actor.owner ? { erasedAt: member.erasedAt, erasurePending: member.erasurePending } : {}), ...(directory && inScope(actor, member.id) ? { employeeId: member.employeeId, employment: member.employment } : {}), roles: account(member)?.role === 'owner' ? [...ROLES] : JSON.parse(member.roles), teams: JSON.parse(member.teams), status: account(member)?.status ?? null, owner: account(member)?.role === 'owner' })),
     teams: await all(env, `SELECT id, name, unit_id AS unit FROM beam_teams WHERE ${IN_SCOPE('id')} ORDER BY name`, teams, teams),
     managers: await teamManagers(env, actor.teams),
   }

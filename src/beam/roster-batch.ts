@@ -19,7 +19,7 @@ import { refuseErasedIdentity } from './erasure-fence'
 import { operatorAuth, type Bindings } from '../auth.server'
 import type { Actor } from './actor'
 import { BeamError, all, commit, insist, newId, now, one, stmt, type Row } from './core'
-import { COLUMNS, addPerson, administers, applyValues, check, directoryFields, holdConflict, joinTeam, key, type Person, type Values } from './directory'
+import { COLUMNS, addPerson, administers, applyValues, check, directoryFields, holdConflict, joinTeam, rosterColumn, type Person, type Values } from './directory'
 import type { Input } from './input'
 import { readCsv, readXlsx } from './movein/tables'
 import { normalizeEmail } from '../modules/operator-auth/index.mjs'
@@ -158,7 +158,7 @@ export async function previewBatch(env: Bindings, actor: Actor, input: Input) {
   const targets = new Set<string>([...Object.values(COLUMNS), ...fields.map(field => field.id)])
   const mapping = headers.map((header, index) => {
     if (input.has(`map_${index}`)) { const chosen = input.text(`map_${index}`, { max: 64 }); insist(chosen === 'ignore' || targets.has(chosen), 'invalid_mapping'); return chosen === 'ignore' ? null : chosen }
-    return previous[index] !== undefined ? previous[index] : COLUMNS[key(header)] ?? fields.find(field => key(field.label) === key(header))?.id ?? null
+    return previous[index] !== undefined ? previous[index] : rosterColumn(header, fields)
   })
   insist(mapping.includes('employeeId') || mapping.includes('email'), 'roster_headers', 400, { needs: ['Employee ID or Email'] })
   insist(new Set(mapping.filter(Boolean)).size === mapping.filter(Boolean).length, 'mapping_repeated')
@@ -183,7 +183,7 @@ export async function previewBatch(env: Bindings, actor: Actor, input: Input) {
   for (let start = 0; start < statements.length; start += 500) await env.DB.batch(statements.slice(start, start + 500))
   const counts = tally(planned.map(row => row.action))
   await commit(env, [], { actor, action: 'roster.preview', subject: id, detail: { filename, counts, invite, missing } })
-  return { id, headers, mapping, counts, rows: planned.map(({ cells, ...row }) => row) }
+  return { id, headers, mapping, ignoredColumns: headers.filter((_, index) => !mapping[index]), counts, rows: planned.map(({ cells, ...row }) => row) }
 }
 
 const tally = (values: string[]) => values.reduce<Record<string, number>>((counts, value) => ({ ...counts, [value]: (counts[value] ?? 0) + 1 }), {})
@@ -297,7 +297,8 @@ export async function batchesView(env: Bindings, actor: Actor) {
   const result = []
   for (const { headers_json, mapping_json, ...batch } of batches) {
     const rows = (await rowsOf(env, batch.id)).map(row => ({ seq: row.seq, line: row.line, action: row.action, member: row.member_id, state: row.state, outcome: row.outcome, ...JSON.parse(row.detail_json) }))
-    result.push({ ...batch, invite: batch.invite === 1, headers: JSON.parse(headers_json), mapping: JSON.parse(mapping_json), counts: tally(rows.map(row => row.action)), remaining: rows.filter(row => row.state !== 'done').length, waiting: rows.filter(row => row.outcome === 'invitation_waiting').length, rows } as Row)
+    const headers: string[] = JSON.parse(headers_json), mapping: Target[] = JSON.parse(mapping_json)
+    result.push({ ...batch, invite: batch.invite === 1, headers, mapping, ignoredColumns: headers.filter((_, index) => !mapping[index]), counts: tally(rows.map(row => row.action)), remaining: rows.filter(row => row.state !== 'done').length, waiting: rows.filter(row => row.outcome === 'invitation_waiting').length, rows } as Row)
   }
   return { batches: result }
 }

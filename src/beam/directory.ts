@@ -56,7 +56,7 @@ export async function directoryPeople(env: Bindings, request: Request, actor: Ac
   const administeredTeams = new Set(list.teams.filter(team => actor.adminUnits.includes(team.unit)).map(team => team.id))
   return { ...list, members: list.members.map(member => {
     const json = byId.get(member.id)
-    const full = actor.owner || member.teams.some((team: string) => administeredTeams.has(team))
+    const full = actor.owner || member.id === actor.id || member.teams.some((team: string) => administeredTeams.has(team))
     return json && (full || member.teams.some((team: string) => actor.managedTeams.includes(team)))
       ? { ...member, custom: customValues(fields, json, full) } : member
   }) }
@@ -79,7 +79,7 @@ export async function directoryExport(env: Bindings, request: Request, actor: Ac
     return [member.employeeId, member.name, member.email, ...fields.map(field => values.get(field.id))]
   })
   return new Response(request.method === 'HEAD' ? null : workbook([{ name: 'People', rows: [
-    ['Employee ID', 'Name', 'Work email', ...fields.map(field => field.label)], ...rows,
+    ['Employee ID', 'Name', 'Work email', ...fields.map(field => CUSTOM_COLUMN_PREFIX + field.label)], ...rows,
   ] }]), { headers: {
     'content-type': XLSX_TYPE, 'content-disposition': 'attachment; filename="beam-people.xlsx"',
     'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
@@ -249,6 +249,22 @@ export const COLUMNS: Record<string, keyof Values | 'managerEmployeeId' | 'team'
 }
 export const key = (header: string) => header.toLowerCase().replace(/[^a-z]/g, '')
 
+const CUSTOM_COLUMN_PREFIX = 'Directory field: '
+
+/** Match the original label before trying the legacy case/spacing-insensitive form. */
+export function rosterColumn(header: string, fields: DirectoryField[]) {
+  const name = header.trim()
+  if (name.startsWith(CUSTOM_COLUMN_PREFIX)) {
+    return fields.find(field => field.label === name.slice(CUSTOM_COLUMN_PREFIX.length))?.id ?? null
+  }
+  const normalized = key(name)
+  if (Object.hasOwn(COLUMNS, normalized)) return COLUMNS[normalized]
+  const exact = fields.find(field => field.label === name)
+  if (exact) return exact.id
+  const matches = normalized ? fields.filter(field => key(field.label) === normalized) : []
+  return matches.length === 1 ? matches[0].id : null
+}
+
 /** People › Import a roster: a CSV with an employee id on every row. Rows are matched by employee id; a new id with no
  * email or an unused email adds a person (a learner, no invitation sent); a known id updates that person (a leaver
  * whose row is active again is rehired); a blank cell leaves the stored value as it is. A row whose employee id and
@@ -262,10 +278,11 @@ export async function importRoster(env: Bindings, request: Request, actor: Actor
   insist(header && lines.length > 0 && lines.length <= 5000, 'roster_empty')
   for (const cells of lines) await refuseErasedIdentity(env, cells)
   const fields = await directoryFields(env)
-  const columns = header.map(name => COLUMNS[key(name)] ?? fields.find(field => key(field.label) === key(name))?.id ?? null)
+  const columns = header.map(name => rosterColumn(name, fields))
   insist(columns.includes('employeeId') && columns.includes('name'), 'roster_headers', 400, { needs: ['Employee ID', 'Name'] })
   const teams = new Map((await all<{ id: string; name: string; unit_id: string | null }>(env, 'SELECT id, name, unit_id FROM beam_teams')).map(team => [team.name.toLowerCase(), team]))
-  const result = { created: [] as string[], updated: [] as string[], rehired: [] as string[], unchanged: 0, conflicts: [] as Row[], errors: [] as Row[] }
+  const result = { created: [] as string[], updated: [] as string[], rehired: [] as string[], unchanged: 0, conflicts: [] as Row[], errors: [] as Row[],
+    ignoredColumns: header.filter((_, index) => !columns[index] || columns[index] === 'username') }
   const managers: [string, string][] = []
   for (const [index, cells] of lines.entries()) {
     const line = index + 2
