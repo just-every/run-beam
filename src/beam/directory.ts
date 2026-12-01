@@ -83,7 +83,7 @@ export async function personDirectory(env: Bindings, actor: Actor, memberId: str
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
-const validDate = (value: string) => DATE.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)
+const validDate = (value: string) => DATE.test(value) && new Date(`${value}T00:00:00Z`).toJSON()?.startsWith(value)
 
 /** Reads the directory values an edit form or JSON body gives; a field that is not sent stays as it is. */
 async function valuesFrom(env: Bindings, input: Input): Promise<Values> {

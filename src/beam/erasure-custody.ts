@@ -52,7 +52,7 @@ add('personal', {
   favorites: 'member_id=?1', saved_searches: 'member_id=?1', skill_goals: 'member_id=?1', skill_diagnostics: 'member_id=?1', skill_paths: 'member_id=?1',
   diagnosis_observations: 'member=?1', outcome_values: 'member=?1', question_invites: 'member_id=?1', content_feedback: 'learner_id=?1', accommodations: 'learner_id=?1',
   dashboard_shares: 'viewer_id=?1 OR dashboard_id IN (SELECT id FROM beam_dashboards WHERE creator_id=?1)', dashboards: 'creator_id=?1',
-  member_roles: 'member_id=?1', team_members: 'member_id=?1', course_authors: 'member_id=?1', admin_grants: 'member_id=?1',
+  member_roles: 'member_id=?1', team_members: 'member_id=?1', hire_receipts: 'member_id=?1', course_authors: 'member_id=?1', admin_grants: 'member_id=?1',
   team_managers: 'member_id=?1', custom_role_grants: 'member_id=?1', auditor_grants: 'member_id=?1',
 })
 // Instructor grants can be cited by sent announcements: revoke access without deleting that lineage.

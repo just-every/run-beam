@@ -4,6 +4,7 @@ import { tutorQuestion, tutorPreview, tutorList, tutorCitation } from './tutor'
 import { listPortals } from './enterprise-portals'
 import { themeSettings } from './portal-theme'
 import { rosterFeeds } from './connect/roster-feeds'
+import { hireMappings } from './connect/hire-events'
 import { courseModelPreview } from './model-course'
 import { modelAccount } from './model-account'
 import { localeModelPreview } from './model-locale'
@@ -90,6 +91,7 @@ export const views: Record<string, View> = {
   portals: listPortals,
   theme: themeSettings,
   'roster-feeds': rosterFeeds,
+  'hire-mappings': hireMappings,
   'course-model-preview': (env, actor, request, id) => courseModelPreview(env, actor, id, Input.of({ inputs: new URL(request.url).searchParams.getAll('inputs') })),
   'tutor-question': (env,actor,_request,id) => tutorQuestion(env,actor,id),
   'tutor-preview': (env,actor,_request,id) => tutorPreview(env,actor,id),
@@ -192,6 +194,7 @@ const ROUTES: [RegExp, string][] = [
   [/^portals$/, 'portals'],
   [/^theme$/, 'theme'],
   [/^roster-feeds$/, 'roster-feeds'],
+  [/^hire-mappings$/, 'hire-mappings'],
   [/^courses\/([\w-]+)\/model-preview$/, 'course-model-preview'],
   [/^tutor$/, 'tutor-list'], [/^tutor\/([\w-]+)$/, 'tutor-question'], [/^tutor\/([\w-]+)\/preview$/, 'tutor-preview'], [/^tutor\/([\w-]+)\/citation$/, 'tutor-citation'],
   [/^microsoft$/, 'microsoft'], [/^microsoft-sources$/, 'microsoft-sources'],

@@ -6,14 +6,15 @@ import { moveOpenAssignments } from './moves'
 import type { Bindings } from '../auth.server'
 import { accessRule, enrolmentWindow, type Window } from './access'
 import { isManager, requireRole, type Actor } from './actor'
-import { all, commit, insist, newId, now, one, stmt } from './core'
+import { all, auditVia, commit, insist, newId, now, one, stmt } from './core'
 import type { Input } from './input'
 import { requireBusiness } from './people'
 import { DAY, addDays, localDate, validTimezone, zonedInstant } from './time'
 import { requireCourseRole } from './units'
 import { inScope, permits, requireLearnerScope, requireTeamScope, teamScope } from './scope'
 import { followOn } from './automation'
-import { computeDues, dueRules, DUE_TIME, type Anchor } from './due-rules'
+import { computeDues, dueRules, DUE_TIME, type Anchor, type DuePerson } from './due-rules'
+import { languagePreference, type Language } from './language'
 
 export interface NewAssignment {
   /** An unattended execution reserves its assignment id before writing, for safe explicit replay. */
@@ -34,26 +35,33 @@ export interface NewAssignment {
   dueDays?: number
 }
 
+async function assignmentWrite(env: Bindings, actor: Actor, item: NewAssignment, action: string, hireLanguage?: Language) {
+  const course = await one<{ published_revision_id: string | null; retired_at: number | null; title: string }>(env, 'SELECT published_revision_id, retired_at, title FROM beam_courses WHERE id = ?', item.course)
+  insist(course, 'course_not_found', 404)
+  insist(course.published_revision_id, 'course_not_published', 409)
+  insist(!course.retired_at, 'course_retired', 409, { course: item.course, title: course.title })
+  const revision = await localizedRevision(env, course.published_revision_id, item.learner, hireLanguage)
+  await assertMicrosoftRevision(env, revision, hireLanguage !== undefined)
+  const dueAt = zonedInstant(item.dueDate, item.dueTime, item.timezone)
+  const id = item.id ?? newId(), at = now()
+  const window = item.access ?? await enrolmentWindow(env, item.course, item.pathRevision, at)
+  // The hire batch is all-or-nothing. Normal enrollment keeps any existing open assignment.
+  const insert = hireLanguage ? 'INSERT' : 'INSERT OR IGNORE'
+  return { id, statements: [
+    stmt(env, `${insert} INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, id, item.learner, item.course, revision, item.pathRevision ?? null, item.prerequisite ?? null, item.renewalDays ?? null, item.dueDate, item.dueTime, item.timezone, dueAt, item.reason, actor.id, at, window.opensAt, window.closesAt, window.rule, item.dueAnchor ?? null, item.dueDays ?? null),
+    stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail, via) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1', at, actor.id, action, id, JSON.stringify(item), auditVia(actor)),
+  ] }
+}
+
 /** Inserts assignments bound to each course's published revision; an open one for the same learner and course is kept.
  * Each new enrollment runs the AUTO-005 enrollment rules of its course; `depth` counts rule-made steps in a chain. */
 export async function insertAssignments(env: Bindings, actor: Actor, items: NewAssignment[], action: string, depth = 0) {
   const created: string[] = [], kept: string[] = []
   for (const item of items) {
-    const course = await one<{ published_revision_id: string | null; retired_at: number | null; title: string }>(env, 'SELECT published_revision_id, retired_at, title FROM beam_courses WHERE id = ?', item.course)
-    insist(course, 'course_not_found', 404)
-    insist(course.published_revision_id, 'course_not_published', 409)
-    // AUTHOR-005: a retired course is never newly assigned, by any door (person, team, path or renewal).
-    insist(!course.retired_at, 'course_retired', 409, { course: item.course, title: course.title })
-    const revision = await localizedRevision(env, course.published_revision_id, item.learner)
-    await assertMicrosoftRevision(env, revision)
-    const dueAt = zonedInstant(item.dueDate, item.dueTime, item.timezone)
-    const id = item.id ?? newId(), at = now()
-    const window = item.access ?? await enrolmentWindow(env, item.course, item.pathRevision, at)
-    const [result] = await env.DB.batch([
-      stmt(env, "INSERT OR IGNORE INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", id, item.learner, item.course, revision, item.pathRevision ?? null, item.prerequisite ?? null, item.renewalDays ?? null, item.dueDate, item.dueTime, item.timezone, dueAt, item.reason, actor.id, at, window.opensAt, window.closesAt, window.rule, item.dueAnchor ?? null, item.dueDays ?? null),
-      stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, action, id, JSON.stringify(item)),
-    ])
-    ;(result.results.length === 1 ? created : kept).push(result.results.length === 1 ? id : `${item.learner}:${item.course}`)
+    const { id, statements } = await assignmentWrite(env, actor, item, action)
+    const [result] = await env.DB.batch(statements)
+    if (result.results.length === 1) created.push(id)
+    else kept.push(`${item.learner}:${item.course}`)
   }
   for (const id of created) await followOn(env, 'enrollment', { assignment: id }, depth)
   return { created, kept }
@@ -143,13 +151,31 @@ export async function previewPath(env: Bindings, actor: Actor, input: Input) {
   return { path: path.id, revision: path.current_revision_id, dues }
 }
 
+function pathAssignments(revision: string, { requirements, dues }: Awaited<ReturnType<typeof computeDues>>, reason: string): NewAssignment[] {
+  return dues.filter(due => due.dueDate).map(due => {
+    const requirement = requirements.find(item => item.course_id === due.course)!
+    return { learner: due.learner, course: due.course, dueDate: due.dueDate!, dueTime: DUE_TIME, timezone: due.timezone, reason, pathRevision: revision, prerequisite: requirement.prerequisite_course_id, renewalDays: requirement.renewal_days, dueAnchor: requirement.due_anchor, dueDays: requirement.due_days }
+  })
+}
+
 export async function assignPath(env: Bindings, actor: Actor, input: Input) {
   const { path, requirements, dues } = await pathDues(env, actor, input)
-  const items = dues.filter(due => due.dueDate).map(due => {
-    const requirement = requirements.find(item => item.course_id === due.course)!
-    return { learner: due.learner, course: due.course, dueDate: due.dueDate!, dueTime: DUE_TIME, timezone: due.timezone, reason: 'path', pathRevision: path.current_revision_id, prerequisite: requirement.prerequisite_course_id, renewalDays: requirement.renewal_days, dueAnchor: requirement.due_anchor, dueDays: requirement.due_days }
-  })
+  const items = pathAssignments(path.current_revision_id, { requirements, dues }, 'path')
   return { ...await insertAssignments(env, actor, items, 'assignment.path'), skipped: dues.filter(due => due.skipped).map(due => ({ learner: due.learner, course: due.course, reason: due.skipped })) }
+}
+
+/** Prepares the required assignments for the same transaction as a new directory entry and its event receipt. */
+export async function prepareHireAssignments(env: Bindings, actor: Actor, revision: string, person: DuePerson, placement: { location: string; team: string }) {
+  const plan = await computeDues(env, revision, [person])
+  insist(plan.requirements.length, 'path_not_ready', 409)
+  const blocked = plan.dues.find(due => !due.dueDate)
+  insist(!blocked, 'hire_path_due_unavailable', 409, blocked && { course: blocked.course, reason: blocked.skipped })
+  const { language } = await languagePreference(env, person.id, placement)
+  const prepared = []
+  for (const item of pathAssignments(revision, plan, 'hire onboarding')) {
+    prepared.push(await assignmentWrite(env, actor, item, 'assignment.hire', language))
+  }
+  return { ids: prepared.map(item => item.id), statements: prepared.flatMap(item => item.statements) }
 }
 
 /** Role paths of the teams this person manages (all of them for the owner). */

@@ -2,7 +2,7 @@ import type { Bindings } from '../../auth.server'
 import { all, BeamError, commit, insist, now, one, stmt } from '../core'
 import { itemRights } from './snapshot'
 
-export async function assertMicrosoftSources(env: Bindings, references: unknown) {
+export async function assertMicrosoftSources(env: Bindings, references: unknown, localOnly = false) {
   function expand(value: any): any {
     if (typeof value === 'string' && /^[\[{]/.test(value)) { try { return expand(JSON.parse(value)) } catch { return value } }
     if (Array.isArray(value)) return value.map(expand)
@@ -12,6 +12,7 @@ export async function assertMicrosoftSources(env: Bindings, references: unknown)
   const encoded = JSON.stringify(expand(references ?? null))
   const rows = await all(env, `SELECT DISTINCT m.* FROM beam_microsoft_sources m JOIN beam_source_versions v ON v.source_id=m.source_id
     JOIN json_tree(?) j ON j.atom=v.id OR j.atom=m.source_id`, encoded)
+  insist(!localOnly || rows.length === 0, 'hire_path_provider_check_required', 409)
   for (const row of rows) {
     insist(row.state === 'available', 'microsoft_source_rights_revoked', 409)
     try {
@@ -34,6 +35,6 @@ export async function assertMicrosoftDistribution(env: Bindings) {
   await assertMicrosoftSources(env, await all(env, 'SELECT source_id FROM beam_microsoft_sources'))
 }
 
-export async function assertMicrosoftRevision(env: Bindings, revision: string) {
-  await assertMicrosoftSources(env, await all(env, 'SELECT source_version_ids,blocks_json FROM beam_lesson_revisions WHERE course_revision_id=?', revision))
+export async function assertMicrosoftRevision(env: Bindings, revision: string, localOnly = false) {
+  await assertMicrosoftSources(env, await all(env, 'SELECT source_version_ids,blocks_json FROM beam_lesson_revisions WHERE course_revision_id=?', revision), localOnly)
 }

@@ -6,7 +6,7 @@ import type { Bindings } from '../auth.server'
 import { requireOwner, type Actor } from './actor'
 import { all, commit, insist, newId, now, one, stmt, type Row } from './core'
 import type { Input } from './input'
-import { languagePreference, supportedLanguage } from './language'
+import { languagePreference, supportedLanguage, type Language } from './language'
 import { requireCourseRole } from './units'
 import { localeBaseDraft, validateCourseLocale } from './course-locale-validation'
 
@@ -109,8 +109,8 @@ export async function approveCourseLocale(env: Bindings, actor: Actor, input: In
   return { id: row.id, revision, number, state: 'approved' }
 }
 
-export async function localizedRevision(env: Bindings, baseRevision: string, member: string): Promise<string> {
-  const { language } = await languagePreference(env, member)
+export async function localizedRevision(env: Bindings, baseRevision: string, member: string, preference?: Language): Promise<string> {
+  const language = preference ?? (await languagePreference(env, member)).language
   const selected = await one(env, `SELECT l.revision_id FROM beam_course_locales l JOIN beam_course_revisions r ON r.id=l.revision_id
     WHERE l.base_revision_id=? AND l.locale=? AND l.state='approved' AND NOT EXISTS(SELECT 1 FROM beam_locale_maintenance m WHERE m.locale_id=l.id)
       AND NOT EXISTS(SELECT 1 FROM beam_lesson_revisions baseLesson,json_each(baseLesson.source_version_ids) cite

@@ -11,13 +11,15 @@ export function supportedLanguage(value: string | null | undefined): Language | 
 }
 /** Unsupported HRIS/directory preferences fall through without losing their original stored value.
  * Conflicting team defaults use the lowest stable team id; location takes precedence over every team. */
-export async function languagePreference(env: Bindings, member: string) {
-  const person = await one(env, 'SELECT language,location FROM beam_members WHERE id=?', member)
+export async function languagePreference(env: Bindings, member: string, hire?: { location: string; team: string }) {
+  const person = hire ? { location: hire.location, language: null } : await one(env, 'SELECT language,location FROM beam_members WHERE id=?', member)
   const explicit = supportedLanguage(person?.language)
   if (explicit) return { language: explicit, source: 'person' }
   const location = person?.location ? await one(env, "SELECT language FROM beam_language_defaults WHERE kind='location' AND scope=?", person.location) : null
   if (location) return { language: location.language as Language, source: 'location' }
-  const team = await one(env, "SELECT d.language FROM beam_language_defaults d JOIN beam_team_members m ON m.team_id=d.scope WHERE d.kind='team' AND m.member_id=? ORDER BY d.scope LIMIT 1", member)
+  const team = hire
+    ? await one(env, "SELECT language FROM beam_language_defaults WHERE kind='team' AND scope=?", hire.team)
+    : await one(env, "SELECT d.language FROM beam_language_defaults d JOIN beam_team_members m ON m.team_id=d.scope WHERE d.kind='team' AND m.member_id=? ORDER BY d.scope LIMIT 1", member)
   if (team) return { language: team.language as Language, source: 'team' }
   const installation = await one(env, "SELECT language FROM beam_language_defaults WHERE kind='installation' AND scope='' ")
   return { language: (installation?.language ?? 'en-US') as Language, source: 'installation' }

@@ -8,6 +8,7 @@ import { runLocaleModel } from './model-locale'
 import { runCourseModel } from './model-course'
 import { saveTheme } from './portal-theme'
 import { createRosterFeed, receiveRosterFeed } from './connect/roster-feeds'
+import { saveHireMapping } from './connect/hire-events'
 import { configureFrontline, issueFrontline, unlockFrontline } from './frontline-auth'
 import { withdrawSourceDrafts } from './erasure-source-drafts'
 import { withdrawProposalSnapshots } from './erasure-proposals'
@@ -120,6 +121,7 @@ export const actions: Record<string, Handler> = {
   'model.configure': configureModel, 'model.close': closeModelRun, 'locale.model.run': runLocaleModel, 'course.model.run': runCourseModel,
   'theme.save': saveTheme,
   'roster-feed.create': createRosterFeed, 'roster-feed.receive': receiveRosterFeed,
+  'hire-mapping.save': saveHireMapping,
   'source.ocr.close': closeSourceOcr,
   'source.ocr.configure': configureSourceOcr, 'source.ocr.run': runSourceOcr,
   'erasure.policy': saveErasurePolicy, 'erasure.hold': placeErasureHold, 'erasure.hold.release': releaseErasureHold,

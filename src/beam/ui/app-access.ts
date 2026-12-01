@@ -9,7 +9,7 @@ import type { Input } from '../input'
 import { card, checks, field, form, h, hidden, page, select, when } from './html'
 import { clearFormResult, readFormResult, redirectWithResult } from './form-result'
 
-const AUDIENCE_LABELS: Record<string, string> = { 'roster.read': 'Read the roster (GET /api/beam/v1/people)', 'catalog.read': 'Read the catalog (GET /api/beam/v1/courses)', 'enrollments.write': 'Enroll people (POST /api/beam/v1/enrollments)', 'reports.read': 'Read the training report (GET /api/beam/v1/report)', 'results.write': 'Submit external results for review (POST /api/beam/v1/results)', 'mcp': 'MCP learning tools for an agent (POST /api/beam/mcp), only the tools ticked below' }
+const AUDIENCE_LABELS: Record<string, string> = { 'roster.read': 'Read the roster (GET /api/beam/v1/people)', 'catalog.read': 'Read the catalog (GET /api/beam/v1/courses)', 'enrollments.write': 'Enroll people (POST /api/beam/v1/enrollments)', 'hires.write': 'Receive HR hire events (POST /api/beam/v1/hire-events)', 'reports.read': 'Read the training report (GET /api/beam/v1/report)', 'results.write': 'Submit external results for review (POST /api/beam/v1/results)', 'mcp': 'MCP learning tools for an agent (POST /api/beam/mcp), only the tools ticked below' }
 const TOOL_LABELS: Record<string, string> = { search_material: 'search_material: search published courses and the sources they cite', read_report: 'read_report: training report rows inside the chosen teams', propose_course_change: 'propose_course_change: propose a course draft a person accepts or declines (never publishes)' }
 
 export async function accessPage(env: Bindings, actor: Actor, url: URL) {

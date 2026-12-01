@@ -32,16 +32,19 @@ export function dueRules(input: Input) {
 }
 
 interface Requirement { course_id: string; prerequisite_course_id: string | null; due_days: number; due_anchor: Anchor; due_on: string | null; renewal_days: number | null }
-interface Person { id: string; name: string; hire_date: string | null; transfer_date: string | null; time_zone: string | null }
+export interface DuePerson { id: string; name: string; hire_date: string | null; transfer_date: string | null; time_zone: string | null }
 export interface Due { learner: string; name: string; course: string; anchor: Anchor; dueDate: string | null; dueAt: number | null; timezone: string; skipped: string | null }
 
 /** Every learner's due date for every requirement of the path revision, as assigning it now would set them. */
-export async function computeDues(env: Bindings, revision: string, learners: string[]): Promise<{ requirements: Requirement[]; dues: Due[] }> {
+export async function computeDues(env: Bindings, revision: string, learners: (string | DuePerson)[]): Promise<{ requirements: Requirement[]; dues: Due[] }> {
   const business = await requireBusiness(env), at = now()
   const requirements = await all<Requirement>(env, 'SELECT course_id, prerequisite_course_id, due_days, due_anchor, due_on, renewal_days FROM beam_path_requirements WHERE path_revision_id = ? ORDER BY position', revision)
   const dues: Due[] = []
-  for (const learner of learners) {
-    const person = (await one<Person>(env, 'SELECT id, name, hire_date, transfer_date, time_zone FROM beam_members WHERE id = ?', learner))!
+  for (const entry of learners) {
+    const person = typeof entry === 'string'
+      ? (await one<DuePerson>(env, 'SELECT id, name, hire_date, transfer_date, time_zone FROM beam_members WHERE id = ?', entry))!
+      : entry
+    const learner = person.id
     const timezone = person.time_zone || business.timezone, mine = new Map<string, Due>()
     const due = (requirement: Requirement, depth = 0): Due => {
       const known = mine.get(requirement.course_id)

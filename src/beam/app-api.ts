@@ -5,6 +5,7 @@
 import type { Bindings } from '../auth.server'
 import type { Actor } from './actor'
 import { assignCourse } from './assignments'
+import { receiveHire } from './connect/hire-events'
 import { uploadCertificate } from './external'
 import { all, BeamError, commit, insist, now, one, sha256Hex, stmt } from './core'
 import { Input } from './input'
@@ -61,6 +62,7 @@ export async function applicationCall(env: Bindings, actor: Actor, request: Requ
   if (path === 'v1/people') return await people(env, actor, url)
   if (path === 'v1/courses') return await courses(env, url)
   if (path === 'v1/enrollments') return await enroll(env, actor, request)
+  if (path === 'v1/hire-events') return await receiveHire(env, actor, request)
   // An external result goes into LIB-006 review like any upload: pending until its named reviewer decides.
   if (path === 'v1/results') return await uploadCertificate(env, actor, await Input.from(request))
   throw new BeamError('not_found', 404)

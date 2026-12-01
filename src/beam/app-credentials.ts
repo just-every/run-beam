@@ -12,7 +12,7 @@ import type { Input } from './input'
 import { requireLoopback } from '../modules/operator-auth/index.mjs'
 import { MCP_TOOLS } from './mcp'
 
-export const AUDIENCES = ['roster.read', 'catalog.read', 'enrollments.write', 'reports.read', 'results.write', 'mcp'] as const
+export const AUDIENCES = ['roster.read', 'catalog.read', 'enrollments.write', 'hires.write', 'reports.read', 'results.write', 'mcp'] as const
 export type Audience = typeof AUDIENCES[number]
 export const RATE_PER_MINUTE = 60
 const DAY = 86_400_000
@@ -21,6 +21,7 @@ const ROUTES: Record<Audience, { method: 'GET' | 'POST'; paths: string[] }> = {
   'roster.read': { method: 'GET', paths: ['v1/people'] },
   'catalog.read': { method: 'GET', paths: ['v1/courses'] },
   'enrollments.write': { method: 'POST', paths: ['v1/enrollments'] },
+  'hires.write': { method: 'POST', paths: ['v1/hire-events'] },
   // REPORT-004: the BI feed beside the paged report.
   'reports.read': { method: 'GET', paths: ['v1/report', 'v1/report/feed.json', 'v1/report/feed.csv'] },
   'results.write': { method: 'POST', paths: ['v1/results'] },
