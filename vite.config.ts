@@ -36,6 +36,19 @@ export default defineConfig(({ command, isPreview }) => {
   const dev = command === 'serve' && !isPreview
   return {
     server,
+    // The session reader and dev entry must share a single admission registry.
+    ...(dev ? {
+      environments: {
+        ssr: {
+          optimizeDeps: {
+            exclude: [
+              '@runeditrun/rer/modules/operator-auth/dev',
+              '@runeditrun/rer/modules/operator-auth/dev-admission',
+            ],
+          },
+        },
+      },
+    } : {}),
     plugins: [
       demoSockets(),
       dev && localPersonaSessions,
