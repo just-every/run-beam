@@ -103,7 +103,7 @@ export async function runRenewals(env: Bindings, manual = false, only?: string) 
           return await assignCreditRenewal(env, rule, current, artifact)
         }
         const inserted = prior ? { created: [prior.id] } : await insertAssignments(env, { id: rule.enabled_by } as Actor, [{ id: artifact, learner: item.learner, course: rule.course_id,
-          dueDate: item.dueDate, dueTime: '17:00', timezone: item.timezone, reason: 'scheduled renewal', renewalDays: item.renewalDays,
+          dueDate: item.dueDate, dueTime: '17:00', timezone: item.timezone, reason: 'scheduled renewal', noticeEvent: 'renewal', renewalDays: item.renewalDays,
           pathRevision: item.pathRevision, prerequisite: item.prerequisite }], 'assignment.renewal')
         if (!inserted.created.length) return 'already_open'
         const cycleAt = now()
@@ -195,6 +195,7 @@ export async function runCompliancePrograms(env: Bindings, manual = false) {
       const { created } = await insertAssignments(env, { id: row.authority } as Actor, [{
         id: artifact, learner: row.member, course: row.course, dueDate: current.dueDate, dueTime: '17:00', timezone: current.timezone,
         reason: `${row.state} compliance ${initial ? 'program' : 'renewal'}`,
+        noticeEvent: initial ? undefined : 'renewal',
         compliance: { requirement: row.requirement, revision: row.revision, placement: row.placement, completion: live.completion, credit: live.credit },
       }], initial ? 'compliance.assign' : 'compliance.renew')
       insist(created.length, 'program_placement_changed', 409)

@@ -14,6 +14,7 @@ import { requireCourseRole } from './units'
 import { inScope, permits, requireLearnerScope, requireTeamScope, teamScope } from './scope'
 import { followOn } from './automation'
 import { computeDues, dueRules, DUE_TIME, type Anchor } from './due-rules'
+import { assignmentNotifications, captureAssignmentNotifications } from './notification-delivery'
 
 export interface NewAssignment {
   /** An unattended execution reserves its assignment id before writing, for safe explicit replay. */
@@ -27,6 +28,8 @@ export interface NewAssignment {
   pathRevision?: string | null
   prerequisite?: string | null
   renewalDays?: number | null
+  /** Scheduled recurrence has its own notification event. */
+  noticeEvent?: 'renewal'
   /** A moved assignment keeps its window; otherwise the path's or course's rule sets it at enrolment (AUTO-009). */
   access?: Window
   /** AUTO-003: the path rule a prerequisite completion re-applies. */
@@ -65,10 +68,14 @@ export async function insertAssignments(env: Bindings, actor: Actor, items: NewA
         item.compliance?.requirement ?? null, item.compliance?.placement ?? null, item.compliance?.completion ?? null, item.compliance?.credit ?? null,
         action === 'assignment.renewal' || action === 'assignment.revision' ? 1 : 0),
       stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, action, id, JSON.stringify(item)),
+      captureAssignmentNotifications(env, id, item.noticeEvent ?? 'assignment', at),
     ])
     ;(result.results.length === 1 ? created : kept).push(result.results.length === 1 ? id : `${item.learner}:${item.course}`)
   }
-  for (const id of created) await followOn(env, 'enrollment', { assignment: id }, depth)
+  for (const id of created) {
+    await assignmentNotifications(env, id)
+    await followOn(env, 'enrollment', { assignment: id }, depth)
+  }
   return { created, kept }
 }
 

@@ -5,6 +5,7 @@ import type { Bindings } from '../auth.server'
 import { enrolmentWindow } from './access'
 import { followOn } from './automation'
 import { all, insist, now, one, stmt, type Row } from './core'
+import { assignmentNotifications, captureAssignmentNotifications } from './notification-delivery'
 import { captureRenewalNotices } from './renewal-notice-outbox'
 import { addDays, localDate, zonedInstant } from './time'
 
@@ -56,7 +57,7 @@ export async function assignCreditRenewal(env: Bindings, rule: Row, item: Row, a
   const dueAt = zonedInstant(item.dueDate, '17:00', item.timezone)
   const detail = { credit: item.credit, history: item.history, source: item.creditSource, learner: item.learner,
     course: rule.course_id, rule: rule.id, expiresAt: item.expiresAt, dueDate: item.dueDate, timezone: item.timezone }
-  const [inserted, , cycle] = await env.DB.batch([
+  const [inserted, , , cycle] = await env.DB.batch([
     stmt(env, `INSERT OR IGNORE INTO beam_assignments
       (id,learner_id,course_id,course_revision_id,path_revision_id,prerequisite_course_id,renewal_days,
         due_date,due_time,timezone,due_at,status,reason,assigned_by,assigned_at,
@@ -79,11 +80,13 @@ export async function assignCreditRenewal(env: Bindings, rule: Row, item: Row, a
           ORDER BY newer.expires_at DESC,decision.approved_at DESC,decision.id DESC LIMIT 1)
         AND NOT EXISTS(SELECT 1 FROM beam_completions n LEFT JOIN beam_audit a ON a.action='completion.record' AND a.subject=n.id
           WHERE n.learner_id=p.member_id AND n.course_id=k.course_id
-          AND (n.expires_at IS NULL OR n.expires_at>?10 OR n.completed_at>=k.approved_at OR a.at>=k.approved_at))`,
+          AND (n.expires_at IS NULL OR n.expires_at>?10 OR n.completed_at>=k.approved_at OR a.at>=k.approved_at))
+      RETURNING id`,
       artifact, item.credit, item.learner, rule.id, rule.enabled_by, item.expiresAt, item.dueDate, item.timezone,
       dueAt, at, window.opensAt, window.closesAt, window.rule, revision, base),
     stmt(env, "INSERT INTO beam_audit(at,actor,action,subject,detail) SELECT ?,?,'assignment.renewal',?,? WHERE changes()=1",
       at, rule.enabled_by, artifact, JSON.stringify(detail)),
+    captureAssignmentNotifications(env, artifact, 'renewal', at),
     stmt(env, `INSERT OR IGNORE INTO beam_credit_renewal_cycles
       (credit_id,member_id,rule_id,assignment_id,history_id,source,expires_at,due_date,timezone,created_at)
       SELECT ?,?,?,?,?,?,?,?,?,? FROM beam_assignments WHERE id=?`,
@@ -93,8 +96,12 @@ export async function assignCreditRenewal(env: Bindings, rule: Row, item: Row, a
       SELECT ?,?,'renewal.assign',?,? WHERE EXISTS(SELECT 1 FROM beam_credit_renewal_cycles WHERE assignment_id=? AND created_at=?)`,
       at, rule.enabled_by, artifact, JSON.stringify(detail), artifact, at),
   ])
-  if (inserted.meta.changes === 1) await followOn(env, 'enrollment', { assignment: artifact })
-  if (inserted.meta.changes === 1 || cycle.meta.changes === 1 || await one(env,
+  const created = inserted.results.length === 1
+  if (created) {
+    await assignmentNotifications(env, artifact)
+    await followOn(env, 'enrollment', { assignment: artifact })
+  }
+  if (created || cycle.meta.changes === 1 || await one(env,
     'SELECT 1 FROM beam_credit_renewal_cycles WHERE credit_id=? AND member_id=? AND assignment_id=?', item.credit, item.learner, artifact)) return 'assigned'
   // Another enrollment can win the normal one-open-assignment constraint.
   if (await one(env, "SELECT 1 FROM beam_assignments WHERE learner_id=? AND course_id=? AND status='open'", item.learner, rule.course_id)) return 'already_open'

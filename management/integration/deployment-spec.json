@@ -844,6 +844,12 @@
       "name": "0139_beam_shared_tablets.sql",
       "sha256": "ec60ddc9ef4bc6e47cab113025164df072edf64972248fdb6bfdc8f9df505bcf",
       "sql": "-- ORG-011: installation-local devices. Pairing and browser verifiers are never archived.\nCREATE TABLE beam_shared_tablets (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  pair_hash TEXT UNIQUE,\n  pair_expires_at INTEGER NOT NULL,\n  browser_hash TEXT UNIQUE,\n  paired_at INTEGER,\n  revoked_at INTEGER,\n  session_id TEXT UNIQUE REFERENCES oa_sessions(id) ON DELETE SET NULL,\n  switched_at INTEGER\n);\n\n-- The old session ends in the same write that gives the tablet a new session.\nCREATE TRIGGER beam_shared_tablet_switch AFTER UPDATE OF session_id ON beam_shared_tablets\nWHEN OLD.session_id IS NOT NULL AND OLD.session_id IS NOT NEW.session_id\nBEGIN\n  UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,NEW.switched_at)\n  WHERE id=OLD.session_id;\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0140_beam_assignment_notifications.sql",
+      "sha256": "5c686685c7d85c136df4ca42e03658ec766b313a4e75ac3749405bc576f09917",
+      "sql": "-- NOTICE-005: capture the rule version and recipients alongside each new enrollment.\nALTER TABLE beam_notification_rules RENAME COLUMN event_kind TO prior_event_kind;\nALTER TABLE beam_notification_rules ADD COLUMN event_kind TEXT NOT NULL DEFAULT 'completion'\n  CHECK(event_kind IN ('completion','evidence_pending','assignment','renewal'));\nUPDATE beam_notification_rules SET event_kind=prior_event_kind;\nALTER TABLE beam_notification_rules DROP COLUMN prior_event_kind;\n\nCREATE TABLE beam_assignment_notification_events (\n  assignment_id TEXT NOT NULL REFERENCES beam_assignments(id),\n  rule_id TEXT NOT NULL,\n  rule_version INTEGER NOT NULL,\n  recipient_id TEXT NOT NULL REFERENCES beam_members(id),\n  PRIMARY KEY(assignment_id, rule_id, recipient_id),\n  FOREIGN KEY(rule_id, rule_version) REFERENCES beam_notification_rule_versions(rule_id, version)\n);\nCREATE INDEX beam_assignment_notification_replay\n  ON beam_assignment_notification_events(rule_id, rule_version, assignment_id);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
