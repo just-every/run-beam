@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "learning/beam",
-  "manifest": "e8104a3e49ec0a739e8958db377450abcd63a5108b1938b50c2a001a51e9609c",
+  "manifest": "507fc71607179f7061cb4ca8b6d52b40431413747222887a0fac09a9397b5ff7",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -114,6 +114,7 @@
           "migrations/core/0126_agent_door_relay_privacy.sql",
           "migrations/core/0127_business_retired.sql",
           "migrations/core/0128_beam_video_checkpoints.sql",
+          "migrations/core/0129_beam_video_sample_order.sql",
           "public/beam-video-checkpoint.js"
         ]
       },
@@ -361,7 +362,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "85c8cfafbdbc46336b239804e212ced1d7d90fe9cf5c0607e269d45551d9a898",
+      "sha256": "7501218e750166235d177b8205d8b8727eb408be3e2b91f394fb8f2562ce8b25",
       "executable": false
     },
     "DEMO.md": {
@@ -397,7 +398,7 @@
       "executable": false
     },
     "docs/data-export.md": {
-      "sha256": "4321f8fd7b1e54ee9fd4652f9ec18f33796cfb055f387b06a8a8cef059ba28b4",
+      "sha256": "e610311a4723658023aef04007a140dbec288e74f01c9ac16d2b31507ffad871",
       "executable": false
     },
     "docs/enterprise-portals.md": {
@@ -449,7 +450,7 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "e8104a3e49ec0a739e8958db377450abcd63a5108b1938b50c2a001a51e9609c",
+      "sha256": "507fc71607179f7061cb4ca8b6d52b40431413747222887a0fac09a9397b5ff7",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -976,6 +977,10 @@
       "sha256": "76bb2ff137c0df2ce19e3d47174a8b8bc9947599dca18c1db2c9637a6cef701a",
       "executable": false
     },
+    "migrations/core/0129_beam_video_sample_order.sql": {
+      "sha256": "204f0d061de200187d91a1d6e8d2ad3e749338255338f7b348e9396eca8cc3b7",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "714a1ee9ff4fcfdda67fce5b33206dd2b74d27149dd33de2daab276d2cae7c85",
       "executable": false
@@ -1021,7 +1026,7 @@
       "executable": false
     },
     "public/beam-video-checkpoint.js": {
-      "sha256": "4699dc911e55c5686339d76150446359863ccaab8385a4a11de60c633ed030b1",
+      "sha256": "69b81d4b646f4c1ed40a3fd10fecbe0151a9718331b7b4dc6230500e57f219dd",
       "executable": false
     },
     "public/beam.css": {
@@ -2613,7 +2618,7 @@
       "executable": false
     },
     "src/beam/learning.ts": {
-      "sha256": "c8884e4d70134e9c62e9450bbe23638feabb45e5cc91226d5d5515fc33dcde8b",
+      "sha256": "499cc4d408a6bb843a77a6e02ec6e5163dc9607f9a7cf994029b4dbbd390fe93",
       "executable": false
     },
     "src/beam/lesson-tables.ts": {
@@ -5961,7 +5966,7 @@
       "executable": false
     },
     "tests/beam/mobile-learning-browser.mjs": {
-      "sha256": "174302b2bdde551aaab32750bcc5ede0d3b41e8cfdbdcbbca31ee717db9a0eb6",
+      "sha256": "853c5425adf4ca48241e649645114c4924211574500cc4c33f0a2b06695dc15f",
       "executable": false
     },
     "tests/beam/model-browser.mjs": {
@@ -6041,7 +6046,7 @@
       "executable": false
     },
     "tests/beam/regression-archive.mjs": {
-      "sha256": "96c78d6fde6288515f69ff00f00c4cd0164d74f3e1ae8d6e661d7affd7b2f816",
+      "sha256": "add64c88b437070de0e71ea86dba741501577ebb7bc62cc58d03a990a804c261",
       "executable": false
     },
     "tests/beam/regression-attendance.mjs": {
@@ -6113,7 +6118,7 @@
       "executable": false
     },
     "tests/beam/regression-erasure.mjs": {
-      "sha256": "d1edf77396e15463bc633743ba1bbbfe384968cb62c4c510765c5a7dc12862d5",
+      "sha256": "4795416ce2818779ee1f36ab9757a4ae05fb41b623eb748be9289c6defb0f669",
       "executable": false
     },
     "tests/beam/regression-estate.mjs": {
@@ -6322,6 +6327,10 @@
     },
     "tests/beam/tutor-privacy.mjs": {
       "sha256": "6866c2b5c78fc3906aac58553d5f44bb11d60773ac3d52bf0a58a5501b503471",
+      "executable": false
+    },
+    "tests/beam/video-fixture.mjs": {
+      "sha256": "a94d143ad81bfca357f714b93f15367a7b18cd1740d3627df0e28ba2db1d9784",
       "executable": false
     },
     "tests/beam/xapi-activity.mjs": {

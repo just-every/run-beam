@@ -6,6 +6,7 @@ import { file } from './harness.mjs'
 import { syntheticAudio, syntheticImage, syntheticVideo } from './fixtures.mjs'
 import { sourceProcedurePdf } from './source-fixtures.mjs'
 import { scormPackage } from './scorm-fixtures.mjs'
+import { assignedVideoFixture } from './video-fixture.mjs'
 
 function sessionCookies(origin, session) {
   return session.split('; ').map(cookie => {
@@ -15,19 +16,11 @@ function sessionCookies(origin, session) {
 }
 
 async function videoResume(f, browser) {
-  const course = await f.api('author', 'course.create', { title: 'Training video handoff', reviewer: f.ids.reviewer })
-  const first = await f.api('author', 'course.lesson', { course: course.id, draftVersion: course.draftVersion, title: 'Before training', body: 'Check your workstation.', sources: [] })
-  const second = await f.api('author', 'course.lesson', { course: course.id, draftVersion: first.draftVersion, title: 'Watch the demonstration', body: 'Watch the workstation demonstration.', sources: [] })
-  const original = await f.api('author', 'source.create', { title: 'Demonstration video', licence: 'owned', licenceEvidence: 'Original synthetic Beam video', reviewer: f.ids.reviewer, provenance: 'Synthetic Beam fixture', file: file('demonstration.webm', syntheticVideo) })
-  const media = await f.api('author', 'course.block', { course: course.id, draftVersion: second.draftVersion, lesson: second.draft.lessons[1].id, content: { kind: 'video', source: original.versionId, text: 'Workstation demonstration' } })
-  const revision = (await f.api('author', 'course.submit', { course: course.id, draftVersion: media.draftVersion })).id
-  await f.publish(revision)
-  const assignment = await f.assign(course)
-  const { lessons } = await f.view(assignment)
-  const lesson = lessons[1].id
+  const { assignment, lesson, firstLesson, source } = await assignedVideoFixture(f, 'Training video handoff')
   const overview = `${f.h.origin}/app/learn/${assignment}`
   const lessonUrl = `${overview}/lessons/${lesson}`
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, ignoreHTTPSErrors: true })
+  const earlierSave = Promise.withResolvers(), releaseEarlierResponse = Promise.withResolvers()
   let pausedAt, mediaUrl, checkpoint
   try {
     await phone.addCookies(sessionCookies(f.h.origin, f.cookies.learner))
@@ -36,6 +29,16 @@ async function videoResume(f, browser) {
     await Promise.all([page.waitForURL(lessonUrl), page.getByRole('link', { name: 'Watch the demonstration' }).tap()])
     const video = page.locator('video')
     mediaUrl = new URL(await video.getAttribute('src'), f.h.origin).href
+    await page.route('**/api/beam/lesson.video-checkpoint', async route => {
+      const response = await route.fetch()
+      earlierSave.resolve({ status: response.status(), sample: route.request().postDataJSON() })
+      await releaseEarlierResponse.promise
+      await route.fulfill({ response })
+    }, { times: 1 })
+    await page.waitForFunction(() => document.querySelector('video').readyState >= HTMLMediaElement.HAVE_METADATA)
+    await video.evaluate(player => { player.currentTime = player.duration * 0.15 })
+    const earlier = await earlierSave.promise
+    assert.equal(earlier.status, 200)
     const saved = page.waitForResponse(response => response.url().endsWith('/lesson.video-checkpoint') && response.ok())
     pausedAt = await video.evaluate(async player => {
       player.muted = true
@@ -53,7 +56,11 @@ async function videoResume(f, browser) {
     })
     checkpoint = (await saved).request().postDataJSON()
     assert.equal(checkpoint.positionMs, Math.round(pausedAt * 1000))
-  } finally { await phone.close() }
+    await f.api('learner', 'lesson.video-checkpoint', earlier.sample, 409)
+  } finally {
+    releaseEarlierResponse.resolve()
+    await phone.close()
+  }
 
   const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true })
   try {
@@ -70,6 +77,10 @@ async function videoResume(f, browser) {
     const progress = await f.view(assignment)
     assert.ok(progress.lessons.every(item => !item.completed))
     assert.equal(progress.completion, null)
+    const exported = await (await f.h.raw('/app/data-export.json', { cookie: f.cookies.owner })).json()
+    assert.deepEqual(exported.records.beam_video_checkpoints.rows, [{
+      assignment_id: assignment, lesson_revision_id: lesson, block_position: 0, position_ms: checkpoint.positionMs,
+    }])
 
     const headers = { range: 'bytes=0-127' }
     const playable = await desktop.request.get(mediaUrl, { headers })
@@ -77,7 +88,7 @@ async function videoResume(f, browser) {
     assert.deepEqual(await playable.body(), syntheticVideo.subarray(0, 128))
     assert.equal((await f.h.raw(new URL(mediaUrl).pathname, { cookie: f.cookies.other })).status, 404)
     await f.api('other', 'lesson.video-checkpoint', checkpoint, 404)
-    await f.api('learner', 'lesson.video-checkpoint', { ...checkpoint, lesson: lessons[0].id }, 404)
+    await f.api('learner', 'lesson.video-checkpoint', { ...checkpoint, lesson: firstLesson }, 404)
 
     await f.api('manager', 'assignment.reset', { assignment, reason: 'Restart demonstration' })
     await f.api('learner', 'lesson.video-checkpoint', checkpoint, 409)
@@ -89,7 +100,7 @@ async function videoResume(f, browser) {
     await page.reload()
     assert.equal(await page.locator('video').count(), 0)
     assert.equal((await desktop.request.get(mediaUrl, { headers })).status(), 403)
-    assert.equal((await desktop.request.get(`${f.h.origin}/app/files/source/${original.versionId}`)).status(), 404)
+    assert.equal((await desktop.request.get(`${f.h.origin}/app/files/source/${source.versionId}`)).status(), 404)
     await f.api('learner', 'lesson.video-checkpoint', checkpoint, 403)
     console.log('PASS LEARN-006 paused phone video resumes on a separately signed-in desktop, still awaits completion, and stops serving after revocation')
   } finally { await desktop.close() }

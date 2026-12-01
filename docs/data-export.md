@@ -13,6 +13,11 @@ their stored values; fields ending in `_id` join those IDs. Embedded JSON fields
 parsed independently. Integer timestamps are Unix milliseconds; calendar-day
 strings and named IANA time zones retain their stored meaning. Null means absent.
 
+`beam_video_checkpoints` joins an assignment and its immutable lesson revision
+to the video's zero-based position in the lesson's block array and its last
+saved playhead in milliseconds. It records playback position only. The
+installation archive also preserves the internal player id and sample order.
+
 The inventory covers the directory and teams; every course draft, published and
 superseded revision, lesson, source version and assessment rule; paths and
 requirements; assignments, progress and reset history; every quiz/practical

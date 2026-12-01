@@ -114,6 +114,7 @@
           "migrations/core/0126_agent_door_relay_privacy.sql",
           "migrations/core/0127_business_retired.sql",
           "migrations/core/0128_beam_video_checkpoints.sql",
+          "migrations/core/0129_beam_video_sample_order.sql",
           "public/beam-video-checkpoint.js"
         ]
       }

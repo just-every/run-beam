@@ -13,6 +13,7 @@ import { exportArchive, fileRecords, importArchive } from '@runeditrun/rer/modul
 import { migrationReplay } from '@runeditrun/rer/modules/portability/migration-history'
 import policy, { WITHHELD } from '../../scripts/installer/portability-policy.mjs'
 import { harness } from './harness.mjs'
+import { saveVideoFixture } from './video-fixture.mjs'
 const sha = value => createHash('sha256').update(value).digest('hex')
 // The destination's applied migrations, as `rer import` replays them to recognise the rows they seed.
 const root = fileURLToPath(new URL('../../', import.meta.url)), directory = join(root, 'migrations/core')
@@ -71,6 +72,7 @@ export async function archiveCheck(f) {
   const key = new URL(share.url, h.origin).searchParams.get('key')
   await api('owner', `dashboards/${dashboard.id}?key=${key}`)
   const verifiers = [sha(app.token.split('.')[2]), sha(link.id), sha(key), ocrCipher, modelCipher]
+  const checkpoint = await saveVideoFixture(f, 'Archived video playhead')
 
   const scratch = await mkdtemp(join(tmpdir(), 'beam-archive-'))
   try {
@@ -81,6 +83,7 @@ export async function archiveCheck(f) {
     assert.ok(verifiers.every(value => !text.includes(value)), 'OPS-007: the archive carries no verifier hash')
     const rows = []
     for await (const record of fileRecords(archive, readArchive)) if (record.kind === 'part') rows.push(...record.items.filter(item => item.kind === 'row'))
+    assert.deepEqual(rows.filter(item => item.table === 'beam_video_checkpoints').map(item => item.row), [checkpoint])
     assert.ok(!rows.some(item => ['beam_frontline_credentials', 'beam_frontline_policy'].includes(item.table)), 'archives omit both frontline credential rows and method activation')
     assert.ok(!rows.some(item=>item.table==='beam_tutor_questions'),'Private tutor question caches never travel in archives')
     assert.deepEqual(rows.filter(item => item.table === 'beam_portal_attempts').map(item => [item.row.enrollment_id, item.row.assessment_revision_id, item.row.percent]), [[portalEnrollment.id, portalAttempt.assessmentRevision, 100]])
@@ -108,6 +111,7 @@ export async function archiveCheck(f) {
       const t = await harness()
       try {
         await importArchive(await createPortability({ db: t.db, buckets: { files: t.files }, policy, migrations }), path)
+        assert.deepEqual((await t.db.prepare('SELECT * FROM beam_video_checkpoints').all()).results, [checkpoint])
         assert.equal((await t.raw('/auth/bootstrap', { body: { token: t.vars.SETUP_TOKEN, displayName: 'Owner' } })).status, 303)
         const owner = await t.signIn('owner@example.test')
         // First-run confirmation belongs to the installation, not the archive.

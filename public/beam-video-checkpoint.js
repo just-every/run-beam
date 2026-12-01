@@ -3,11 +3,12 @@ for (const video of document.querySelectorAll('video[data-video-checkpoint]')) {
   const lesson = video.dataset.lesson
   const block = Number(video.dataset.position)
   const resets = Number(video.dataset.resets)
+  const writer = crypto.randomUUID()
   let saved = Number(video.dataset.videoCheckpoint)
-  let pending = saved
+  let pending = null
+  let sequence = 0
   let restoring = saved > 0
   let observed = false
-  let sending = false
   let lastSample = performance.now()
 
   function restore() {
@@ -21,24 +22,25 @@ for (const video of document.querySelectorAll('video[data-video-checkpoint]')) {
   }
 
   async function send() {
-    if (sending || pending === saved) return
-    sending = true
-    const positionMs = pending
-    let accepted = false
+    const sample = pending
+    if (!sample || sample.sending) return
+    sample.sending = true
+    const { positionMs, sequence } = sample
     try {
       const response = await fetch('/api/beam/lesson.video-checkpoint', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ assignment, lesson, block, resets, positionMs }),
+        body: JSON.stringify({ assignment, lesson, block, resets, writer, sequence, positionMs }),
         keepalive: true,
       })
-      accepted = response.ok
-      if (accepted) saved = positionMs
+      if (response.ok && pending === sample) {
+        saved = positionMs
+        pending = null
+      }
     } catch {
       // The next player event or reconnection can retry the last observed position.
     } finally {
-      sending = false
-      if (accepted) void send()
+      sample.sending = false
     }
   }
 
@@ -46,7 +48,10 @@ for (const video of document.querySelectorAll('video[data-video-checkpoint]')) {
     if (restoring || video.seeking || !Number.isFinite(video.currentTime)) return
     observed = true
     lastSample = performance.now()
-    pending = Math.round(video.currentTime * 1000)
+    const positionMs = Math.round(video.currentTime * 1000)
+    // Send a pause/leave independently of an earlier save whose response may
+    // arrive after the page closes. The server orders samples from this player.
+    if (positionMs !== (pending?.positionMs ?? saved)) pending = { positionMs, sequence: ++sequence, sending: false }
     void send()
   }
 

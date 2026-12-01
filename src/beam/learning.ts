@@ -201,20 +201,28 @@ export async function saveVideoCheckpoint(env: Bindings, actor: Actor, input: In
   const lesson = input.text('lesson'), block = input.integer('block', { max: 59 })!
   const position = input.integer('positionMs', { max: Number.MAX_SAFE_INTEGER })!
   const resets = input.integer('resets', { max: Number.MAX_SAFE_INTEGER })!
+  const writer = input.text('writer', { max: 36 })
+  const sequence = input.integer('sequence', { min: 1, max: Number.MAX_SAFE_INTEGER })!
   const { assignment, source } = await assignedVideo(env, actor, input.text('assignment'), lesson, block)
   insist(assignment.status === 'open', 'assignment_closed', 409)
   await assertMicrosoftSources(env, source)
   const at = now()
   const [saved] = await env.DB.batch([
-    stmt(env, `INSERT INTO beam_video_checkpoints (assignment_id, lesson_revision_id, block_position, position_ms)
-      SELECT a.id, ?, ?, ? FROM beam_assignments a
+    stmt(env, `INSERT INTO beam_video_checkpoints (assignment_id, lesson_revision_id, block_position, position_ms, sample_writer, sample_sequence)
+      SELECT a.id, ?, ?, ?, ?, ? FROM beam_assignments a
       JOIN beam_members m ON m.id=a.learner_id JOIN oa_operators o ON o.id=m.operator_id
       WHERE a.id=? AND a.learner_id=? AND a.status='open' AND a.course_revision_id=?
         AND (a.access_opens_at IS NULL OR a.access_opens_at<=?) AND (a.access_closes_at IS NULL OR a.access_closes_at>?)
+        AND (a.prerequisite_course_id IS NULL OR EXISTS (
+          SELECT 1 FROM beam_completions c WHERE c.learner_id=a.learner_id AND c.course_id=a.prerequisite_course_id
+          AND (c.expires_at IS NULL OR c.expires_at>?)))
         AND m.erasure_pending=0 AND m.erased_at IS NULL AND o.status='active'
         AND (SELECT COUNT(*) FROM beam_assignment_resets r WHERE r.assignment_id=a.id)=?
-      ON CONFLICT (assignment_id, lesson_revision_id, block_position) DO UPDATE SET position_ms=excluded.position_ms`,
-    lesson, block, position, assignment.id, actor.id, assignment.course_revision_id, at, at, resets),
+      ON CONFLICT (assignment_id, lesson_revision_id, block_position) DO UPDATE
+        SET position_ms=excluded.position_ms, sample_writer=excluded.sample_writer, sample_sequence=excluded.sample_sequence
+        WHERE beam_video_checkpoints.sample_writer IS NOT excluded.sample_writer
+          OR beam_video_checkpoints.sample_sequence<=excluded.sample_sequence`,
+    lesson, block, position, writer, sequence, assignment.id, actor.id, assignment.course_revision_id, at, at, at, resets),
     stmt(env, `UPDATE beam_assignments SET last_lesson_id=? WHERE id=? AND changes()=1
       AND NOT EXISTS (SELECT 1 FROM beam_lesson_progress WHERE assignment_id=? AND lesson_revision_id=?)`,
     lesson, assignment.id, assignment.id, lesson),
