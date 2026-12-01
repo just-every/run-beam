@@ -122,6 +122,8 @@ to the reviewed preview; imported completions stay labelled as TalentLMS
 history; undo keeps anything a manager reviewed after import. See
 [CONTRACT.md](CONTRACT.md) (BEAM-15).
 
+The owner can also bring in dated completions from a Trainual **By user** content report CSV. See the [Move in guide](docs/move-in.md#trainual-completion-history).
+
 ## Documents
 
 [docs/](docs/site.json) — the owner guides (getting started, courses, assignments, learning, reports,

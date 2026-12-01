@@ -11,7 +11,7 @@ const headers = {
   subject: ['subject title', 'subject name', 'subject', 'content title', 'content name', 'content'],
   name: ['user name', 'user', 'name', 'full name', 'employee name'],
   email: ['user email', 'email', 'email address', 'user email address', 'e-mail'],
-  score: ['completion score', 'completion percentage', 'completion percent', 'completion %', '% complete', 'completion'],
+  score: ['completion score', 'completion percentage', 'completion percent', 'completion %', '% complete', '% completed', 'completion'],
   date: ['date completed', 'completion date', 'completed at', 'completed on'],
 }
 
@@ -19,7 +19,7 @@ const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 function completionDate(value: string) {
   // Trainual displays dates such as "Mar 10, 2023 12:13pm". Keep the
   // reported calendar day, including when an ISO export carries an offset.
-  const named = value.match(/^([a-z]{3})\s+(\d{1,2}),\s*(\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?\s*[ap]m)?$/i)
+  const named = value.match(/^([a-z]{3})\s+(\d{1,2}),\s*(\d{4})(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?\s*[ap]m)?$/i)
   if (named) {
     const month = months.indexOf(named[1].toLowerCase()) + 1
     return month ? parseDate(`${named[3]}-${month}-${named[2]}`, 'YMD') : null
@@ -36,17 +36,11 @@ type Completion = {
 }
 type ReportRow = { cells: string[]; rejection: string } | { targetId: string; completion: Completion }
 
-export async function trainualSource(env: Bindings, ownerPrincipalId: string): Promise<ImportDoorRawSource> {
-  // Each Beam installation has its own D1 database. Email is the only match key.
-  const [people, refuse] = await Promise.all([
-    all<{id: string; email: string}>(env, 'SELECT id, lower(email) AS email FROM beam_members WHERE email IS NOT NULL AND erased_at IS NULL AND erasure_pending=0'),
-    importIdentityGuard(env),
-  ])
-  const members = new Map(people.map(person => [person.email, person.id]))
+export function trainualSource(env: Bindings, ownerPrincipalId: string): ImportDoorRawSource {
   return {
     format: 'raw',
     ownerPrincipalId,
-    readRaw({ bytes, name }) {
+    async readRaw({ bytes, name }) {
       insist(bytes.length > 0 && bytes.length <= 10_000_000, 'file_size')
       const [header, ...rows] = readCsv(bytes, name, {keepBlankRows: true}).rows
       insist(header, 'trainual_report_empty')
@@ -59,6 +53,12 @@ export async function trainualSource(env: Bindings, ownerPrincipalId: string): P
       const score = column(headers.score), date = column(headers.date), userName = column(headers.name)
       insist([subject, email, score, date].every(matches => matches.length === 1) && userName.length <= 1, 'trainual_report_headers')
 
+      // Each Beam installation has its own D1 database. Email is the only match key.
+      const [people, refuse] = await Promise.all([
+        all<{id: string; email: string}>(env, 'SELECT id, lower(email) AS email FROM beam_members WHERE email IS NOT NULL AND erased_at IS NULL AND erasure_pending=0'),
+        importIdentityGuard(env),
+      ])
+      const members = new Map(people.map(person => [person.email, person.id]))
       const seen = new Map<string, number>()
       const records: ParsedRecord[] = []
       rows.forEach((cells, index) => {

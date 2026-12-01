@@ -1,5 +1,11 @@
 Beam brings TalentLMS course lists and course-report history into the employer's own installation. Imported history never satisfies a current assignment and course content still needs rebuilding from owned source documents.
 
+## Trainual completion history
+
+In Trainual, open **Reports → Content report**, select a subject, then choose **By user → Download .csv**. In Beam, sign in as the owner and open **Move in → Move in from Trainual**. Upload the original CSV (up to 10 MB), choose **Preview Trainual import**, review the row results, then choose **Apply reviewed import**. Select **Add a new report to the previous Trainual import** when bringing in another subject or a refreshed report. An identical file can be applied again without adding any records. [Trainual reporting instructions](https://help.trainual.com/en/reports)
+
+Beam uses the subject title, user email, completion score and completion date columns. It keeps 100% rows with valid dates as **Trainual history**, matching existing Beam people by work email. Unmatched rows are visible to the owner. Duplicate, incomplete and invalid rows are explained in the preview. Course mapping, certificates, course content and user provisioning are outside this CSV import. [Trainual's report fields and date example](https://trainual.com/manual/the-five-days-of-trainual-automate-subject-outlining-test-creation-content-enhancements-and-more#report-exporting-enhancements)
+
 ## Upload and review
 
 Open **Move in** as the owner. Choose a course-list CSV and up to three report XLSX files on the screen (the API accepts five), their TalentLMS course IDs and optional replacement Beam courses, and the source date order. **Preview import** uploads the original files in bounded parts through Base's operator import door; JavaScript is required for that upload. Only this page permits the same-origin static uploader script and same-origin chunk connections under CSP; inline, eval and external scripts or connections remain forbidden. Planning retains originals and a review plan but writes no native training records.

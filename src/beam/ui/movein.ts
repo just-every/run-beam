@@ -2,7 +2,7 @@
 import type { Bindings } from '../../auth.server'
 import { requireOwner, type Actor } from '../actor'
 import { listCourses } from '../courses'
-import { insist } from '../core'
+import { BeamError, insist } from '../core'
 import type { Input } from '../input'
 import { importJobs, importNamespace, importSettings, legacyUndo, trainualNamespace } from '../movein/door'
 import { operatorCall } from '../movein/client'
@@ -51,9 +51,20 @@ ${card('Imported history', h`<ul class="rows">${history.filter(row => row.kind =
 export async function previewPage(env: Bindings, actor: Actor, input: Input, url: URL, request: Request) {
   requireOwner(actor)
   const source = selectedSource(input)
-  const preview = await operatorCall(env, request, 'plan', {uploadId: input.text('uploadId', {max: 100}), ...(input.flag('catchup') ? {catchup: true} : {})}, source)
+  let preview: Awaited<ReturnType<typeof operatorCall>>
+  try {
+    preview = await operatorCall(env, request, 'plan', {uploadId: input.text('uploadId', {max: 100}), ...(input.flag('catchup') ? {catchup: true} : {})}, source)
+  } catch (error) {
+    if (source !== trainualNamespace || !(error instanceof BeamError) || error.code !== 'source_raw_reader_failed') throw error
+    return page('Trainual report could not be read', actor, h`
+      ${backLink('/app/import', 'Move in')}<h1>Trainual report could not be read</h1>
+      <p>Upload the original UTF-8 CSV from Reports → Content report → By user. The header must include subject title, user email, completion score and date completed.</p>`, {status: error.status, current: '/app/import', url})
+  }
+  const summary = source === trainualNamespace && !input.flag('catchup')
+    ? {...preview.summary, 'Unmatched people rows': preview.counts.unmapped}
+    : preview.summary
   const body = h`${backLink('/app/import', 'Move in')}<h1>Import preview</h1><p class="subtitle"><mark class="hl">No native records have been written. Original files and this plan are retained for review.</mark></p>
-${card('Summary', counts(preview.summary))}
+${card('Summary', counts(summary))}
 ${card('Differences', h`<dl>${Object.entries(preview.differences as Record<string, string[]>).map(([key, values]) => h`<dt>${label(key)}</dt><dd>${values.length}${values.length ? h`<ul>${values.map(value => h`<li class="import-records">${value}</li>`)}</ul>` : ''}</dd>`)}</dl>`)}
 ${card('Rejections and diagnostics', h`<ul>${preview.rejected.map((row: any) => h`<li class="import-records">${row.sourceId}: ${row.reason}</li>`)}${preview.diagnostics.map((row: any) => h`<li class="import-records">${row.severity}: ${row.message}${row.location?.pointer ? h` · ${row.location.pointer}` : ''}</li>`)}</ul>${!preview.rejected.length && !preview.diagnostics.length ? h`<p>No rejected rows or parser diagnostics.</p>` : ''}`)}
 ${source === trainualNamespace
