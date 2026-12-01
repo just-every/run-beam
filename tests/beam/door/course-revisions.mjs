@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 
-const name = 'beam://courses/{id}/revisions/{revision}'
+const publishedTemplate = 'beam://courses/{id}/revisions/{revision}'
+const submissionTemplate = 'beam://courses/{id}/submissions/{revision}'
 const linkUris = result => result.content.filter(item => item.type === 'resource_link').map(item => item.uri)
 
 export async function courseRevisionResources({ h, people, ids, publish }) {
   const course = await h.api('course.create', people.author, { title: 'Dispatch checks', reviewer: ids.reviewer })
   const lesson = await h.api('course.lesson', people.author, {
-    course: course.id, draftVersion: course.draftVersion, title: 'Check the log', body: 'Check the dispatch log before loading.', sources: [],
+    course: course.id, draftVersion: course.draftVersion, title: 'Check the log', body: 'Check the dispatch log before loading.', sources: [ids.sourceV1],
   })
   const assessment = await h.api('course.assessment', people.author, {
     course: course.id, draftVersion: lesson.draftVersion, practicalInstructions: 'Demonstrate the dispatch check.', assessor: ids.manager,
   })
-  const first = await h.api('course.submit', people.author, { course: course.id, draftVersion: assessment.draftVersion })
   const resourceUri = (revision, courseId = course.id) => `beam://courses/${courseId}/revisions/${revision}`
-  const uri = resourceUri(first.id)
   const missing = resourceUri(randomUUID())
 
   async function client(cookie, version, path) {
@@ -38,7 +37,23 @@ export async function courseRevisionResources({ h, people, ids, publish }) {
   const discovery = await author('server/discover')
   assert.ok(discovery.result.capabilities.resources)
   const templates = await author('resources/templates/list')
-  assert.ok(templates.result.resourceTemplates.some(template => template.uriTemplate === name))
+  assert.deepEqual(templates.result.resourceTemplates.map(template => template.uriTemplate), [publishedTemplate, submissionTemplate])
+  const initialize = await reviewer('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'Beam flows', version: '1' } })
+  assert.ok(initialize.result.capabilities.resources)
+
+  const submitted = await author('tools/call', { name: 'beam.course.submit', arguments: {
+    course: course.id, draftVersion: assessment.draftVersion, idempotency_key: randomUUID(),
+  } })
+  assert.equal(submitted.result.isError, false)
+  const first = submitted.result.structuredContent
+  const uri = resourceUri(first.id)
+  const submission = `beam://courses/${course.id}/submissions/${first.id}`
+  assert.deepEqual(linkUris(submitted.result), [submission])
+  const submissionRead = await reviewer('resources/read', { uri: submission })
+  const sent = JSON.parse(submissionRead.result.contents[0].text)
+  assert.equal(sent.revision.state, 'in_review')
+  assert.equal(sent.revision.draft_version, assessment.draftVersion)
+  assert.deepEqual(sent, await h.api(`revisions/${first.id}`, people.reviewer))
   const absent = await author('resources/read', { uri: missing })
   assert.equal(absent.error.data.code, 'resource_unavailable')
   assert.deepEqual(await author('resources/read', { uri }), absent)
@@ -55,6 +70,8 @@ export async function courseRevisionResources({ h, people, ids, publish }) {
   assert.deepEqual(linkUris((await courseDetail()).result), [uri])
   await publish(next.id)
   assert.deepEqual(linkUris((await courseDetail()).result).sort(), [resourceUri(next.id), uri].sort())
+  const reviewed = await reviewer('resources/read', { uri: submission })
+  assert.equal(JSON.parse(reviewed.result.contents[0].text).revision.state, 'superseded')
 
   const exact = await reviewer('tools/call', { name: 'beam.revision.read', arguments: { id: first.id } })
   assert.deepEqual(linkUris(exact.result), [uri])
@@ -68,6 +85,7 @@ export async function courseRevisionResources({ h, people, ids, publish }) {
     const record = JSON.parse(content.text)
     assert.equal(record.revision.title, 'Dispatch checks')
     assert.equal(record.revision.state, 'superseded')
+    assert.deepEqual(record.lessons[0].sources, [ids.sourceV1])
     assert.deepEqual(record, await h.api(`revisions/${first.id}`, cookie))
   }
   const listed = (await h.api('courses', people.author)).find(item => item.id !== course.id)
@@ -80,6 +98,7 @@ export async function courseRevisionResources({ h, people, ids, publish }) {
     await h.api(`revisions/${first.id}`, people.reviewer, undefined, 403)
     assert.deepEqual(await reviewer('resources/read', { uri }), await reviewer('resources/read', { uri: missing }))
     assert.deepEqual(await reviewer('resources/read', { uri }), absent)
+    assert.deepEqual(await reviewer('resources/read', { uri: submission }), absent)
   } finally {
     await h.api('person.roles', people.owner, { member: ids.reviewer, roles })
   }

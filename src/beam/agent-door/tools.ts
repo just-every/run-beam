@@ -43,7 +43,7 @@ export function createTools(env: Bindings): ToolDefinition[] {
       run: (args, ctx) => refusal(async () => {
         const actor = await authorized(args, ctx)
         const result = await runNative(env, spec, args, actor, ctx)
-        const resources = courseRevisionLinks(spec.name, result, ctx.scopes)
+        const resources = courseRevisionLinks(spec.name, args, result, ctx.scopes)
         return { result, ...(resources.length ? { resources } : {}) }
       }),
     }

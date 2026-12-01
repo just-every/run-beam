@@ -3,7 +3,7 @@ import { createAgentDoor, type Trust } from '../../modules/agent-door/index.ts'
 import { people } from './people'
 import { createTools } from './tools'
 import { currentScopes, localCredential } from './credentials'
-import { courseRevisionResource } from './course-revisions'
+import { courseRevisionResources } from './course-revisions'
 
 export const capabilities = ['tools', 'policy', 'pause', 'audit', 'idempotency', 'resources'] as const
 export const notTools = [
@@ -23,7 +23,7 @@ function trust(env: Bindings): Trust | null {
 export function beamAgentDoor(env: Bindings) {
   const tools = createTools(env)
   const door = createAgentDoor({ seed: 'beam', name: 'Beam', specialist: 'learning', db: env.DB, origin: env.AUTH_ORIGIN,
-    capabilities: [...capabilities], trust: trust(env), people: people(env), tools, resources: [courseRevisionResource(env)], notTools,
+    capabilities: [...capabilities], trust: trust(env), people: people(env), tools, resources: courseRevisionResources(env), notTools,
     paths: ['/api/beam/mcp'], localCredentials: request => localCredential(env, tools, request),
     currentScopes: principal => currentScopes(env, tools, principal) })
   return { ...door, async handle(request: Request) {

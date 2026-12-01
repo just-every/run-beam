@@ -25,7 +25,9 @@ The declared Core journey passed all 3,651 BASE-AGENT points through normal `rer
 
 ## Read a published course revision
 
-With the `beam.revision.read` scope, use `resources/templates/list` to discover `beam://courses/{id}/revisions/{revision}`. Follow the `resource_link` from course tool results with `resources/read`. Each link names an exact revision ID and stays usable when a newer revision supersedes it, subject to current access and company policy. The JSON contains the same revision, lessons, citations and assessment data available to the sponsor through Beam's revision reader. Its `_meta` marks employer text as untrusted. Unpublished, missing and inaccessible revisions all return `resource_unavailable` to a caller with the resource scope.
+With the `beam.revision.read` scope, use `resources/templates/list` to discover `beam://courses/{id}/revisions/{revision}`. Follow the `resource_link` from course tool results with `resources/read`. Each link names an exact revision ID and stays usable when a newer revision supersedes it, subject to current access and company policy. The JSON contains the same revision, lessons, citations and assessment data available to the sponsor through Beam's revision reader. Its `_meta` marks employer text as untrusted. The published revision template returns `resource_unavailable` for unpublished, missing and inaccessible revisions.
+
+With the same read scope, `beam.course.submit` returns a `beam://courses/{id}/submissions/{revision}` link. Read it to confirm the exact snapshot sent for human review and follow its review status. Publication still requires the human publication form.
 
 ## MCP tool inventory
 
