@@ -62,11 +62,15 @@ function hits(text: string, changed: Key[]) {
   return changed.filter(key => quote === key.line || (key.words.size > 0 && [...key.words].filter(word => have.has(word)).length >= Math.ceil(key.words.size / 2))).map(key => key.line)
 }
 
-/** A quiz answer can use a single-line replacement only when the old quote occurs once in the source. */
-function answerReplacements(passages: Change[], before: string) {
-  const replacements = new Map(passages.flatMap(({ removed, added }) => removed.length === 1 && added.length === 1 && removed[0] !== added[0]
-    ? [[removed[0], added[0]] as const] : []))
+/** A repeated or moved line does not identify one replacement instruction. */
+function sourceReplacements(passages: Change[], before: string, after: string) {
+  const replacements = new Map<string, { text: string; singleLine: boolean }>()
+  for (const { removed, added } of passages) {
+    if (removed.length !== added.length) continue
+    removed.forEach((line, index) => replacements.set(line, { text: added[index], singleLine: removed.length === 1 }))
+  }
   if (!replacements.size) return replacements
+  for (const line of after.split('\n')) replacements.delete(line.trim())
   const seen = new Set<string>()
   for (const line of before.split('\n')) {
     const quote = line.trim()
@@ -205,8 +209,10 @@ async function analyse(env: Bindings, notice: Row) {
   })
   const packages = [...packageMetadata, ...xapiMetadata]
   const cited = lessons.some(lesson => lesson.cites)
-  const replacements = answerReplacements(passages ?? [], before ?? '')
-  const questions = course.draft.questions.map(question => questionImpact(question, cited, passages !== null, changed, replacements))
+  const replacements = sourceReplacements(passages ?? [], before ?? '', after ?? '')
+  const answers = new Map<string, string>()
+  for (const [line, replacement] of replacements) if (replacement.singleLine) answers.set(line, replacement.text)
+  const questions = course.draft.questions.map(question => questionImpact(question, cited, passages !== null, changed, answers))
   const practical = course.draft.practical ? { affected: cited && (passages === null || hits(course.draft.practical.instructions, changed).length > 0), changes: hits(course.draft.practical.instructions, changed) } : null
   const scenarios = (course.published_revision_id ? await all(env, 'SELECT id, title, rubric, steps_json FROM beam_scenarios WHERE course_revision_id = ? ORDER BY approved_at', course.published_revision_id) : []).map(scenario => {
     const steps = JSON.parse(scenario.steps_json) as { situation: string; choices: { label: string; feedback: string }[] }[]
@@ -214,7 +220,7 @@ async function analyse(env: Bindings, notice: Row) {
     const found = hits(text, changed)
     return { id: scenario.id, title: scenario.title, affected: cited && (passages === null || found.length > 0), changes: found }
   })
-  return { notice, course, from: from!, to: to!, versions, passages, lessons, packages, questions, practical, scenarios, roles: await affectedRoles(env, course.id) }
+  return { notice, course, from: from!, to: to!, versions, passages, replacements, lessons, packages, questions, practical, scenarios, roles: await affectedRoles(env, course.id) }
 }
 
 /** Job roles the course teaches for (LEARN-007 mappings) or whose holders completed an earlier revision: counts and renewal dates only. */
@@ -259,26 +265,27 @@ export async function proposeImpact(env: Bindings, actor: Actor, input: Input) {
   insist(notice.state === 'open', 'notice_decided', 409)
   const latest = await one<{ id: string }>(env, 'SELECT id FROM beam_source_versions WHERE source_id = ? ORDER BY number DESC LIMIT 1', notice.source_id)
   insist(latest?.id === notice.new_version_id, 'source_superseded', 409)
-  const { course, to, versions, passages, lessons, packages, questions, practical, scenarios } = await analyse(env, notice)
+  const { course, to, versions, passages, replacements, lessons, packages, questions, practical, scenarios } = await analyse(env, notice)
   const draftVersion = input.integer('draftVersion', { min: 1, max: 1_000_000 })!
   insist(draftVersion === course.draft_version, 'stale_draft', 409, { draftVersion: course.draft_version })
   const draft: Draft = structuredClone(course.draft)
-  const quoted = new Map<string, string>()
-  for (const change of passages ?? []) if (change.removed.length === change.added.length) change.removed.forEach((line, index) => quoted.set(line, change.added[index]))
   const used: ProposalPassage[] = [], missing: string[] = []
   for (const item of packages.filter(item => item.affected)) missing.push(item.type === 'xapi'
     ? `xAPI activity “${item.title}”: a person prepares replacement metadata; this immutable activity is unchanged. Check ${passages === null ? 'the cited source; text comparison unavailable' : [...new Set(item.passages.map(passage => passage.field))].join(', ')}.`
     : `Package “${item.title}”: a person updates metadata in the original and uploads a replacement; this immutable package is unchanged. Check ${passages === null ? 'the cited source; text comparison unavailable' : [...new Set(item.passages.map(passage => passage.field))].join(', ')}.`)
   for (const found of lessons.filter(lesson => lesson.affected)) {
     const lesson = draft.lessons.find(item => item.id === found.id)!
-    const manual = found.passages.filter(passage => !quoted.has(passage.text))
+    const manual = found.passages.filter(passage => !replacements.has(passage.text))
     if (passages === null || manual.length || !found.passages.length) {
-      missing.push(passages === null ? `“${lesson.title}” cites a source that could not be compared as text: a person reads both versions.` : `“${lesson.title}” teaches a changed step in its own words: a person rewrites ${manual.map(passage => `“${passage.text}”`).join(', ')}.`)
+      missing.push(passages === null ? `“${lesson.title}” cites a source that could not be compared as text: a person reads both versions.` : `“${lesson.title}” needs human review for ${manual.map(passage => `“${passage.text}”`).join(', ')}.`)
       continue
     }
-    lesson.body = lesson.body.split('\n').map(line => quoted.has(line.trim()) ? line.replace(line.trim(), quoted.get(line.trim())!) : line).join('\n')
+    lesson.body = lesson.body.split('\n').map(line => {
+      const quote = line.trim(), replacement = replacements.get(quote)
+      return replacement ? line.replace(quote, () => replacement.text) : line
+    }).join('\n')
     lesson.sources = [...new Set(lesson.sources.map(version => versions.has(version) ? notice.new_version_id : version))]
-    for (const passage of found.passages) used.push({ sourceVersion: notice.new_version_id, quote: quoted.get(passage.text)!, lesson: lesson.title })
+    for (const passage of found.passages) used.push({ sourceVersion: notice.new_version_id, quote: replacements.get(passage.text)!.text, lesson: lesson.title })
   }
   const rewritten = used.length, questionReviews: string[] = []
   questions.forEach((question, index) => {

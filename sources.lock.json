@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "e8ab6c429b2cca461f3f748f949ddfb7e3c29510c4008756dc46281f2fa07757",
+      "sha256": "718bae385f574c1ef51483eba44b882e28a520ea09fc24500240660368fb8cb5",
       "executable": false
     },
     "DEMO.md": {
@@ -2567,7 +2567,7 @@
       "executable": false
     },
     "src/beam/impact.ts": {
-      "sha256": "ceaceb04abc345a0d44a444f4b457bbf3a88484909d2df17d1c311da3ad4c68f",
+      "sha256": "8a0da9665217d390494fd9bbf8a5e719b4f900c1cd89a9c82712a0dc95746c29",
       "executable": false
     },
     "src/beam/inactivity-scheduled.ts": {
@@ -2631,7 +2631,7 @@
       "executable": false
     },
     "src/beam/maintenance.ts": {
-      "sha256": "f7d096e1d764d65ddda09684a7de7d7213a20fb9fa3f7a72271e0bf81764d3a4",
+      "sha256": "1b4cf59dd4499b11c3e92e91506f4e060fbaf1f0e44cc64bf63e61f50dfeec0b",
       "executable": false
     },
     "src/beam/managers.ts": {
@@ -5763,7 +5763,7 @@
       "executable": false
     },
     "tests/beam/agent-flows.mjs": {
-      "sha256": "a755da4626107236977f73dd6d1b7a653b426931260db321601dee5a8fd8a0f6",
+      "sha256": "d5b285b81c5f5a091fd12d472c9e4f9ab36f95ee4330dec999826174977b129b",
       "executable": false
     },
     "tests/beam/capacity.mjs": {

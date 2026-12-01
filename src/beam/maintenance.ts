@@ -6,7 +6,7 @@ import { requireRole, type Actor } from './actor'
 import { keepsTools, loadCourse, normaliseDraft } from './courses'
 import { commit, insist, newId, now, one, stmt } from './core'
 import type { Input } from './input'
-import { noticeImpact } from './impact'
+import { IMPACT_AGENT, noticeImpact } from './impact'
 import { DECISIONS, futureDate, nextReviewDate } from './upkeep'
 
 export async function proposeDraft(env: Bindings, actor: Actor, input: Input, draftValue: unknown) {
@@ -64,9 +64,14 @@ export async function decideProposal(env: Bindings, actor: Actor, input: Input) 
   insist(decision === 'accept', 'invalid_decision')
   const draft = await normaliseDraft(env, JSON.parse(proposal.draft_json), proposal.course_id)
   keepsTools((await loadCourse(env, proposal.course_id)).draft, draft)
-  // The draft must still be the one the proposal was prepared from.
+  // Check the base draft and, for a rule-based impact proposal, the current source in the same write.
+  const impactVersion = proposal.agent === IMPACT_AGENT ? JSON.parse(proposal.input_version_ids)[0] ?? null : null
   const result = await env.DB.batch([
-    stmt(env, 'UPDATE beam_courses SET draft_json = ?, title = ?, draft_version = draft_version + 1 WHERE id = ? AND draft_version = ?', JSON.stringify(draft), draft.title, proposal.course_id, proposal.base_draft_version),
+    stmt(env, `UPDATE beam_courses SET draft_json = ?, title = ?, draft_version = draft_version + 1 WHERE id = ? AND draft_version = ?
+      AND EXISTS (SELECT 1 FROM beam_proposals WHERE id = ? AND state = 'open')
+      AND NOT EXISTS (SELECT 1 FROM beam_source_versions input JOIN beam_source_versions newer
+        ON newer.source_id = input.source_id AND newer.number > input.number WHERE input.id = ?)`,
+    JSON.stringify(draft), draft.title, proposal.course_id, proposal.base_draft_version, proposal.id, impactVersion),
     stmt(env, "UPDATE beam_proposals SET state = 'accepted', decided_by = ?, decided_at = ? WHERE id = ? AND state = 'open' AND changes() = 1", actor.id, now(), proposal.id),
     stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, 'proposal.accept', proposal.id, JSON.stringify({ course: proposal.course_id })),
   ])
