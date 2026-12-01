@@ -6,7 +6,7 @@ import { controlledExecution } from './automation-execution'
 import { all, commit, insist, newId, now, one, sha256Hex, stmt } from './core'
 import { activeDashboard, dashboardCsv, dashboardReport, dashboardScope } from './dashboards'
 import type { Input } from './input'
-import { addDays, DAY, localDate, validTimezone, zonedInstant } from './time'
+import { addDays, DAY, localDate, scheduledInstant, validTimezone } from './time'
 
 export const REPORT_CRON = '*/15 * * * *'
 const DOWNLOAD_LIFETIME = 7 * DAY
@@ -31,18 +31,10 @@ function human(actor: Actor) { insist(!actor.agent && !actor.viewAs, 'human_sess
 function weeklySlot({ weekday, time, timezone }: Pick<Schedule, 'weekday' | 'time' | 'timezone'>, at: number, next: boolean) {
   const today = localDate(at, timezone)
   const day = new Date(today).getUTCDay()
-  const date = addDays(today, next ? (weekday - day + 7) % 7 : -(day - weekday + 7) % 7)
-  function instant(date: string) {
-    const candidate = zonedInstant(date, time, timezone)
-    const clock = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(candidate)
-    // If the chosen minute is skipped by a spring-forward gap, keep the slot on the later side of the gap.
-    const expectedWallTime = Date.parse(`${date}T${time}:00Z`)
-    const actualWallTime = Date.parse(`${localDate(candidate, timezone)}T${clock}:00Z`)
-    return candidate + Math.max(0, expectedWallTime - actualWallTime)
-  }
-  const slot = instant(date)
-  if (next && slot <= at) return instant(addDays(date, 7))
-  if (!next && slot > at) return instant(addDays(date, -7))
+  const date = addDays(today, -((day - weekday + 7) % 7))
+  const slot = scheduledInstant(date, time, timezone)
+  if (next && slot <= at) return scheduledInstant(addDays(date, 7), time, timezone)
+  if (!next && slot > at) return scheduledInstant(addDays(date, -7), time, timezone)
   return slot
 }
 
@@ -104,7 +96,7 @@ async function deliver(env: Bindings, run: Run, schedule: Schedule, manual: bool
   const addressDigest = address ? await sha256Hex(new TextEncoder().encode(address)) : null
   return controlledExecution(env, {
     kind: 'report', rule: schedule.id, event: run.id, learner: schedule.recipient, authority: schedule.owner, unit: null, manual,
-    input: { dashboard: schedule.dashboard, scheduledAt: run.scheduledAt,
+    input: { dashboard: schedule.dashboard, recipient: schedule.recipient, scheduledAt: run.scheduledAt,
       addressDigest, provider: address ? provider : null, externalSpendCents: address ? schedule.costCents : 0 },
     authorized: async () => (await dashboardAuthority(env, schedule.owner))?.owner === true,
   }, async artifact => {
@@ -114,10 +106,13 @@ async function deliver(env: Bindings, run: Run, schedule: Schedule, manual: bool
     const released = await stmt(env, `UPDATE beam_report_runs SET released_at=COALESCE(released_at,?1)
       WHERE id=?2 AND expires_at>?1 AND withheld IS NULL
       AND EXISTS(SELECT 1 FROM beam_report_schedules s JOIN beam_dashboards d ON d.id=s.dashboard_id
-        WHERE s.id=beam_report_runs.schedule_id AND s.stopped_at IS NULL AND d.revoked_at IS NULL)
+        JOIN beam_members m ON m.id=s.recipient_id JOIN oa_operators o ON o.id=m.operator_id
+        WHERE s.id=beam_report_runs.schedule_id AND s.stopped_at IS NULL AND d.revoked_at IS NULL
+        AND o.status='active' AND o.role<>'owner' AND m.employment='active'
+        AND m.erasure_pending=0 AND m.erased_at IS NULL AND m.email IS ?4)
       AND EXISTS(SELECT 1 FROM beam_automation_executions x JOIN beam_automation_policy p ON p.id=1
         WHERE x.kind='report' AND x.rule_id=?3 AND x.event_key=?2 AND x.state='running' AND x.policy_version=p.version AND p.paused=0)`,
-      now(), run.id, schedule.id).run()
+      now(), run.id, schedule.id, live.address).run()
     insist(released.meta.changes === 1, 'report_schedule_or_policy_changed', 409)
     if (!sender || !from) return 'mail_not_configured'
     if (!address) return 'mail_no_address'

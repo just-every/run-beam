@@ -9,10 +9,12 @@ import { card, field, form, h, hidden, page, select, type Html } from './html'
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const path = '/app/reports/scheduled'
-const explanations: Record<string, string> = {
+const withholdingReasons: Record<string, string> = {
   owner_access_changed: 'The scheduling owner’s access changed.',
   report_access_changed: 'The manager or dashboard no longer has the required report access.',
   report_run_expired: 'The scheduled run expired before it could be processed.',
+}
+const mailOutcomes: Record<string, string> = {
   mail_accepted: 'Email accepted by the provider',
   mail_development: 'Email recorded in development',
   mail_not_configured: 'Email is off or unconfigured',
@@ -52,15 +54,15 @@ ${actor.owner ? h`${settings}${card('Weekly schedules', schedules.length ? h`${s
 ${schedule.stoppedAt === null ? form('report.schedule-stop', path, hidden('schedule', schedule.id), 'Stop schedule', { secondary: true }) : ''}</article>`)}` : h`<p>No weekly reports are scheduled.</p>`)}` : ''}
 ${card(actor.owner ? 'Recent runs' : 'Available downloads', runs.length ? h`${runs.map(run => {
     const closed = run.stoppedAt !== null || run.revokedAt !== null || run.expiresAt <= at
-    const downloadStatus = run.withheld ? `Withheld. ${explanations[run.withheld] ?? ''}`
+    const downloadStatus = run.withheld ? `Withheld. ${withholdingReasons[run.withheld] ?? ''}`
       : run.releasedAt !== null ? closed ? 'Download closed' : 'Available in Beam'
       : run.state === 'blocked' ? 'Held by automation policy'
       : run.state === 'failed' ? 'Release failed'
       : at - run.claimedAt < 60_000 ? 'Preparing download' : 'Run outcome unknown'
-    const emailStatus = explanations[run.outcome ?? '']
+    const emailStatus = mailOutcomes[run.outcome ?? '']
       ?? (run.failure?.startsWith('report_mail_rejected:') ? 'Email rejected by the provider'
       : run.failure?.startsWith('report_mail_rate_limited:') ? 'Email rate limited by the provider'
-      : run.state === 'running' && run.releasedAt !== null ? at - run.releasedAt < 60_000 ? 'Sending email' : explanations.mail_outcome_unknown
+      : run.state === 'running' && run.releasedAt !== null ? at - run.releasedAt < 60_000 ? 'Sending email' : mailOutcomes.mail_outcome_unknown
       : '')
     return h`<article><h3>${run.dashboardName}</h3><p>${formatInstant(run.scheduledAt, run.timezone)} (${run.timezone})${actor.owner ? ` · ${run.recipientName}` : ''}</p>
 <p>${downloadStatus}${emailStatus ? ` · ${emailStatus}` : ''}</p>

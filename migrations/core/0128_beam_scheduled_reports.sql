@@ -12,13 +12,17 @@ CREATE TABLE beam_report_runs (
  UNIQUE(schedule_id,scheduled_at)
 );
 
-ALTER TABLE beam_automation_controls RENAME TO beam_automation_controls_before_reports;
+-- Preserve existing controls, including rowids, in a rebuild the archive importer can verify.
+CREATE TABLE beam_automation_controls_before_reports AS
+ SELECT rowid AS rowid,kind,rule_id,mode FROM beam_automation_controls;
+DROP TABLE beam_automation_controls;
 CREATE TABLE beam_automation_controls (
  kind TEXT NOT NULL CHECK(kind IN ('follow_on','audience','notification','escalation','renewal','webhook','report')),
  rule_id TEXT NOT NULL, mode TEXT NOT NULL CHECK(mode IN ('automatic','approval')),
  PRIMARY KEY(kind,rule_id)
 );
-INSERT INTO beam_automation_controls SELECT * FROM beam_automation_controls_before_reports;
+INSERT INTO beam_automation_controls(rowid,kind,rule_id,mode)
+ SELECT rowid,kind,rule_id,mode FROM beam_automation_controls_before_reports;
 DROP TABLE beam_automation_controls_before_reports;
 
 -- Restoring an installation keeps its history but requires a fresh scheduling decision.

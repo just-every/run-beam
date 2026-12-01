@@ -53,9 +53,11 @@ A **restricted link** is for one named signed-in viewer, expires within 90 elaps
 
 ## Weekly manager reports
 
-The owner opens **Reports → Scheduled reports**, chooses a saved dashboard and a named manager, then sets a weekday, local time and IANA time zone. Beam checks for due reports every 15 minutes. The manager can open the live CSV in **Scheduled reports** for seven days from the scheduled time. When email is configured, Beam also sends the manager a link that requires their work sign-in.
+The owner opens **Reports → Scheduled reports**, chooses a saved dashboard and a named manager, then sets a weekday, local time and IANA time zone. Beam checks for due reports every 15 minutes. When clocks go back, Beam uses the later occurrence of a repeated time. When clocks skip the chosen time, Beam moves it forward by the clock change. The manager can open the live CSV in **Scheduled reports** for seven days from the scheduled time. When email is configured, Beam also sends the manager a link that requires their work sign-in.
 
 The owner sees each recent run’s release, withholding and email status. An email marked **accepted** was accepted by the provider. The creator and manager must still have access when Beam runs the schedule and when the manager opens the download. **Stop schedule** closes its downloads and stops future runs. The owner can replay a known failure in **Scheduled reports** after resolving it under the current **Automation** policy.
+
+Installation restore keeps the schedules and run history and stops active schedules. The owner creates a new schedule to resume delivery from the restored installation.
 
 ## A learner's record
 
