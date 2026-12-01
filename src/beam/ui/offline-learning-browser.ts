@@ -108,8 +108,11 @@ export const offlineBrowserScript = String.raw`
       status.textContent = text.preparing;
       try {
         const response = await post('offline.download', { assignment: id });
-        if (!response.ok) throw new Error('offline_download_refused');
         const manifest = await response.json();
+        if (!response.ok) {
+          status.textContent = manifest.error === 'offline_nothing_to_download' ? text.nothing : text.downloadFailed;
+          return;
+        }
         const offset = manifest.serverTime - Date.now();
         await install();
         const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -257,6 +260,7 @@ export const offlineBrowserScript = String.raw`
     if (!result && (lessons.length || answers)) content.append(button(text.sync, sync));
     if (result?.attempt) content.append(element('p', text.score.replace('{score}', result.attempt.score).replace('{max}', result.attempt.maxScore)));
     if (result?.completion) content.append(element('p', text.completed));
+    else if (result) content.append(element('p', text.more));
     status.textContent = message || (result ? text.saved : lessons.length || answers ? text.queued : '');
   }
   function quizForm(quiz) {

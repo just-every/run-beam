@@ -21,15 +21,17 @@ async function assignedCourse(f, title, { timed = false } = {}) {
   return { ...course, title, revision, assignment: await f.assign(course) }
 }
 
-const f = await fixture()
+const clock = Date.now()
+const f = await fixture({ clock })
 let browser
 try {
   browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic', '--ignore-certificate-errors'] })
   const context = await browser.newContext({ viewport: { width: 390, height: 850 }, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true })
-  await context.addCookies(f.cookies.learner.split('; ').map(cookie => {
+  const cookiesFor = role => f.cookies[role].split('; ').map(cookie => {
     const at = cookie.indexOf('=')
     return { name: cookie.slice(0, at), value: cookie.slice(at + 1), url: f.h.origin }
-  }))
+  })
+  await context.addCookies(cookiesFor('learner'))
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
@@ -71,7 +73,9 @@ try {
   const manifest = await download(course)
   assert.equal(manifest.quiz.questions.length, 2)
   assert.ok(manifest.quiz.questions.every(question => !Object.hasOwn(question, 'correct')))
-  assert.equal((await f.api('other', 'offline.download', { assignment: course.assignment }, 404)).error, 'not_found')
+  const otherDownload = await f.request('/api/beam/offline.download', { role: 'other', body: { assignment: course.assignment } })
+  assert.equal(otherDownload.status, 404)
+  assert.equal(otherDownload.data.error, 'not_found')
   assert.equal(await page.evaluate(async ({ assignment, privateText }) => {
     const db = await new Promise(resolve => {
       const request = indexedDB.open('beam-offline-learning', 1)
@@ -82,7 +86,7 @@ try {
       request.onsuccess = () => resolve(request.result)
     })
     db.close()
-    const cached = await caches.open('beam-offline-shell-v1')
+    const cached = await caches.open((await caches.keys()).find(name => name.startsWith('beam-offline-shell-')))
     const bodies = await Promise.all((await cached.keys()).map(async request => (await cached.match(request)).text()))
     return record.cipher instanceof ArrayBuffer && !('manifest' in record) &&
       !new TextDecoder().decode(record.cipher).includes(privateText) && bodies.every(body => !body.includes(privateText))
@@ -102,10 +106,14 @@ try {
   assert.deepEqual([view.lessonsComplete, view.attempts.length, view.completion], [false, 0, null])
   await context.setOffline(false)
   const submission = await sync()
-  await page.getByText('Beam scored your quiz 2 of 3.').waitFor()
+  const [overlapping] = await Promise.all([
+    f.api('learner', 'offline.sync', submission),
+    page.getByText('Beam scored your quiz 2 of 3.').waitFor(),
+  ])
   await page.getByText('Beam recorded your completion.').waitFor()
   const [replay, parallelReplay] = await Promise.all([1, 2].map(() => f.api('learner', 'offline.sync', submission)))
   assert.equal(replay.replayed && parallelReplay.replayed, true)
+  assert.equal(overlapping.attempt.id, replay.attempt.id)
   assert.equal(parallelReplay.attempt.id, replay.attempt.id)
   assert.equal((await f.api('learner', 'offline.sync', { ...submission, answers: {} }, 409)).error, 'offline_submission_conflict')
   assert.equal((await f.api('other', 'offline.sync', submission, 404)).error, 'not_found')
@@ -114,6 +122,14 @@ try {
   assert.equal(view.lessonsComplete, true)
   assert.equal(view.completion.revision, course.revision)
   assert.deepEqual((await f.api('learner', 'records/me')).completions.filter(row => row.course === course.id).map(row => row.id), [replay.completion])
+  await context.clearCookies()
+  await context.addCookies(cookiesFor('other'))
+  await page.reload()
+  await unlock()
+  await page.getByText('Sign in as the learner who downloaded this copy to open or sync it.').waitFor()
+  assert.equal(await page.getByText(privateText, { exact: true }).count(), 0)
+  await context.clearCookies()
+  await context.addCookies(cookiesFor('learner'))
 
   const changed = await assignedCourse(f, 'Revised opening checklist')
   await download(changed)
@@ -143,8 +159,25 @@ try {
   await page.getByText('The timed quiz requires a connection. Its clock starts on Beam.').waitFor()
   assert.equal(await page.getByRole('button', { name: 'Queue quiz answers' }).count(), 0)
   assert.equal((await f.api('learner', 'offline.sync', { ticket: timedManifest.ticket, lessons: [], answers: {} }, 409)).error, 'offline_quiz_unavailable')
+  await page.getByRole('button', { name: 'Mark lesson done' }).first().click()
+  await context.setOffline(false)
+  await sync()
+  await page.getByText('Offline work synced with Beam.').waitFor()
+  view = await f.view(timed.assignment)
+  assert.deepEqual([view.lessons.filter(lesson => lesson.completed).length, view.attempts.length, view.completion], [1, 0, null])
+
+  const later = clock + 31 * 86_400_000
+  await context.setOffline(true)
+  await page.clock.setFixedTime(new Date(later))
+  await page.reload()
+  await unlock()
+  await page.getByText('This copy has expired.', { exact: false }).waitFor()
+  assert.equal(await page.getByText(privateText, { exact: true }).count(), 0)
+  await f.h.setClock(later)
+  f.cookies.learner = await f.h.signIn('learner@example.test')
+  assert.equal((await f.api('learner', 'offline.sync', { ticket: timedManifest.ticket, lessons: [timedManifest.lessons[0].id] }, 409)).error, 'offline_download_expired')
   assert.deepEqual(errors, [])
-  console.log('PASS LEARN-005 mobile offline download, airplane-mode reload, server scoring, replay and revision conflict')
+  console.log('PASS LEARN-005 mobile offline download, airplane-mode reload, server scoring, replay, revision conflict, account isolation and expiry')
 } finally {
   await browser?.close()
   await f.h.close()

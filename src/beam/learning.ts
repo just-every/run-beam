@@ -284,6 +284,16 @@ interface OfflineReceipt { payload_hash: string; attempt_id: string | null }
 const offlinePurpose = (env: Bindings) => `beam-offline-v1:${env.AUTH_ORIGIN}`
 const resetCount = async (env: Bindings, id: string) =>
   (await one<{ total: number }>(env, 'SELECT count(*) AS total FROM beam_assignment_resets WHERE assignment_id = ?', id))!.total
+// Use the same transaction-time admission for evidence and the completion it can trigger.
+const OFFLINE_ADMISSION = `FROM beam_assignments a JOIN beam_members m ON m.id=a.learner_id JOIN oa_operators o ON o.id=m.operator_id
+  WHERE a.id=? AND a.learner_id=? AND a.course_revision_id=? AND a.status='open'
+  AND o.status='active' AND m.erasure_pending=0 AND m.erased_at IS NULL AND ?>?
+  AND (a.access_opens_at IS NULL OR a.access_opens_at<=?) AND (a.access_closes_at IS NULL OR a.access_closes_at>?)
+  AND (SELECT count(*) FROM beam_assignment_resets WHERE assignment_id=a.id)=?
+  AND (a.prerequisite_course_id IS NULL OR EXISTS (SELECT 1 FROM beam_completions c WHERE c.learner_id=a.learner_id
+    AND c.course_id=a.prerequisite_course_id AND (c.expires_at IS NULL OR c.expires_at>?)))`
+const offlineAdmission = (ticket: OfflineTicket, at: number) =>
+  [ticket.assignment, ticket.learner, ticket.revision, ticket.expiresAt, at, at, at, ticket.resetCount, at]
 const textLesson = (lesson: { blocks: { kind: string }[] }) => lesson.blocks.every(block => block.kind === 'text')
 const choiceQuiz = (assessment: (Row & { questions: Question[] }) | null) =>
   !!assessment && !assessment.time_limit_minutes && assessment.questions.every(question => !question.kind || question.kind === 'choice')
@@ -327,6 +337,7 @@ export async function downloadLearning(env: Bindings, actor: Actor, input: Input
 async function offlineAssignment(env: Bindings, actor: Actor, ticket: OfflineTicket) {
   const assignment = await loadAssignment(env, actor, ticket.assignment)
   insist(assignment.course_revision_id === ticket.revision && assignment.status !== 'replaced', 'offline_revision_changed', 409)
+  insist(assignment.status === 'open' || assignment.status === 'completed', 'assignment_closed', 409)
   insist(await resetCount(env, assignment.id) === ticket.resetCount, 'offline_progress_reset', 409)
   insist(ticket.expiresAt > now(), 'offline_download_expired', 409)
   requireAccess(assignment)
@@ -365,8 +376,14 @@ export async function syncLearning(env: Bindings, actor: Actor, input: Input) {
     const readCompletion = () => one<{ id: string }>(env, 'SELECT id FROM beam_completions WHERE assignment_id = ?', assignment.id)
     let completion = await readCompletion()
     if (!completion) {
-      try { completion = await tryComplete(env, actor, assignment.id) ?? await readCompletion() }
-      catch (error) { completion = await readCompletion(); if (!completion) throw error }
+      try { completion = await tryComplete(env, actor, assignment.id, ticket) ?? await readCompletion() }
+      catch (error) {
+        completion = await readCompletion()
+        if (!completion) {
+          await offlineAssignment(env, actor, ticket)
+          throw error
+        }
+      }
     }
     const attempt = receipt.attempt_id ? await one(env, 'SELECT id, score, max_score AS maxScore, passed FROM beam_attempts WHERE id = ?', receipt.attempt_id) : null
     if (attempt?.passed === 0) await followOn(env, 'failure', { assignment: assignment.id })
@@ -390,14 +407,7 @@ export async function syncLearning(env: Bindings, actor: Actor, input: Input) {
     // The receipt's NOT NULL assignment makes a stale assignment, access window or reset roll back the entire batch.
     await commit(env, [
       stmt(env, `INSERT INTO beam_offline_sync_receipts (id, assignment_id, payload_hash, attempt_id, synced_at)
-        VALUES (?, (SELECT a.id FROM beam_assignments a JOIN beam_members m ON m.id=a.learner_id JOIN oa_operators o ON o.id=m.operator_id
-          WHERE a.id=? AND a.learner_id=? AND a.course_revision_id=? AND a.status='open'
-          AND o.status='active' AND m.erasure_pending=0 AND m.erased_at IS NULL
-          AND (a.access_opens_at IS NULL OR a.access_opens_at<=?) AND (a.access_closes_at IS NULL OR a.access_closes_at>?)
-          AND (SELECT count(*) FROM beam_assignment_resets WHERE assignment_id=a.id)=?
-          AND (a.prerequisite_course_id IS NULL OR EXISTS (SELECT 1 FROM beam_completions c WHERE c.learner_id=a.learner_id
-            AND c.course_id=a.prerequisite_course_id AND (c.expires_at IS NULL OR c.expires_at>?)))), ?, ?, ?)`,
-        ticket.id, assignment.id, actor.id, ticket.revision, at, at, ticket.resetCount, at, hash, receipt.attempt_id, at),
+        VALUES (?, (SELECT a.id ${OFFLINE_ADMISSION}), ?, ?, ?)`, ticket.id, ...offlineAdmission(ticket, at), hash, receipt.attempt_id, at),
       stmt(env, 'INSERT OR IGNORE INTO beam_lesson_progress (assignment_id, lesson_revision_id, completed_at) SELECT ?, value, ? FROM json_each(?)', assignment.id, at, JSON.stringify(lessons)),
       ...(attempt?.writes ?? []),
     ], { actor, action: 'offline.sync', subject: assignment.id, detail: { revision: ticket.revision, lessons, attempt: receipt.attempt_id } })
@@ -550,7 +560,7 @@ export async function attachmentFile(env: Bindings, actor: Actor, id: string) {
 }
 
 /** Records completion once every requirement of the exact assigned revision is met. */
-export async function tryComplete(env: Bindings, actor: Actor | PortalLearner, assignmentId: string) {
+export async function tryComplete(env: Bindings, actor: Actor | PortalLearner, assignmentId: string, offline?: OfflineTicket) {
   if ('portal' in actor) {
     const existing = await one(env, `SELECT c.id FROM beam_portal_completions c JOIN beam_portal_enrollments e ON e.id=c.enrollment_id
       JOIN beam_portal_identities i ON i.id=e.identity_id WHERE e.id=? AND e.portal_id=? AND i.id=? AND i.operator_id=?`, assignmentId, actor.portal, actor.identity, actor.account)
@@ -572,10 +582,10 @@ export async function tryComplete(env: Bindings, actor: Actor | PortalLearner, a
   const quiz = state.attempts.find(attempt => attempt.kind === 'quiz' && attempt.passed === 1)
   const practical = state.attempts.find(attempt => attempt.kind === 'practical' && attempt.state === 'accepted')
   const evidence = { ...(xapiActivities.length ? { xapiActivities: xapiActivities.map(activity => ({ activity: activity.id, launch: activity.launch, registration: activity.registration, revision: assignment.course_revision_id, rule: activity.rule })) } : {}), ...(packages.length ? { packages: packages.map(pkg => ({ package: pkg.id, revision: assignment.course_revision_id, scos: pkg.scos.map(sco => ({ sco: sco.id, run: sco.run, completed: sco.completed, passed: sco.passed })) })) } : {}), ...(externalTools.length ? { externalTools: externalTools.map(tool => ({ resource: tool.resource, lineitem: tool.lineitem, result: tool.result, revision: assignment.course_revision_id })) } : {}), lessons: state.content.lessons.map(lesson => lesson.id), quizAttempt: quiz?.id ?? null, practicalAttempt: practical?.id ?? null, ...(state.attendance.record ? { attendance: state.attendance.record.id } : {}) }
-  return await recordCompletion(env, actor, { assignment: assignment.id, learner: assignment.learner_id, course: assignment.course_id, revision: assignment.course_revision_id, assessmentRevision: assessment?.id ?? null, method: assessment ? 'assessed' : 'lessons', evidence, renewalDays: assignment.renewal_days })
+  return await recordCompletion(env, actor, { assignment: assignment.id, learner: assignment.learner_id, course: assignment.course_id, revision: assignment.course_revision_id, assessmentRevision: assessment?.id ?? null, method: assessment ? 'assessed' : 'lessons', evidence, renewalDays: assignment.renewal_days }, offline)
 }
 
-export async function recordCompletion(env: Bindings, actor: Actor | PortalLearner, item: PortalCompletionCandidate | { assignment: string | null; learner: string; course: string; revision: string; assessmentRevision: string | null; method: 'lessons' | 'assessed' | 'offline'; evidence: unknown; renewalDays: number | null; completedAt?: number }) {
+export async function recordCompletion(env: Bindings, actor: Actor | PortalLearner, item: PortalCompletionCandidate | { assignment: string | null; learner: string; course: string; revision: string; assessmentRevision: string | null; method: 'lessons' | 'assessed' | 'offline'; evidence: unknown; renewalDays: number | null; completedAt?: number }, offline?: OfflineTicket) {
   if ('portalEnrollment' in item) {
     insist('portal' in actor, 'portal_actor_required', 403)
     const id = newId(), at = now(), number = `BEAM-${id.toUpperCase()}`
@@ -603,8 +613,9 @@ export async function recordCompletion(env: Bindings, actor: Actor | PortalLearn
   const id = newId(), at = item.completedAt ?? now()
   const expires = item.renewalDays ? at + item.renewalDays * DAY : null
   const certificate = { id: newId(), number: `${new Date(at).getUTCFullYear()}-${id.slice(0, 8).toUpperCase()}` }
+  const learner = offline ? `(SELECT a.learner_id ${OFFLINE_ADMISSION})` : '?'
   await commit(env, [
-    stmt(env, 'INSERT INTO beam_completions (id, assignment_id, learner_id, course_id, course_revision_id, assessment_revision_id, method, evidence_json, completed_at, expires_at, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, item.assignment, item.learner, item.course, item.revision, item.assessmentRevision, item.method, JSON.stringify(item.evidence), at, expires, actor.id),
+    stmt(env, `INSERT INTO beam_completions (id, assignment_id, learner_id, course_id, course_revision_id, assessment_revision_id, method, evidence_json, completed_at, expires_at, recorded_by) VALUES (?, ?, ${learner}, ?, ?, ?, ?, ?, ?, ?, ?)`, id, item.assignment, ...(offline ? offlineAdmission(offline, at) : [item.learner]), item.course, item.revision, item.assessmentRevision, item.method, JSON.stringify(item.evidence), at, expires, actor.id),
     ...(item.assignment ? [stmt(env, "UPDATE beam_assignments SET status = 'completed' WHERE id = ? AND status = 'open'", item.assignment)] : []),
     stmt(env, 'INSERT INTO beam_notification_events(completion_id,at) VALUES(?,?)', id, now()),
     // LEARN-002: the certificate keeps the template its course names now.

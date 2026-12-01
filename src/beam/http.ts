@@ -127,7 +127,7 @@ async function beamDoorResponse(request: Request, original: Bindings): Promise<R
     return request.method === 'HEAD' ? new Response(null, response) : response
   }
   if (url.pathname.startsWith('/app/offline/') && request.method === 'GET') {
-    const response = offlineLearningResponse(url.pathname)
+    const response = await offlineLearningResponse(url.pathname)
     if (response) return response
   }
   const cmi5 = await cmi5PublicResponse(env, request)
