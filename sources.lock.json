@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "600103dc1bdf7b223ba387d03129ef2cc493a583e3590bb9c47815c9b52632fb",
+      "sha256": "e8177a4da595236c5774109c949df1c15dd73ffca35d3c8a79929efa39d89634",
       "executable": false
     },
     "DEMO.md": {
@@ -419,7 +419,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "6a00cd080845bc8253a84c515fd46a68882048bdaff6aa85c8870d4f390d3641",
+      "sha256": "d0918ce6111235b822c4dda2a9cebead770032c2ea49356ec0ac3107c2dc6d15",
       "executable": false
     },
     "docs/people.md": {
@@ -2700,6 +2700,10 @@
     },
     "src/beam/movein/client.ts": {
       "sha256": "4c46f7dd76a1f9551fe887760820d78f8556a1c6bbe2ef00c447248569465d54",
+      "executable": false
+    },
+    "src/beam/movein/course.ts": {
+      "sha256": "900bbd7fb877654641bd73697f20a134f182c2cdfe990e4c2723f3b8cd9e45d8",
       "executable": false
     },
     "src/beam/movein/door.ts": {
@@ -5856,6 +5860,10 @@
     },
     "tests/beam/harness.mjs": {
       "sha256": "5f5d200188803acb77a439f5c3aa74f1881d1f3214acbf08cd09a70e179eab8d",
+      "executable": false
+    },
+    "tests/beam/import-course-flow.mjs": {
+      "sha256": "4b41161097451bee77d2ad86ecd491adc616395967ae004e49b0ba3a5e27afb3",
       "executable": false
     },
     "tests/beam/import-flows.mjs": {

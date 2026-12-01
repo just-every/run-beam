@@ -1,6 +1,24 @@
-Beam brings TalentLMS course lists and course-report history into the employer's own installation. Imported history never satisfies a current assignment and course content still needs rebuilding from owned source documents.
+Beam brings TalentLMS course content and course-report history into the employer's own installation. Imported history never satisfies a current assignment.
 
-## Upload and review
+## Import a course and quiz
+
+In **Move in → Import a course and quiz**, upload the course's unit list CSV and a question file for one test. Enter the exact test unit name if the list contains several tests. The unit list needs a name and type column. An optional `Content` column carries plain text into an editable lesson. Text units with just a name become outlines to fill in before submitting for review.
+
+Choose an original GIFT or Aiken file, or prepare a UTF-8 CSV with `Question,Type,Answers,Correct,Points` from the exported questions and their verified answers. A TalentLMS printed test PDF has no answer key. Select **Printed test PDF (preview only)** to read its extracted text before preparing a keyed file. [TalentLMS test export instructions](https://help.talentlms.com/hc/en-us/articles/9652304042780-How-to-print-or-export-a-test-in-TalentLMS)
+
+| Type | Answers | Correct |
+| --- | --- | --- |
+| Multiple choice | One option per line | 1-based correct option numbers, separated by commas or spaces |
+| Fill the gaps | One line per blank, with accepted variants separated by a vertical bar | Leave blank |
+| Ordering | One item per line in correct order | Leave blank |
+| Match the pairs | One `left = right` pair per line | Leave blank |
+| Free text | Assessor's grading guidance | Leave blank |
+
+Quote CSV fields that contain commas or line breaks. `Points` is optional and defaults to one. The preview explains every skipped unit or question and shows the draft answer key. The pass percentage and attempt limit start at 100% and one attempt. Set different values in the import form or the draft editor. A draft with written questions needs a named assessor before submission.
+
+The preview saves nothing. **Approve and create draft** opens the editable course. Repeating an identical approval opens the same course and preserves later edits. Fill in outstanding lessons and submit the draft for human publication before assigning it to a learner.
+
+## Upload and review historical records
 
 Open **Move in** as the owner. Choose a course-list CSV and up to three report XLSX files on the screen (the API accepts five), their TalentLMS course IDs and optional replacement Beam courses, and the source date order. **Preview import** uploads the original files in bounded parts through Base's operator import door; JavaScript is required for that upload. Only this page permits the same-origin static uploader script and same-origin chunk connections under CSP; inline, eval and external scripts or connections remain forbidden. Planning retains originals and a review plan but writes no native training records.
 
