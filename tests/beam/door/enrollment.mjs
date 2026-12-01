@@ -85,7 +85,13 @@ export async function enrollmentCheck({ api, h, cookies, ids, team, course, next
     assert.deepEqual([staleLanguage.state, staleLanguage.code], ['refused', 'approval_evidence_changed'])
     assert.deepEqual(await rows('assessor'), [])
 
-    const fresh = await hold(args)
+    const defaultDeadline = await hold({ team: dedicated, course: training.id, dueDate: args.dueDate })
+    await api('owner', 'business.configure', { name: 'Regression training', timezone: 'America/Los_Angeles' })
+    const staleDeadline = await decide(defaultDeadline.approval)
+    assert.deepEqual([staleDeadline.state, staleDeadline.code], ['refused', 'approval_evidence_changed'])
+    assert.deepEqual(await rows('assessor'), [])
+
+    const fresh = await hold({ ...args, expected_revision: revision })
     assert.equal((await decide(fresh.approval)).state, 'executed')
     const { created, kept } = (await tool(fresh.request)).structuredContent
     assert.equal(created.length, 1)

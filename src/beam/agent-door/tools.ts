@@ -27,6 +27,7 @@ function enrollmentTool(env: Bindings, spec: ToolSpec): ToolDefinition {
   // The door instance is request-local. Reuse the snapshot from classification
   // for the approval summary and check it again before the native write.
   const plans = new Map<string, TeamEnrollment>()
+  const expectedRevisions = new Map<string, string>()
   async function resolve(args: Record<string, unknown>, actor: Awaited<ReturnType<typeof actorFor>>) {
     const plan = await teamEnrollment(env, actor, Input.of(args))
     await requireLocalMaterial(env, spec, { revisions: [plan.revision, ...new Set(plan.learners.map(learner => learner.revision))] })
@@ -38,7 +39,9 @@ function enrollmentTool(env: Bindings, spec: ToolSpec): ToolDefinition {
     revisionType: 'string',
     revision: (args, ctx) => refusal(async () => {
       await requireEnrollmentTeam(env, await actorFor(env, ctx, spec.name), String(args.team))
-      return (await publishedCourse(env, String(args.course))).revision
+      const { revision } = await publishedCourse(env, String(args.course))
+      expectedRevisions.set(ctx.operationId, revision)
+      return revision
     }),
     classify: (args, ctx, completed) => refusal(async () => {
       const actor = await actorFor(env, ctx, spec.name)
@@ -47,6 +50,8 @@ function enrollmentTool(env: Bindings, spec: ToolSpec): ToolDefinition {
         return [...completed]
       }
       const plan = await resolve(args, actor)
+      const expected = expectedRevisions.get(ctx.operationId)
+      insist(expected === undefined || expected === plan.revision, 'revision_conflict', 409, { current_revision: plan.revision })
       // When approval is attempted after the last learner leaves, let the
       // shared door compare the empty roster to the saved policy evidence.
       insist(plan.learners.length || ctx.approvers.length, 'learners_required')

@@ -2267,7 +2267,7 @@
       "executable": false
     },
     "src/beam/agent-door/tools.ts": {
-      "sha256": "af7cf85e946cd2253466c66821b6b92f93a85d98b713533b5c068a7c37d82710",
+      "sha256": "da218fbe32ad6caa286e6a7f1f322b8ee589484879bd6f4980da29a2cf96155e",
       "executable": false
     },
     "src/beam/agent-work.ts": {
@@ -5787,7 +5787,7 @@
       "executable": false
     },
     "tests/beam/door/enrollment.mjs": {
-      "sha256": "c2e1a8f2ea6ceb964fd89cb208918dd6383c12b95b747833f9500171d462fa27",
+      "sha256": "89ba9fc689657b71d2099fe4c9e2574f437791e82004f65670afa5c24c9307cf",
       "executable": false
     },
     "tests/beam/door/fixtures.mjs": {
