@@ -11,7 +11,7 @@ import { memberNames } from './people'
 import { assignmentPlan, processChange, reminderDrafts } from './plans'
 import { scenarioKind } from './practice'
 import { questionPlanKind } from './questions'
-import { recoveryVisible } from './recovery'
+import { approvePaidRecovery, recoveryVisible } from './recovery'
 import { interventionKind } from './interventions'
 
 export interface Kind {
@@ -56,7 +56,8 @@ function texts(value: unknown, name: string, { max = 300, limit = 20 } = {}): st
 }
 
 export async function propose(env: Bindings, actor: Actor, input: Input) {
-  const kind = KINDS[input.text('kind', { max: 40 })]
+  const name = input.text('kind', { max: 40 })
+  const kind = KINDS[name]
   insist(kind, 'invalid_kind')
   requireRole(actor, ...kind.prepare)
   const title = input.text('title', { max: 160 })
@@ -71,19 +72,22 @@ export async function propose(env: Bindings, actor: Actor, input: Input) {
   })
   const inputsValue = input.json('inputs') ?? []
   insist(Array.isArray(inputsValue) && inputsValue.length <= 30, 'invalid_inputs')
+  const payload = await kind.validate(env, actor, input.json('payload'))
+  const recovery = name === 'process_change' ? (payload as { recovery?: { window?: string; assignment: string } }).recovery : undefined
+  const paidAssignment = recovery?.window ? recovery.assignment : null
   const inputs = []
   for (const item of inputsValue) {
+    insist(!paidAssignment || item?.type === 'assignment' && item.id === paidAssignment, 'invalid_inputs')
     const rule = INPUTS[item?.type]
     insist(rule && typeof item.id === 'string', 'invalid_inputs')
     const row = await one(env, rule.sql, item.id)
     insist(row, 'input_not_found', 404, { type: item.type, id: item.id })
     inputs.push({ type: item.type, id: item.id, label: rule.label(row) })
   }
-  const payload = await kind.validate(env, actor, input.json('payload'))
   const id = newId(), sha256 = await payloadDigest(payload)
   await commit(env, [stmt(env, "INSERT INTO beam_agent_proposals (id, kind, title, agent, prepared_by, via_agent, inputs_json, reasons_json, excluded_json, payload_json, payload_sha256, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?)",
-    id, input.text('kind'), title, agent, actor.id, actor.agent ? 1 : 0, JSON.stringify(inputs), JSON.stringify(reasons), JSON.stringify(excluded), JSON.stringify(payload), sha256, now())],
-  { actor, action: 'agent.propose', subject: id, detail: { kind: input.text('kind'), agent, viaAgent: actor.agent, sha256 } })
+    id, name, title, agent, actor.id, actor.agent ? 1 : 0, JSON.stringify(inputs), JSON.stringify(reasons), JSON.stringify(excluded), JSON.stringify(payload), sha256, now())],
+  { actor, action: 'agent.propose', subject: id, detail: { kind: name, agent, viaAgent: actor.agent, sha256 } })
   return { id, sha256 }
 }
 
@@ -102,6 +106,9 @@ export async function decide(env: Bindings, actor: Actor, input: Input) {
   insist(decision === 'approve' || decision === 'decline', 'invalid_decision')
   const note = input.text('note', { max: 1000, optional: true }) || null
   const state = decision === 'approve' ? 'approved' : 'declined'
+  if (state === 'approved' && row.kind === 'process_change' && payload.recovery?.window) {
+    return approvePaidRecovery(env, actor, { id: row.id, sha256: row.payload_sha256, note }, payload.recovery)
+  }
   // Claim the decision first so two people cannot both apply it.
   const [claim] = await env.DB.batch([stmt(env, "UPDATE beam_agent_proposals SET state = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ? AND state = 'waiting' AND withdrawn_at IS NULL", state, actor.id, now(), note, row.id)])
   insist(claim.meta.changes === 1, 'proposal_decided', 409)

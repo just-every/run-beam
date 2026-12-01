@@ -86,6 +86,12 @@ Open **Agent work**. **Waiting** lists every proposal with who prepared it and f
 
 Course drafts are decided on their course page, and a practice scenario is deployed by the course's reviewer.
 
+## Book overdue practical training
+
+In **Agent work**, open **Book overdue practical training** for an overdue learner on your team. Confirm the start and end of their paid-work window in the shift’s time zone. Choose **Propose a session** or give the window ID to your agent to prepare a process change with `payload: { recovery: { window } }`. Beam proposes the earliest available session led by the assignment’s named assessor that fits entirely inside the window.
+
+The current manager or temporary cover reviews the exact session and approves it. The booking then appears under **Sessions → My agenda** for the learner, with the assignment’s original deadline retained. If the seat was taken or the session changed, prepare a new proposal to review the next available session.
+
 ## Questions for staff
 
 An approved question plan appears to the people it asks under **Questions for you**. Answering is optional. Answers are shown to the manager without names, only after the questions close and only if at least three people answered. They are never used to rate anyone.
