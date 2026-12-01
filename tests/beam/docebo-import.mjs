@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
+import { harness } from './harness.mjs'
+
+const fixture = new URL('./fixtures/docebo-users-courses.csv', import.meta.url)
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
+
+async function ownerFor(h, name) {
+  assert.equal((await h.raw('/auth/bootstrap', { body: { token: h.vars.SETUP_TOKEN, displayName: name } })).status, 303)
+  const owner = await h.signIn(h.vars.OWNER_EMAIL)
+  assert.equal((await h.raw('/setup', { cookie: owner, form: new URLSearchParams({ confirm: 'yes' }) })).status, 303)
+  await h.api('business.configure', owner, { name, timezone: 'UTC' })
+  return owner
+}
+
+const post = (h, cookie, action, fields) => h.raw(`/app/import/${action}`, { cookie, form: new URLSearchParams(fields) })
+
+async function door(h, cookie, action, body, expected = 200, source = 'docebo') {
+  const response = await h.fetch(`/api/operator/import/${action}`, {
+    method: 'POST', headers: { cookie, origin: h.origin, 'content-type': 'application/json', 'X-Import-Source': source }, body: JSON.stringify(body),
+  })
+  const json = await response.json()
+  assert.equal(response.status, expected, `${action}: ${JSON.stringify(json).slice(0, 300)}`)
+  return json
+}
+
+async function upload(h, owner, bytes) {
+  const hash = sha256(bytes)
+  const { uploadId } = await door(h, owner, 'uploads', { name: 'docebo-users-courses.csv', bundleSha256: hash,
+    totalBytes: bytes.length, totalChunks: 1, index: 0, chunkSha256: hash, base64: bytes.toString('base64') })
+  return uploadId
+}
+
+export async function doceboImportCheck() {
+  const first = await harness()
+  try {
+    const owner = await ownerFor(first, 'Harbour Clinic')
+    const sam = await first.api('person.invite', owner, { email: 'sam@example.test', name: 'Sam Lee', roles: ['learner'] })
+    const lee = await first.api('person.invite', owner, { email: 'lee@example.test', name: 'Léa Park', roles: ['learner'] })
+    const samCookie = await first.signIn('sam@example.test', { requested: true })
+    const history = () => first.api('history', owner)
+
+    const page = await first.raw('/app/import', { cookie: owner })
+    assert.equal(page.status, 200)
+    assert.match(await page.text(), /Move in from Docebo/)
+
+    const bytes = await readFile(fixture)
+    const incomplete = await upload(first, owner, Buffer.from('Username,Email\nsam.lee,sam@example.test\n'))
+    const invalid = await door(first, owner, 'plan', { uploadId: incomplete })
+    assert.match(invalid.rejected[0].reason, /Missing Docebo columns: .*Course unique ID/)
+    assert.equal(invalid.summary.created, 0)
+    assert.equal((await post(first, owner, 'undo', { planId: invalid.planId })).status, 303)
+
+    const uploadId = await upload(first, owner, bytes)
+    await door(first, samCookie, 'plan', { uploadId }, 401)
+    await door(first, owner, 'plan', { uploadId }, 404, 'talentlms')
+    const review = await post(first, owner, 'preview', { uploadId })
+    assert.equal(review.status, 200)
+    const preview = await review.text()
+    for (const reason of ['Duplicate completion from CSV row 2', 'No Beam person', 'Missing work email', 'In progress',
+      'Missing or invalid completion date', 'conflicting work emails', 'Column count', 'CSV row 14']) assert.ok(preview.includes(reason), reason)
+    const plan = await door(first, owner, 'plan', { uploadId })
+    assert.equal(plan.bundleSha256, sha256(bytes))
+    assert.equal(plan.summary.created, 5)
+    assert.equal(plan.rejected.length, 11)
+    assert.deepEqual(await history(), [])
+
+    const fields = { planId: plan.planId, reviewedFingerprint: plan.fingerprint }
+    assert.equal((await post(first, owner, 'apply', fields)).status, 303)
+    const applied = await history()
+    assert.deepEqual(applied.map(row => [row.member, row.sourceCourse, row.completedOn, row.score]).sort(), [
+      [sam.id, 'C00381', '2025-03-14', '96'], [sam.id, 'C00381', '2025-03-14', '100'], [sam.id, 'C00385', '2025-02-11', '84'],
+      [lee.id, 'C00383', '2024-02-29', ''], [lee.id, 'C00384', '2024-02-29', '90'],
+    ].sort())
+    assert.ok(applied.every(row => row.kind === 'completion' && row.source === 'Docebo' && row.historical && row.mappedCourse === null))
+    assert.equal(applied.find(row => row.sourceCourse === 'C00381').sourceCourseName, 'Opening, locking and "all clear"')
+    assert.equal(applied.find(row => row.sourceCourse === 'C00383').name, 'Léa Park, 김')
+    const learner = await first.api('records/me', samCookie)
+    assert.equal(learner.history.length, 3)
+    assert.deepEqual(learner.completions, [])
+
+    const replay = await door(first, owner, 'plan', { uploadId: await upload(first, owner, bytes) })
+    assert.equal(replay.planId, plan.planId)
+    assert.equal((await post(first, owner, 'apply', fields)).status, 303)
+    assert.deepEqual(await history(), applied)
+
+    const other = await harness({ bindings: { OWNER_EMAIL: 'owner@coastside.example' } })
+    try {
+      const otherOwner = await ownerFor(other, 'Coastside Workshop')
+      const noor = await other.api('person.invite', otherOwner, { email: 'noor@coastside.example', name: 'Noor Ali', roles: ['learner'] })
+      await door(other, otherOwner, 'plan', { uploadId }, 404)
+      await door(other, otherOwner, 'apply', fields, 404)
+      const local = await door(other, otherOwner, 'plan', { uploadId: await upload(other, otherOwner, bytes) })
+      assert.equal(local.summary.created, 1)
+      await door(other, otherOwner, 'apply', { planId: local.planId, reviewedFingerprint: local.fingerprint })
+      assert.deepEqual((await other.api('history', otherOwner)).map(row => [row.member, row.email]), [[noor.id, 'noor@coastside.example']])
+      assert.deepEqual(await history(), applied)
+    } finally { await other.close() }
+
+    assert.equal((await post(first, owner, 'reconcile', { planId: plan.planId })).status, 200)
+    assert.equal((await post(first, owner, 'undo', { planId: plan.planId })).status, 303)
+    assert.deepEqual(await history(), [])
+  } finally { await first.close() }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await doceboImportCheck()
+  console.log('MOVE-003 Docebo CSV import passed')
+}

@@ -8,6 +8,7 @@ import { requireOwner, type Actor } from '../actor'
 import { all, insist, one } from '../core'
 import type { Input } from '../input'
 import { talentLmsSource, mappingVersion } from './source'
+import { doceboNamespace, doceboSource } from './docebo'
 import { historyTargets } from './target'
 import { legacyHistory, undoLegacyImport } from './legacy'
 import { sql, transact } from '../../modules/import-kit/src/door/store'
@@ -32,8 +33,11 @@ export function ownerPredicate(actor: Pick<Actor, 'sessionId' | 'id' | 'email'>)
 
 /** This is the only source allow-list, shared by both authorities. Each call
  * gets isolated parser/mapping state for its complete original bundle. */
-export const importSource = (env: Bindings, owner: string) => (name: string) =>
-  name === importNamespace ? talentLmsSource(env, owner) : null
+export const importSource = (env: Bindings, owner: string) => (name: string) => {
+  if (name === importNamespace) return talentLmsSource(env, owner)
+  if (name === doceboNamespace) return doceboSource(env)
+  return null
+}
 
 const notFound = () => Response.json({error: 'not_found'}, {status: 404, headers: {'cache-control': 'no-store'}})
 export async function beamImportDoor(request: Request, original: Bindings): Promise<Response | null> {
@@ -56,9 +60,10 @@ export async function beamImportDoor(request: Request, original: Bindings): Prom
         appOrigin: env.RER_OWNER_CLAIM_APP_ORIGIN ?? env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys}})(request)
   }
   if (request.headers.has('authorization')) return Response.json({error: 'owner_required'}, {status: 401})
-  const listed = await source(request.headers.get('X-Import-Source') ?? '')
+  const namespace = request.headers.get('X-Import-Source') ?? ''
+  const listed = await source(namespace)
   if (!listed) return Response.json({error: 'unknown_import_source'}, {status: 400})
-  return createImportOperatorHandler({...runtime, ...listed, namespace: importNamespace,
+  return createImportOperatorHandler({...runtime, ...listed, namespace,
     installationId: importInstallationId, appOrigin: env.AUTH_ORIGIN, ownerEmail: env.OWNER_EMAIL,
     async authorize(incoming) {
       // Beam's CSRF policy is the exact app Origin. Never trust a caller's

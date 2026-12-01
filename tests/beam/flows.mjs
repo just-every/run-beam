@@ -8,6 +8,7 @@ import { pdf, procedureV1, procedureV2 } from './fixtures.mjs'
 import { file, harness } from './harness.mjs'
 import { agentFlows } from './agent-flows.mjs'
 import { importFlows, importTrust } from './import-flows.mjs'
+import { doceboImportCheck } from './docebo-import.mjs'
 
 const trust = importTrust()
 const h = await harness({bindings: trust.bindings})
@@ -331,6 +332,7 @@ try {
   })
 
   await check('BEAM-15', async () => importFlows({h, people, ids, trust}))
+  await check('MOVE-003', doceboImportCheck)
 
   await check('AUTHOR-004', async () => {
     const course = await h.api('course.create', people.author, { title: 'Closing the clinic', summary: 'How we close.', reviewer: ids.reviewer })

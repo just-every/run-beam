@@ -5,7 +5,7 @@ import { insist } from '../core'
 
 export type Table = { name: string; rows: string[][] }
 
-export function readCsv(bytes: Uint8Array, name = 'csv'): Table {
+export function readCsv(bytes: Uint8Array, name = 'csv', { keepBlankRows = false } = {}): Table {
   let text: string
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { insist(false, 'csv_not_utf8') }
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1)
@@ -27,7 +27,7 @@ export function readCsv(bytes: Uint8Array, name = 'csv'): Table {
   insist(!quoted, 'csv_unterminated_quote')
   if (field !== '' || row.length) { row.push(field); rows.push(row) }
   insist(rows.length <= 100_000, 'csv_too_many_rows')
-  return { name, rows: rows.filter(cells => cells.some(cell => cell.trim() !== '')) }
+  return { name, rows: keepBlankRows ? rows : rows.filter(cells => cells.some(cell => cell.trim() !== '')) }
 }
 
 const UNZIPPED_LIMIT = 50_000_000

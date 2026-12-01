@@ -761,8 +761,8 @@ OPS-008 records its bounded implementation and remaining qualification below; it
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 20 | 0 | 0 | 20 |
-| Target and push further | 61 | 48 | 33 | 142 |
-| All | 81 | 48 | 33 | 162 |
+| Target and push further | 61 | 49 | 32 | 142 |
+| All | 81 | 49 | 32 | 162 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -888,7 +888,7 @@ OPS-008 records its bounded implementation and remaining qualification below; it
 | `CONNECT-016` | Offer permission-scoped MCP learning tools | target | done | `src/beam/mcp.ts`, `src/beam/app-credentials.ts`, `src/beam/ui/app-access.ts`, `migrations/core/0065_beam_mcp_grants.sql`, `tests/beam/agent-flows.mjs` (CONNECT-016) |  |
 | `MOVE-001` | Migrate the full TalentLMS learning estate | target | partial | `src/beam/movein/source.ts`, `src/beam/movein/door.ts`, `src/beam/movein/target.ts`, `src/beam/movein/talentlms.ts`, `tests/beam/fixtures.mjs`, `tests/beam/import-flows.mjs`, `tests/beam/flows.mjs` | Course-list CSV and course-report/timeline XLSX historical rows import; learners, unit-list and test-question conversion, content/assets, package playback and full estate mapping are absent and real-export validation remains owed. |
 | `MOVE-002` | Migrate Trainual subjects and training records | target | missing |  | Trainual PDF/report/API importer, subject reconstruction and reconciliation are absent. |
-| `MOVE-003` | Migrate Docebo courses and learning history | target | missing |  | Docebo report/API/package importer and branch/session mapping are absent. |
+| `MOVE-003` | Migrate Docebo courses and learning history | target | partial | `src/beam/movein/docebo.ts`, `tests/beam/docebo-import.mjs` | Users - Courses CSV imports matched, dated completions as Docebo history through the reviewed import door. Live export validation, native course mapping, other reports, API and package custody, and branch/session/portal mapping remain open. |
 | `MOVE-004` | Migrate iSpring Learn programs and results | target | missing |  | iSpring Learn importer, track mapping and report/package reconciliation are absent. |
 | `MOVE-005` | Migrate 360Learning collaborative programs | target | missing |  | 360Learning export/API importer and collaborative/path mapping are absent. |
 | `MOVE-006` | Migrate Sana learning and company-source programs | target | missing |  | Sana tenant export discovery, importer and assisted content reconstruction are absent; no universal Sana export format is assumed. |
