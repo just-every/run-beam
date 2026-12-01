@@ -12,6 +12,7 @@ import { BeamError, all, insist, one } from '../core'
 import type { Input } from '../input'
 import { talentLmsSource, mappingVersion } from './source'
 import { trainualSource } from './trainual'
+import { doceboMaxBytes, doceboNamespace, doceboSource } from './docebo'
 import { historyTargets } from './target'
 import { legacyHistory, undoLegacyImport } from './legacy'
 import { authorized, doorFence, erasures, loadSnapshot, planRow, sql, transact } from '../../modules/import-kit/src/door/store'
@@ -37,6 +38,16 @@ export function ownerPredicate(actor: Pick<Actor, 'sessionId' | 'id' | 'email'>)
 }
 
 const notFound = () => Response.json({error: 'not_found'}, {status: 404, headers: {'cache-control': 'no-store'}})
+async function discardErasedUpload(env: Bindings, namespace: string, digest: string) {
+  // The raw reader runs after Base verifies authority and the uploaded bytes.
+  const scope = 'installation_id=? AND namespace=? AND bundle_sha256=?'
+  const keys = [importInstallationId, namespace, digest]
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM ik_door_chunks WHERE upload_id IN (SELECT id FROM ik_door_uploads WHERE ${scope})`).bind(...keys),
+    env.DB.prepare(`DELETE FROM ik_door_uploads WHERE ${scope}`).bind(...keys),
+  ])
+}
+
 export async function beamImportDoor(request: Request, original: Bindings): Promise<Response | null> {
   const path = new URL(request.url).pathname
   if (!path.startsWith('/api/rer/import/') && !path.startsWith('/api/operator/import/')) return null
@@ -45,15 +56,8 @@ export async function beamImportDoor(request: Request, original: Bindings): Prom
     WHERE o.role='owner' AND o.status='active' AND lower(o.email)=?`, env.OWNER_EMAIL.toLowerCase())
   if (!owner) return notFound()
   let erasedUpload = false
-  const discardErasedUpload = async (digest: string) => {
-    // The raw reader runs after Base verifies authority and the uploaded bytes.
-    // Remove only the refused bytes in this installation and import namespace.
-    const scope = 'installation_id=? AND namespace=? AND bundle_sha256=?'
-    const keys = [importInstallationId, trainualNamespace, digest]
-    await env.DB.batch([
-      env.DB.prepare(`DELETE FROM ik_door_chunks WHERE upload_id IN (SELECT id FROM ik_door_uploads WHERE ${scope})`).bind(...keys),
-      env.DB.prepare(`DELETE FROM ik_door_uploads WHERE ${scope}`).bind(...keys),
-    ])
+  const discardErasedUploadFor = (namespace: string) => async (digest: string) => {
+    await discardErasedUpload(env, namespace, digest)
     erasedUpload = true
   }
   const result = async (response: Promise<Response | null>) => {
@@ -63,7 +67,8 @@ export async function beamImportDoor(request: Request, original: Bindings): Prom
   // Both authorities use this allow-list with request-local parser state.
   const source = (name: string) => {
     if (name === importNamespace) return talentLmsSource(env, owner.id)
-    if (name === trainualNamespace) return trainualSource(env, owner.id, discardErasedUpload)
+    if (name === trainualNamespace) return trainualSource(env, owner.id, discardErasedUploadFor(trainualNamespace))
+    if (name === doceboNamespace) return doceboSource(env, discardErasedUploadFor(doceboNamespace))
     return null
   }
   const runtime = {database: database(env), targets: historyTargets, ownerPrincipalId: owner.id,
@@ -82,7 +87,8 @@ export async function beamImportDoor(request: Request, original: Bindings): Prom
   const listed = await source(namespace)
   if (!listed) return Response.json({error: 'unknown_import_source'}, {status: 400})
   return result(createImportOperatorHandler({...runtime, ...listed, namespace,
-    limits: namespace === trainualNamespace ? {...runtime.limits, maxBytes: 10_000_000} : runtime.limits,
+    limits: {...runtime.limits, maxBytes: namespace === trainualNamespace ? 10_000_000
+      : namespace === doceboNamespace ? doceboMaxBytes : runtime.limits.maxBytes},
     installationId: importInstallationId, appOrigin: env.AUTH_ORIGIN, ownerEmail: env.OWNER_EMAIL,
     async authorize(incoming) {
       // Beam's CSRF policy is the exact app Origin. Never trust a caller's
@@ -114,6 +120,31 @@ export async function trainualReview(env: Bindings, actor: Actor, planId: string
   try {
     await authorized(context)
     const row = await planRow(context, planId)
+    insist(row.fingerprint === fingerprint, 'plan_custody_mismatch', 409)
+    const snapshot = await loadSnapshot(context, row)
+    await authorized(context)
+    return snapshot.plan.entries
+  } catch (error) {
+    if (error instanceof DoorError) throw new BeamError(error.code, error.status, error.details)
+    throw error
+  }
+}
+
+export async function doceboReviewEntries(env: Bindings, actor: Actor, id: string, fingerprint: string) {
+  requireOwner(actor)
+  const db = requestDatabase(database(env))
+  const epoch = await erasures(db, destination)
+  const owner = ownerPredicate(actor), fence = doorFence(importInstallationId, doceboNamespace, destination, epoch)
+  const context: DoorRequest = {
+    options: { ...doceboSource(env, digest => discardErasedUpload(env, doceboNamespace, digest)), ownerPrincipalId: actor.id, database: db, targets: historyTargets, destination },
+    authority: sql(`(${owner.sql}) AND (${fence.sql})`, ...owner.params ?? [], ...fence.params ?? []),
+    via: 'operator', epoch,
+    access: { action: 'plan', installationId: importInstallationId, namespace: doceboNamespace,
+      email: actor.email, maxBytes: doceboMaxBytes, maxChunks: 1024, maxRecords: 100_000 },
+  }
+  try {
+    await authorized(context)
+    const row = await planRow(context, id)
     insist(row.fingerprint === fingerprint, 'plan_custody_mismatch', 409)
     const snapshot = await loadSnapshot(context, row)
     await authorized(context)

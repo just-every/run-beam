@@ -1,0 +1,18 @@
+Username,User unique ID,Email,Full name,Course title,Course unique ID,Course enrollment status,Completion date,Final score
+sam.lee,U00142,SAM@example.test,Sam Lee,"Opening, locking and ""all clear""",C00381,Completed,2025-03-14 09:32:06,96
+sam.lee,U00142,sam@example.test,Sam Lee,"Opening, locking and ""all clear""",C00381,Completed,2025-03-14T09:32:06.000Z,96
+sam.lee,U00142,sam@example.test,Sam Lee,"Opening, locking and ""all clear""",C00381,Completed,2025-03-14 15:40:02,100
+sam.lee,U00142,sam@example.test,Sam Lee,Handover checklist,C00385,Completed,2025-02-11,84
+lee.park,U00173,lee@example.test,"Léa Park, 김",Hazard review,C00383,Completed,2024-02-29 17:15:00,
+lee.park,U00173,lee@example.test,"Léa Park, 김",Hazard review,C00384,Completed,2024-02-29 17:15:00,90
+noor.ali,U00809,noor@coastside.example,Noor Ali,Hazard review,C00383,Completed,2025-04-04 12:10:01,93
+sam.lee,U00142,sam@example.test,Sam Lee,Incident review,C00389,Completed,2025-02-29 09:30:00,92
+lee.park,U00173,lee@example.test,Léa Park,Handover checklist,C00385,In progress,2025-04-04 11:59:00,38
+leaver01,U00284,,Former employee,Hazard review,C00383,Completed,2025-04-06 13:30:12,85
+sam.lee,U00142,sam@example.test,Sam Lee,Supervisor sign-off,C00391,,2025-04-06 14:33:12,
+
+lee.park,U00173,lee@example.test,Léa Park,Supervisor sign-off,C00391,Completed,,88
+older.profile,U00602,older@example.test,Older Profile,Emergency callout,C00397,Completed,2025-04-16 09:30:00,91
+older.profile,U00602,newer@example.test,Older Profile,Emergency callout,C00397,Completed,2025-04-17 09:30:00,92
+lee.park,U00173,lee@example.test,Léa Park,Hazard review,,Completed,2025-04-05 08:20:00,82
+lee.park,U00173,lee@example.test,Léa Park,Short row,C00404,Completed

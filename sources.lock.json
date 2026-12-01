@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "bc2fb7d4b6fadb23a788156d0ef60d2fb49eb3d0cfd9a288a65008b8102df9f7",
+      "sha256": "d313de075ba6b7bf42fec13fe20e8949da49424aad12dc43110fef2e02f3c31c",
       "executable": false
     },
     "DEMO.md": {
@@ -419,7 +419,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "02708967a365ccd72620b91525ec83741c1d878c7ea2b1264ef5cc7b2b03f5f1",
+      "sha256": "c08fe5206223f122e34c4dfc9b81605f2cd7774d6166c756d633648779995b92",
       "executable": false
     },
     "docs/people.md": {
@@ -2699,15 +2699,19 @@
       "executable": false
     },
     "src/beam/movein/browser.ts": {
-      "sha256": "c7e2005ee1fed15f66954d251406b0bf771d1e21d8ba0c4aba686c538f559962",
+      "sha256": "6903ba4983efe8fc3ac8c5623a4a95c407132fd9894de48223349cf733a6f1db",
       "executable": false
     },
     "src/beam/movein/client.ts": {
-      "sha256": "d86e4dd9ecdf6a270b9e077ef03155ef5a4be1e62e66dd291a507d2d922d5765",
+      "sha256": "e6d1c1124b1c82a58f9c8164b5fa96266043a1e3516aa4ece63c8e6dcdec5264",
+      "executable": false
+    },
+    "src/beam/movein/docebo.ts": {
+      "sha256": "dc9011d0951f8dda3b65f6dc41fe56324cfd12700b49b116b99f47934fc6ea94",
       "executable": false
     },
     "src/beam/movein/door.ts": {
-      "sha256": "429a1ceebcc710f5ab3ce936aba5fb5d34084ff1fac8d29b99ce8d43447b4475",
+      "sha256": "0ba0a9ed2f0e54e7431833951a293748b57e14ec2fec400c319182af43396ff5",
       "executable": false
     },
     "src/beam/movein/identity.ts": {
@@ -3290,8 +3294,12 @@
       "sha256": "45eff9d9d20038c2c545c94df09d456188b47b4bc294013893acc9b81c4f3f29",
       "executable": false
     },
+    "src/beam/ui/movein-docebo.ts": {
+      "sha256": "29b47e008e905d0e2d117f162e97ba3bc965910d172af0947a599be5f93b5727",
+      "executable": false
+    },
     "src/beam/ui/movein.ts": {
-      "sha256": "32fc8f34fd31b746b316ee41105f30064df090744b2c53e7ca5411a14fc9a751",
+      "sha256": "1e2db6bb22df588f30b7abe8d70fb5997f498fa0e06e3a4b795b4621a799ea71",
       "executable": false
     },
     "src/beam/ui/notifications.ts": {
@@ -5771,7 +5779,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "f2e768292d808998d100bb448051c5d172bb70030847a13a77d1ca9fc41e6ac5",
+      "sha256": "c8d52364ecb0a5cd38408aead48da36590fca01999d30ff7708858e001d62012",
       "executable": false
     },
     "tests/beam/access-browser.mjs": {
@@ -5796,6 +5804,10 @@
     },
     "tests/beam/dev-personas.mjs": {
       "sha256": "e182683b23f2323e94693bf02d08f19fa5b006b4e33ff9b57ae1a312b765380d",
+      "executable": false
+    },
+    "tests/beam/docebo-import.mjs": {
+      "sha256": "0c25849e8dca719322b64d5eb196792f1386802a9dfc70d9b8296a6ee381b8c0",
       "executable": false
     },
     "tests/beam/door/course-fixture.mjs": {
@@ -5854,6 +5866,10 @@
       "sha256": "12871be8ff911d8f96aa34da7d4395796a01329d5cc12caa42d2ed5e94148c9b",
       "executable": false
     },
+    "tests/beam/fixtures/docebo-users-courses.csv": {
+      "sha256": "d2150347eb26b073d03e55adb82dd9351f97680b6acc71c870a68d51f4c17635",
+      "executable": false
+    },
     "tests/beam/fixtures/synthetic-beam-scan.pdf": {
       "sha256": "4e4b05c2042dbdfb894fe04697b46ddc2a6d72c2d17fc820bd1d361df2b5fb4a",
       "executable": false
@@ -5867,7 +5883,7 @@
       "executable": false
     },
     "tests/beam/flows.mjs": {
-      "sha256": "ceedbc369ffbbdacf67a4a8d4cdbd68349e689db45e3f384107c75e57ac19d9a",
+      "sha256": "44f92b077bf10b4e9c397cd0110da688c759e4fc4047e722f2923bb1a7b182c3",
       "executable": false
     },
     "tests/beam/form-result.mjs": {

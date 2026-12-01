@@ -4,13 +4,16 @@ import { requireOwner, type Actor } from '../actor'
 import { listCourses } from '../courses'
 import { BeamError, insist } from '../core'
 import type { Input } from '../input'
-import { importJobs, importNamespace, importSettings, legacyUndo, trainualNamespace, trainualReview } from '../movein/door'
+import { doceboReviewEntries, importJobs, importNamespace, importSettings, legacyUndo, trainualNamespace, trainualReview } from '../movein/door'
+import { doceboNamespace } from '../movein/docebo'
 import { operatorCall } from '../movein/client'
 import { importedHistory } from '../movein/talentlms'
 import type { TrainualReportRow } from '../movein/trainual'
 import { business, memberNames } from '../people'
 import { formatDay, usZone } from '../time'
 import { backLink, card, count, field, fileField, form, h, hidden, page, select, when } from './html'
+
+import { doceboImportForm, doceboMatchPreview } from './movein-docebo'
 
 const JOB_STATES: Record<string, string> = {rolling_back: 'Undoing unfinished import', queued: 'Waiting to apply', applying: 'Applying', completed: 'Applied', failed: 'Stopped before finishing', undoing: 'Undoing', undone: 'Undone', rolled_back: 'Rolled back'}
 const DATE_FORMATS = [{value: 'DMY', label: 'Day/month/year (31/12/2025)'}, {value: 'MDY', label: 'Month/day/year (12/31/2025)'}, {value: 'YMD', label: 'Year-month-day (2025-12-31)'}]
@@ -20,7 +23,7 @@ const progressRedirect = () => new Response(null, {status: 303, headers: {locati
 const sourceField = (source: string) => hidden('source', source)
 const selectedSource = (input: Input) => {
   const source = input.text('source', {optional: true, max: 20}) || importNamespace
-  insist(source === importNamespace || source === trainualNamespace, 'unknown_import_source', 400)
+  insist(source === importNamespace || source === trainualNamespace || source === doceboNamespace, 'unknown_import_source', 400)
   return source
 }
 const planFields = (job: {planId: string; fingerprint: string; namespace: string}) =>
@@ -65,6 +68,7 @@ export async function importPage(env: Bindings, actor: Actor, url: URL) {
   const body = h`<h1>Move in</h1><p class="lede">Bring training history into Beam. Preview each import before applying it. Imported completions remain linked to their source and separate from current assignments.</p>
 <section class="card settings"><h2>Move in from TalentLMS</h2><form method="post" action="/app/import/preview" data-import-upload="${importNamespace}">${sourceField(importNamespace)}${fileField('Course list (.csv)', 'courseList', {required: true, accept: '.csv'})}${uploads}${select('Dates in these files', 'dateFormat', usZone(zone) ? US_FIRST : DATE_FORMATS, usZone(zone) ? 'MDY' : 'DMY')}<label><input type="checkbox" name="catchup" value="true"> Update the previous TalentLMS import with this export</label><button type="submit">Preview import</button>${uploadStatus}</form></section>
 <section class="card settings"><h2>Move in from Trainual</h2><p>In Trainual, open Reports → Content report, choose a subject, then select By user → Download .csv.</p><form method="post" action="/app/import/preview" data-import-upload="${trainualNamespace}">${sourceField(trainualNamespace)}${fileField('Trainual By user report (.csv)', 'trainualReport', {required: true, accept: '.csv'})}<label><input type="checkbox" name="catchup" value="true"> Add a new report to the previous Trainual import</label><button type="submit">Preview Trainual import</button>${uploadStatus}</form></section>
+${doceboImportForm()}
 ${card('Imports', jobs.length ? h`<ul class="rows">${jobs.map(job => h`<li class="row"><span class="row-text"><span class="row-title">Imported ${when(job.appliedAt, zone)}</span><span class="row-meta">${JOB_STATES[job.state] ?? job.state} · ${count(job.effects)} source records · ${job.namespace === trainualNamespace ? h`Trainual · ` : ''}${job.caption}${job.failureCode ? h` · ${job.failureCode}` : ''}${job.retained.length ? h` · ${count(job.retained.length)} kept after later review` : ''}</span>${!job.legacy && ['queued', 'applying'].includes(job.state) ? doorForm('apply', planFields(job), 'Continue reviewed import') : ''}${job.legacy ? (!['undone', 'rolled_back'].includes(job.state) ? doorForm('undo', [hidden('legacyJobId', job.id)], ['undoing', 'rolling_back'].includes(job.state) ? 'Continue undo' : 'Undo legacy import') : '') : (['completed', 'failed', 'undoing'].includes(job.state) ? doorForm('undo', [sourceField(job.namespace), hidden('planId', job.planId)], job.state === 'undoing' ? 'Continue undo' : 'Undo this import') : '')}${!job.legacy && job.state === 'completed' ? doorForm('reconcile', [sourceField(job.namespace), hidden('planId', job.planId)], 'Check native records') : ''}</span></li>`)}</ul>` : h`<p class="muted">No imports yet.</p>`)}
 ${card('Business imports', h`<p>Business grants are ${settings.enabled ? 'enabled' : 'disabled'}. Your own imports and undo remain available.</p>${form('import.settings', '/app/import', [hidden('enabled', settings.enabled ? 'false' : 'true')], settings.enabled ? 'Disable Business imports' : 'Enable Business imports', {secondary: true})}${form('import.settings', '/app/import', [hidden('enabled', settings.enabled ? 'true' : 'false'), field('Key ID to revoke permanently', 'revokeKey')], 'Revoke key', {secondary: true})}<p class="muted">Revoked keys stay revoked when imports are enabled again.${!settings.configured ? ' A trusted Business key ring has not been configured.' : ''}</p><p>Revoked keys: ${settings.revokedKeys.join(', ') || 'none'}.</p>`)}
 ${card('Imported history', h`<ul class="rows">${history.filter(row => row.kind === 'completion').map(row => h`<li class="row"><span class="row-text"><span class="row-title">${row.name || row.email} — ${row.sourceCourseName}</span><span class="row-meta">completed ${formatDay(row.completedOn)} <span class="tag">${row.source} history</span>${row.member ? '' : h` <span class="tag">no matching person</span>`}${row.accepted ? h` <span class="tag">reviewed by ${names.get(row.accepted.by)}</span>` : ''}</span>${row.accepted ? '' : form('history.accept', '/app/import', [hidden('history', row.id), field('Review note', 'note')], 'Mark reviewed', {secondary: true})}</span></li>`)}</ul>${history.length ? '' : h`<p class="muted">Nothing imported.</p>`}`)}`
@@ -75,12 +79,12 @@ ${card('Imported history', h`<ul class="rows">${history.filter(row => row.kind =
 
 export async function previewPage(env: Bindings, actor: Actor, input: Input, url: URL, request: Request) {
   requireOwner(actor)
-  const source = selectedSource(input)
+  const requestedSource = selectedSource(input)
   let preview: Awaited<ReturnType<typeof operatorCall>>
   try {
-    preview = await operatorCall(env, request, 'plan', {uploadId: input.text('uploadId', {max: 100}), ...(input.flag('catchup') ? {catchup: true} : {})}, source)
+    preview = await operatorCall(env, request, 'plan', {uploadId: input.text('uploadId', {max: 100}), ...(input.flag('catchup') ? {catchup: true} : {})})
   } catch (error) {
-    if (source !== trainualNamespace || !(error instanceof BeamError) || !['source_raw_reader_failed', 'source_erased'].includes(error.code)) throw error
+    if (requestedSource !== trainualNamespace || !(error instanceof BeamError) || !['source_raw_reader_failed', 'source_erased'].includes(error.code)) throw error
     const guidance = error.code === 'source_erased'
       ? 'Beam removed this upload because it contains an erased identity. Exclude that person from the Trainual report before uploading again.'
       : 'Upload the original UTF-8 CSV from Reports → Content report → By user. The header must include subject title, user email, completion score and date completed.'
@@ -88,13 +92,18 @@ export async function previewPage(env: Bindings, actor: Actor, input: Input, url
       ${backLink('/app/import', 'Move in')}<h1>Trainual report could not be read</h1>
       <p>${guidance}</p>`, {status: error.status, current: '/app/import', url})
   }
+  const source = preview.namespace
+  const docebo = source === doceboNamespace
+    ? doceboMatchPreview(await doceboReviewEntries(env, actor, preview.planId, preview.fingerprint), await memberNames(env))
+    : ''
   const trainual = source === trainualNamespace ? await trainualPreview(env, actor, preview.planId, preview.fingerprint) : null
   const summary = trainual ? {...preview.summary, 'Unmatched people rows': trainual.unmatched} : preview.summary
   const body = h`${backLink('/app/import', 'Move in')}<h1>Import preview</h1><p class="subtitle"><mark class="hl">No native records have been written. Original files and this plan are retained for review.</mark></p>
 ${card('Summary', counts(summary))}
+${docebo}
 ${trainual?.details ?? h`
 ${card('Differences', h`<dl>${Object.entries(preview.differences as Record<string, string[]>).map(([key, values]) => h`<dt>${label(key)}</dt><dd>${values.length}${values.length ? h`<ul>${values.map(value => h`<li class="import-records">${value}</li>`)}</ul>` : ''}</dd>`)}</dl>`)}
-${card('Gaps', h`<p>Progress, duplicate completions and non-completion timeline events remain explained omissions. Unmatched people remain unresolved history. Certificate files and course content move separately. Courses without reports carry no completions.</p>`)}`}
+${card('Gaps', h`<p>${docebo ? 'The Docebo report imports matched, dated completions. The preview lists excluded enrollments and columns kept only in the original. Course materials, certificates and Beam course mappings are outside this import.' : 'Progress, duplicate completions and non-completion timeline events remain explained omissions. Unmatched people remain unresolved history. Certificate files and course content move separately. Courses without reports carry no completions.'}</p>`)}`}
 ${!trainual || preview.diagnostics.length ? card('Rejections and diagnostics', h`<ul>${!trainual ? preview.rejected.map((row: any) => h`<li class="import-records">${row.sourceId}: ${row.reason}</li>`) : ''}${preview.diagnostics.map((row: any) => h`<li class="import-records">${row.severity}: ${row.message}${row.location?.pointer ? h` · ${row.location.pointer}` : ''}</li>`)}</ul>${!preview.rejected.length && !preview.diagnostics.length ? h`<p>No rejected rows or parser diagnostics.</p>` : ''}`) : ''}
 ${card('2. Apply', h`<p>Review the counts, rejections and differences above. Apply uses exactly this retained plan and fingerprint.</p>${doorForm('apply', [sourceField(source), hidden('planId', preview.planId), hidden('reviewedFingerprint', preview.fingerprint)], 'Apply reviewed import')}${doorForm('undo', [sourceField(source), hidden('planId', preview.planId)], 'Discard this plan')}`)}`
   return page('Import preview', actor, body, {current: '/app/import', url})
@@ -111,7 +120,7 @@ export async function importProgressPage(env: Bindings, actor: Actor, input: Inp
   }
   const planId = input.text('planId', {max: 100})
   const reviewedFingerprint = action === 'apply' ? input.text('reviewedFingerprint', {max: 64}) : undefined
-  const result = await operatorCall(env, request, action, {planId, ...(reviewedFingerprint ? {reviewedFingerprint} : {})}, selectedSource(input))
+  const result = await operatorCall(env, request, action, {planId, ...(reviewedFingerprint ? {reviewedFingerprint} : {})})
   // The imports list reads the retained job state and offers Continue for a
   // bounded job. Reloading it must never replay apply or undo.
   if (action !== 'reconcile') return progressRedirect()

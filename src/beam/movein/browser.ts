@@ -46,7 +46,7 @@ for (const form of document.querySelectorAll('[data-import-upload]')) form.addEv
     }))};
   };
   try {
-    const {filename, bytes} = source === 'trainual' ? await original('trainualReport') : await talentLms();
+    const {filename, bytes} = source === 'talentlms' ? await talentLms() : await original(source + 'Report');
     const bundleSha256 = await hash(bytes), totalChunks = Math.ceil(bytes.length / 65536);
     let uploadId;
     for (let index = 0; index < totalChunks; index++) {
