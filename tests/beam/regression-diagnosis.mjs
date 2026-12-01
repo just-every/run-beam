@@ -48,6 +48,16 @@ async function diagnosisQuizEvidence({ api, h, ids, cookies, course, publish, ne
  const revision = await nextRevision(c)
  await publish(revision)
  const submit = await Promise.all([0, 1, 2, 3].map(assign))
+ const windowFields = (day, jobRole = 'Dock operator') => ({
+  purpose: 'diagnosis', jobRole, metric: 'Dock errors', unit: 'errors', from: day, to: day,
+ })
+ const windowCsv = day => 'Employee ID,Date,Value\n' + members.map((_, i) => `DOCK-${i},${day},2`).join('\n')
+ const importWindow = async (day, jobRole, exactRevision) => (await api('manager', 'outcome.import', {
+  ...windowFields(day, jobRole), course: c.id, ...(exactRevision ? { revision: exactRevision } : {}), csv: windowCsv(day),
+ })).id
+ const read = id => api('reviewer', `diagnosis-imports/${id}`)
+ const quizValues = ({ quizEvidence: q }) => [q.signal, q.learners, q.meanPercent]
+
  await (await submit[0]()).grade(0)
  const first = await submit[1]()
  await first.grade(3)
@@ -57,18 +67,16 @@ async function diagnosisQuizEvidence({ api, h, ids, cookies, course, publish, ne
  const second = await submit[2]()
  await second.grade(1)
  const pending = await submit[3]()
+ const beforeGrading = await importWindow('2030-02-02')
+ const initialQuiz = quizValues(await read(beforeGrading))
+ assert.deepEqual(initialQuiz, ['available', 3, 50])
  // Midnight in Chicago is 06:00 UTC. Neither a submission nor a grading at that instant is prior evidence.
  await h.setClock(Date.parse('2030-02-01T06:00:00Z'))
  await pending.grade(3)
  const late = await submit[0]()
  await late.grade(3)
-
- const importWindow = async (day, jobRole = 'Dock operator') => (await api('manager', 'outcome.import', {
-  purpose: 'diagnosis', course: c.id, jobRole, metric: 'Dock errors', unit: 'errors', from: day, to: day,
-  csv: 'Employee ID,Date,Value\n' + members.map((_, i) => `DOCK-${i},${day},2`).join('\n'),
- })).id
- const read = id => api('reviewer', `diagnosis-imports/${id}`)
- const quizValues = ({ quizEvidence: q }) => [q.signal, q.learners, q.meanPercent]
+ await (await submit[2]()).grade(1) // A new attempt with the same score does not add a difference.
+ assert.deepEqual(quizValues(await read(beforeGrading)), initialQuiz, 'post-import grading cannot add a score to a receipt')
  const page = async id => {
   const response = await h.raw(`/app/diagnoses?import=${id}`, { cookie: cookies.reviewer })
   assert.equal(response.status, 200)
@@ -97,12 +105,38 @@ async function diagnosisQuizEvidence({ api, h, ids, cookies, course, publish, ne
  assert.deepEqual(quizValues(await agentRead(incident)), quizValues(comparison))
  assert.deepEqual(quizValues(await agentRead(earlier)), ['privacy_bound', null, null])
 
+ // A manager can investigate an incident after a new procedure has been published.
+ await edit('course.lesson', { title: 'New procedure', body: 'Use the new dock sensor.', sources: [] })
+ const replacement = await nextRevision(c)
+ await publish(replacement)
+ await h.setClock(Date.parse('2030-02-01T06:03:00Z'))
+ const day = '2030-02-01'
+ const form = await h.raw('/app/diagnoses', { cookie: cookies.manager })
+ assert.equal(form.status, 200)
+ assert.ok((await form.text()).includes(`<option value="${revision}">`), 'the superseded revision is in the import form')
+ const filename = 'historical-dock-errors.csv'
+ const target = await h.submit('outcome.import', cookies.manager, {
+  ...windowFields(day), revision, file: new File([windowCsv(day)], filename, { type: 'text/csv' }),
+ }, '/app/diagnoses')
+ assert.equal(target.searchParams.get('error'), null)
+ const receipts = await h.raw(target.pathname + target.search, { cookie: cookies.manager })
+ const historicalId = (await receipts.text()).match(/href="\/app\/diagnoses\?import=([\w-]+)">Dock errors · historical-dock-errors\.csv/)?.[1]
+ assert.ok(historicalId)
+ const historical = await read(historicalId)
+ assert.equal(historical.basis.revision, revision)
+ assert.deepEqual(quizValues(historical), quizValues(comparison))
+ assert.deepEqual(historical.procedure, comparison.procedure)
+ assert.deepEqual(quizValues(await agentRead(historicalId)), quizValues(comparison))
+ await api('learner', `diagnosis-imports/${historicalId}`, undefined, 403)
+ const inReview = await nextRevision(c)
+ await api('manager', 'outcome.import', { ...windowFields(day), revision: inReview, csv: windowCsv(day) }, 409)
+
  // A second window changes only two people's scores. Publishing both means would expose their combined change.
- await h.setClock(Date.parse('2030-02-01T06:02:00Z'))
- const nearby = await importWindow('2030-02-02')
+ await h.setClock(Date.parse('2030-02-01T06:04:00Z'))
+ const nearby = await importWindow('2030-02-02', 'Dock operator', revision)
  assert.deepEqual(quizValues(await read(nearby)), ['privacy_bound', null, null])
  for (const member of members.slice(0, 2)) await api('owner', 'person.directory', { member, jobRole: 'Small dock cohort' })
- const small = await importWindow('2030-02-01', 'Small dock cohort')
+ const small = await importWindow('2030-02-01', 'Small dock cohort', revision)
  assert.deepEqual(quizValues(await read(small)), ['privacy_bound', null, null])
  assert.doesNotMatch(await page(small), /(?:50|62\.5)%/)
 }

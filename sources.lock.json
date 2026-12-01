@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "16f51a14a7e99f63f6a3675e6ccb3ac2a4c8035ee490e4ad69bf9cfdd3fc2bc3",
+      "sha256": "092be5f2a9dbd9b0c9cf689c29b6c686a94f02206c9bab5148fd2f8caebc2f3c",
       "executable": false
     },
     "DEMO.md": {
@@ -2423,11 +2423,11 @@
       "executable": false
     },
     "src/beam/diagnosis-comparison.ts": {
-      "sha256": "c18f7607436f166391e0b5489ecf7d7d87c12cd3bdad6c1f6d115a7f0432871b",
+      "sha256": "7b630ac1dcc0b46be83061c742e8306aa83d7d3c93d47086c31cec47f3658fc8",
       "executable": false
     },
     "src/beam/diagnosis-evidence.ts": {
-      "sha256": "e8e82acd823aab06b1d725ee446a876b80be47c630f4f2751b0dc8df6876bd95",
+      "sha256": "a7ba03932184ecc173e7e3702b636c1dd0a17fe0ceeb551cde0269a344adffb2",
       "executable": false
     },
     "src/beam/diff.ts": {
@@ -3151,7 +3151,7 @@
       "executable": false
     },
     "src/beam/ui/diagnoses.ts": {
-      "sha256": "78036025ef7238baa6f5fa8b62a7301975d4155f44e92158a88a5ccd6031459a",
+      "sha256": "ef30ff48df614f4a5c2630dabfc83f1ad3fde00c7dccc5204da48388cb2be6b2",
       "executable": false
     },
     "src/beam/ui/directory.ts": {
@@ -3183,7 +3183,7 @@
       "executable": false
     },
     "src/beam/ui/errors.ts": {
-      "sha256": "50ee7e1d8448191eb1f638ed106bdae3107c3d02a318499cc76c5f3323c11b7c",
+      "sha256": "b02c67a2f94b9a8095c30794a00f6b03e518e10e4c08f654e7102f282c43e2d0",
       "executable": false
     },
     "src/beam/ui/evidence.ts": {
@@ -6087,7 +6087,7 @@
       "executable": false
     },
     "tests/beam/regression-diagnosis.mjs": {
-      "sha256": "f5f1552bcc7de55bce17761694aa765231a78bfa5a22635c79fe79fed1fd8ad1",
+      "sha256": "38001cbd69e2b13387fbcf88e9e7117dd84c9afbe0fc607ce0ab24dc28550262",
       "executable": false
     },
     "tests/beam/regression-directory.mjs": {

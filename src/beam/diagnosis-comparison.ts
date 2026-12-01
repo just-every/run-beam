@@ -10,7 +10,7 @@ const round = (n: number) => Math.round(n * 100) / 100
 const difference = (a: string[], b: string[]) => a.filter(id => !b.includes(id)).length + b.filter(id => !a.includes(id)).length
 
 type QuizScope = { id: string; from_day: string; timezone: string; imported_at: number; cohort_json: string }
-type QuizScore = { scope: string; member: string; attempt: string; percent: number }
+type QuizScore = { scope: string; member: string; percent: number }
 const quizRule = 'Mean of each scored learner’s latest finalized quiz percentage on this revision, before the window and available at import.'
 
 async function quizEvidence(env: Bindings, revision: string, current: QuizScope, earlier: QuizScope[], hidden: boolean) {
@@ -21,7 +21,7 @@ async function quizEvidence(env: Bindings, revision: string, current: QuizScope,
   SELECT value ->> 'id' AS id, value -> 'cohort' AS cohort, value ->> 'start' AS start, value ->> 'importedAt' AS importedAt
   FROM json_each(?)
  ), ranked AS (
-  SELECT s.id AS scope, a.learner_id AS member, t.id AS attempt, 100.0 * t.score / t.max_score AS percent,
+  SELECT s.id AS scope, a.learner_id AS member, 100.0 * t.score / t.max_score AS percent,
    ROW_NUMBER() OVER (PARTITION BY s.id, a.learner_id ORDER BY t.submitted_at DESC, t.rowid DESC) AS latest
   FROM beam_assessment_revisions r
   JOIN beam_attempts t ON t.assessment_revision_id = r.id
@@ -34,25 +34,25 @@ async function quizEvidence(env: Bindings, revision: string, current: QuizScope,
    AND (t.close_reason IS NOT 'expired' OR EXISTS (
     SELECT 1 FROM beam_audit e WHERE e.action = 'quiz.expire' AND e.subject = t.id AND e.at < s.start AND e.at <= s.importedAt
    ))
- ) SELECT scope, member, attempt, percent FROM ranked WHERE latest = 1`, JSON.stringify(scopes), revision)
- const byScope = new Map<string, Map<string, QuizScore>>()
- for (const score of scores) {
-  const sample = byScope.get(score.scope) ?? new Map<string, QuizScore>()
-  sample.set(score.member, score)
-  byScope.set(score.scope, sample)
+ ) SELECT scope, member, percent FROM ranked WHERE latest = 1`, JSON.stringify(scopes), revision)
+ const byScope = new Map<string, Map<string, number>>()
+ for (const { scope, member, percent } of scores) {
+  const sample = byScope.get(scope) ?? new Map<string, number>()
+  sample.set(member, percent)
+  byScope.set(scope, sample)
  }
  const sample = byScope.get(current.id)
  if (!sample) return unavailable('missing')
  if (sample.size < 3) return unavailable('privacy_bound')
- // Changing the window can isolate a person's retry even when cohort membership is identical.
+ // A retake with the same score contributes nothing to the difference between means.
  for (const scope of earlier) {
   const prior = byScope.get(scope.id)
   if (!prior || prior.size < 3) continue
-  const changes = [...sample].filter(([member, score]) => prior.get(member)?.attempt !== score.attempt).length
+  const changes = [...sample].filter(([member, percent]) => prior.get(member) !== percent).length
    + [...prior.keys()].filter(member => !sample.has(member)).length
   if (changes > 0 && changes < 3) return unavailable('privacy_bound')
  }
- return { signal: 'available' as const, learners: sample.size, meanPercent: round([...sample.values()].reduce((sum, score) => sum + score.percent, 0) / sample.size), rule: quizRule }
+ return { signal: 'available' as const, learners: sample.size, meanPercent: round([...sample.values()].reduce((sum, percent) => sum + percent, 0) / sample.size), rule: quizRule }
 }
 
 export async function compareErrors(env: Bindings, actor: Actor, id: string, url?: URL) {

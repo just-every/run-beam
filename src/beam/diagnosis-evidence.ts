@@ -19,8 +19,13 @@ export async function diagnosisImport(env: Bindings, actor: Actor, id: string) {
 export async function importErrors(env: Bindings, actor: Actor, input: Input) {
  insist(isManager(actor), 'forbidden', 403)
  insist(!actor.agent, 'human_import_required', 403)
- const course = await one(env, 'SELECT id, published_revision_id, reviewer_id FROM beam_courses WHERE id = ?', input.text('course'))
- insist(course?.published_revision_id, 'course_not_published', 409)
+ const requestedRevision = input.text('revision', { optional: true })
+ const courseId = input.text('course', { optional: !!requestedRevision })
+ const course = requestedRevision
+  ? await one(env, `SELECT c.id, r.id AS revision, c.reviewer_id FROM beam_course_revisions r
+    JOIN beam_courses c ON c.id = r.course_id WHERE r.id = ? AND r.state IN ('published', 'superseded')`, requestedRevision)
+  : await one(env, 'SELECT id, published_revision_id AS revision, reviewer_id FROM beam_courses WHERE id = ?', courseId)
+ insist(course?.revision && (!courseId || course.id === courseId), requestedRevision ? 'diagnosis_revision_unavailable' : 'course_not_published', 409)
  const role = input.text('jobRole', { max: 120 }), metric = input.text('metric', { max: 160 }), unit = input.text('unit', { max: 40 })
  const from = input.text('from', { max: 10 }), to = input.text('to', { max: 10 })
  insist(validDay(from) && validDay(to) && from <= to, 'invalid_period')
@@ -35,7 +40,7 @@ export async function importErrors(env: Bindings, actor: Actor, input: Input) {
  }
  const cohort = members.map(m => m.id as string)
  insist(cohort.length, 'empty_managed_cohort')
- const trained = (await all(env, 'SELECT DISTINCT learner_id FROM beam_completions WHERE course_revision_id = ? AND completed_at < ? AND (expires_at IS NULL OR expires_at > ?)', course.published_revision_id, start, start)).map(row => row.learner_id).filter(id => cohort.includes(id))
+ const trained = (await all(env, 'SELECT DISTINCT learner_id FROM beam_completions WHERE course_revision_id = ? AND completed_at < ? AND (expires_at IS NULL OR expires_at > ?)', course.revision, start, start)).map(row => row.learner_id).filter(id => cohort.includes(id))
  const planId = input.text('questionPlan', { optional: true })
  if (planId) {
   const plan = await one(env, 'SELECT approved_by FROM beam_question_plans WHERE id = ?', planId)
@@ -66,7 +71,7 @@ export async function importErrors(env: Bindings, actor: Actor, input: Input) {
   statements.push(stmt(env, 'INSERT INTO beam_diagnosis_observations (import_id, member, on_day, value, line, record_id) VALUES (?, ?, ?, ?, ?, ?)', id, member, on, raw ? Number(raw) : null, line, record))
  }
  const at = now(), filename = file?.filename ?? (records ? 'api-records.json' : 'inline.csv')
- await commit(env, [stmt(env, 'INSERT INTO beam_diagnosis_imports (id, course, revision, job_role, metric, unit, from_day, to_day, timezone, actor, reviewer, imported_at, filename, row_count, kept, refused_json, cohort_json, trained_json, question_plan, feed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, course.id, course.published_revision_id, role, metric, unit, from, to, business.timezone, actor.id, course.reviewer_id, at, filename, rows, kept, JSON.stringify(refused), JSON.stringify(cohort), JSON.stringify(trained), planId || null, feedId || null), ...statements], { actor, action: 'diagnosis.import', subject: id, detail: { filename, rows, kept, refused: refused.length } })
+ await commit(env, [stmt(env, 'INSERT INTO beam_diagnosis_imports (id, course, revision, job_role, metric, unit, from_day, to_day, timezone, actor, reviewer, imported_at, filename, row_count, kept, refused_json, cohort_json, trained_json, question_plan, feed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, course.id, course.revision, role, metric, unit, from, to, business.timezone, actor.id, course.reviewer_id, at, filename, rows, kept, JSON.stringify(refused), JSON.stringify(cohort), JSON.stringify(trained), planId || null, feedId || null), ...statements], { actor, action: 'diagnosis.import', subject: id, detail: { filename, rows, kept, refused: refused.length } })
  return { id, actor: actor.id, importedAt: at, filename, rows, kept, refused }
 }
 export async function withdrawErrors(env: Bindings, actor: Actor, input: Input) {

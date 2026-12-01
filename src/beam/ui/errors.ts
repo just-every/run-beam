@@ -72,6 +72,7 @@ const ERRORS: Record<string, string> = {
   named_assessor_required: 'only the named assessor can decide this attempt.',
   reviewed_fingerprint_changed: 'the import changed since it was reviewed. Preview it again.',
   course_not_published: 'publish a revision of this course first.',
+  diagnosis_revision_unavailable: 'choose a revision that has been published.',
   business_not_configured: 'the owner must name the business and its time zone first.',
   proposal_changed: 'this proposal is not the one you reviewed. Reload the page.',
   proposal_decided: 'someone already decided this proposal.',
