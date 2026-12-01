@@ -1,17 +1,31 @@
 // AGENT-004 on the course page: a source-change notice with what the change invalidates and what it leaves
 // untouched, Beam's exact-quote impact proposal, and the named reviewer's materiality and retraining decision.
 import type { noticeImpact } from '../impact'
+import type { ProposalPassage } from '../maintenance'
 import { card, checks, field, form, h, hidden, rows, select } from './html'
 import { decisionFields } from './upkeep'
 
 type Impact = Awaited<ReturnType<typeof noticeImpact>>
-const PART: Record<string, string> = { answer: 'its answer', prompt: 'its wording', unknown: 'not compared' }
 
-export function impactCard(impact: Impact, back: string, { author, decides }: { author: boolean; decides: boolean }) {
+const answerChange = (before: string, after: string) => h`<del>${before}</del> <ins>${after}</ins>`
+
+const sourceCitation = (version: string, label: string, canOpen: (version: string) => boolean) => canOpen(version)
+  ? h`<a href="/app/files/source/${version}">${label}</a>` : label
+
+export function proposalPassages(passages: ProposalPassage[], versions: { value: string; label: string }[], canOpen: (version: string) => boolean) {
+  if (!passages.length) return ''
+  const label = (id: string) => versions.find(version => version.value === id)?.label ?? id
+  const lessons = passages.filter(passage => passage.question === undefined)
+  const answers = passages.filter(passage => passage.question !== undefined)
+  return h`${lessons.length ? h`<h3>Source passages it relies on</h3><ul>${lessons.map(passage => h`<li><q>${passage.quote}</q> <span class="muted">— ${label(passage.sourceVersion)}${passage.lesson ? `, for “${passage.lesson}”` : ''}</span></li>`)}</ul>` : ''}
+  ${answers.length ? h`<h3>Proposed quiz answer changes</h3><ul>${answers.map(passage => h`<li>“${passage.question}” ${answerChange(passage.previousQuote, passage.quote)} ${sourceCitation(passage.sourceVersion, label(passage.sourceVersion), canOpen)}</li>`)}</ul>` : ''}`
+}
+
+export function impactCard(impact: Impact, back: string, { author, decides, canOpenSource }: { author: boolean; decides: boolean; canOpenSource: (version: string) => boolean }) {
   const changes = impact.changes.length ? h`<h3>Changed passages</h3><ul>${impact.changes.map(change => h`<li>${change.removed.length ? h`<del>${change.removed.join(' / ')}</del> ` : ''}${change.added.length ? h`<ins>${change.added.join(' / ')}</ins>` : ''}</li>`)}</ul>` : ''
   const affected = [
     ...impact.lessons.affected.map(lesson => ({ title: `Lesson “${lesson.title}”`, meta: lesson.passages.length ? lesson.passages.map(passage => `“${passage.text}”`).join(' · ') : 'cites the source' })),
-    ...impact.questions.affected.map(question => ({ title: `Question “${question.prompt}”`, meta: PART[question.part ?? 'unknown'] })),
+    ...impact.questions.affected.map(question => ({ title: `Question “${question.prompt}”`, meta: question.review ? `Needs human review. ${question.review}` : h`Exact answer replacement ${question.redrafts.map(({ before, after }) => h`<br>${answerChange(before, after)}`)} · ${sourceCitation(impact.to.id, `Source version ${impact.to.number}`, canOpenSource)}` })),
     ...(impact.practical?.affected ? [{ title: 'Practical assessment instructions', meta: impact.practical.changes.map(line => `“${line}”`).join(' · ') }] : []),
     ...impact.checklist.filter(item => item.affected).map(item => ({ title: `Observed checklist item “${item.item}”`, meta: item.changes.map(line => `“${line}”`).join(' · ') || 'Check the updated procedure.' })),
     ...impact.scenarios.filter(scenario => scenario.affected).map(scenario => ({ title: `Practice scenario “${scenario.title}”`, meta: scenario.changes.map(line => `“${line}”`).join(' · ') })),

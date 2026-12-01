@@ -568,17 +568,23 @@ export async function agentFlows({ h, check, people, ids, publish, trust }) {
 
   await check('AGENT-004', async () => {
     // One procedure step changes; Beam shows what it invalidates in a course citing it, and who holds earlier evidence.
-    const v1 = 'Vaccine fridge procedure\n\nWash your hands.\nKeep vaccines between 2 and 8 degrees.\nLog the reading at opening.\n'
+    const oldRange = 'Keep vaccines between 2 and 8 degrees.', newRange = 'Keep vaccines between 2 and 6 degrees.'
+    const loggingLine = 'Log the reading at opening.'
+    const v1 = `Vaccine fridge procedure\n\nWash your hands.\n${oldRange}\n${loggingLine}\n\nShift checklist\n${loggingLine}\n`
     const source = await h.api('source.create', people.author, { title: 'Vaccine fridge procedure', licence: 'owned', licenceEvidence: 'Written by the clinical lead.', reviewer: ids.reviewer, provenance: 'Clinic binder', file: file('fridge.txt', v1) })
     const course = await h.api('course.create', people.author, { title: 'Vaccine fridge', summary: 'Keeping vaccines safe.', reviewer: ids.reviewer })
     let draftVersion = course.draftVersion
     const edit = async (action, fields) => { draftVersion = (await h.api(action, people.author, { course: course.id, draftVersion, ...fields })).draftVersion }
     for (const [title, body, sources] of [['Hygiene', 'Wash your hands.', [source.versionId]], ['Temperature', 'Keep vaccines between 2 and 8 degrees.', [source.versionId]], ['Logging', 'Write the reading in the log at opening.', [source.versionId]], ['Parking', 'Park behind the clinic.', []]]) await edit('course.lesson', { title, body, sources })
-    await edit('course.question', { prompt: 'What is the safe range?', choices: '2 to 8 degrees\n0 to 4 degrees', correct: '1' })
+    await edit('course.question', { prompt: 'What is the safe range?', choices: `${oldRange}\nKeep vaccines below zero.`, correct: '1', points: 2 })
+    await edit('course.question', { prompt: 'What range did the archived label list?', choices: '2 to 8 degrees\n0 to 4 degrees', correct: '1' })
+    await edit('course.question', { prompt: 'Which sentence describes the earlier range?', choices: `${oldRange}\n${newRange}`, correct: '1' })
     await edit('course.question', { prompt: 'What do you do first?', choices: 'Wash your hands\nCheck email', correct: '1' })
+    await edit('course.question', { prompt: 'What does the original checklist tell you to do?', choices: `${loggingLine}\nSkip recording it.`, correct: '1' })
     await edit('course.assessment', { passPercent: 100, maxAttempts: 2 })
     const first = await h.api('course.submit', people.author, { course: course.id, draftVersion })
     await publish(first.id)
+    const firstQuestions = (await h.api(`revisions/${first.id}`, people.reviewer)).assessment.questions
     // The course teaches a reviewed skill the Dispensary role needs (LEARN-007); Lee completes revision 1 on a yearly renewal.
     const skill = (await h.api('skill.create', people.owner, { name: 'Cold chain', description: 'Keep vaccines in range.' })).id
     await h.api('skill.review', people.reviewer, { skill })
@@ -590,19 +596,29 @@ export async function agentFlows({ h, check, people, ids, publish, trust }) {
     const leeAssignment = (await h.api('records/me', people.lee)).assignments.find(row => row.course === course.id).id
     for (const lesson of await (async () => (await h.api(`assignments/${leeAssignment}`, people.lee)).lessons)()) await h.api('lesson.complete', people.lee, { assignment: leeAssignment, lesson: lesson.id })
     const quiz = (await h.api(`assignments/${leeAssignment}`, people.lee)).quiz.questions
-    assert.ok((await h.api('quiz.submit', people.lee, Object.fromEntries([['assignment', leeAssignment], ...quiz.map(question => [`q_${question.id}`, ['0']])]))).completion)
+    const attempt = await h.api('quiz.submit', people.lee, Object.fromEntries([['assignment', leeAssignment], ...quiz.map(question => [`q_${question.id}`, ['0']])]))
+    assert.ok(attempt.completion)
+    const originalAttempt = await h.api(`attempts/${attempt.id}`, people.lee)
     const before = (await h.api('records/me', people.lee)).completions.find(row => row.course === course.id)
     const renewsOn = new Date(before.expiresAt).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' })
 
-    const v2 = await h.api('source.version', people.author, { source: source.id, provenance: 'New manufacturer range', file: file('fridge.txt', v1.replace('2 and 8 degrees', '2 and 6 degrees')) })
+    const v2Text = v1.replace(oldRange, newRange)
+    const v2 = await h.api('source.version', people.author, { source: source.id, provenance: 'New manufacturer range', file: file('fridge.txt', v2Text) })
     assert.ok(v2.flaggedCourses.includes(course.id))
     const notice = (await h.api(`courses/${course.id}`, people.author)).notices.find(row => row.state === 'open')
     const impact = await h.api(`impact/${notice.id}`, people.author)
-    assert.deepEqual(impact.changes, [{ removed: ['Keep vaccines between 2 and 8 degrees.'], added: ['Keep vaccines between 2 and 6 degrees.'] }])
-    assert.deepEqual(impact.lessons.affected.map(lesson => [lesson.title, lesson.passages.map(passage => passage.text)]), [['Temperature', ['Keep vaccines between 2 and 8 degrees.']]])
+    assert.deepEqual(impact.changes, [{ removed: [oldRange], added: [newRange] }])
+    assert.deepEqual(impact.lessons.affected.map(lesson => [lesson.title, lesson.passages.map(passage => passage.text)]), [['Temperature', [oldRange]]])
     assert.deepEqual(impact.lessons.untouched.map(lesson => [lesson.title, lesson.cites]), [['Hygiene', true], ['Logging', true], ['Parking', false]])
-    assert.deepEqual(impact.questions.affected.map(question => [question.prompt, question.part]), [['What is the safe range?', 'answer']])
-    assert.deepEqual(impact.questions.untouched.map(question => question.prompt), ['What do you do first?'])
+    const [exactMatch, paraphrase, collision] = impact.questions.affected
+    assert.deepEqual(impact.questions.affected.map(question => [question.id, question.part]), firstQuestions.slice(0, 3).map(question => [question.id, 'answer']))
+    assert.deepEqual(exactMatch.redrafts, [{ before: oldRange, after: newRange }])
+    assert.equal(exactMatch.review, null)
+    for (const question of [paraphrase, collision]) {
+      assert.ok(question.review)
+      assert.deepEqual(question.redrafts, [])
+    }
+    assert.deepEqual(impact.questions.untouched.map(question => question.id), firstQuestions.slice(3).map(question => question.id))
     // Roles: mapped by skill, and held by people with earlier evidence, as counts and renewal dates only.
     assert.deepEqual(impact.roles.find(role => role.jobRole === 'front desk'), { jobRole: 'front desk', mapped: false, people: 2, completed: 1, withoutRenewal: 0, renewals: [{ on: renewsOn, count: 1 }] })
     assert.equal(impact.roles.find(role => role.jobRole === 'dispensary').mapped, true)
@@ -619,28 +635,40 @@ export async function agentFlows({ h, check, people, ids, publish, trust }) {
     await h.api('impact.propose', people.author, { notice: notice.id, draftVersion: draftVersion - 1 }, 409)
     const ruled = await h.api('impact.propose', people.author, { notice: notice.id, draftVersion })
     assert.equal(ruled.rewritten, 1)
+    assert.equal(ruled.rewrittenAnswers, 1)
     const detail = await h.api(`courses/${course.id}`, people.author)
     const proposal = detail.proposals.find(row => row.id === ruled.id)
     assert.match(proposal.summary, /^Prepared by rule, not by a model\./)
     assert.deepEqual(proposal.inputs, [v2.id])
     assert.deepEqual(proposal.draft.lessons.map(lesson => [lesson.title, lesson.body, lesson.sources]), [['Hygiene', 'Wash your hands.', [source.versionId]], ['Temperature', 'Keep vaccines between 2 and 6 degrees.', [v2.id]], ['Logging', 'Write the reading in the log at opening.', [source.versionId]], ['Parking', 'Park behind the clinic.', []]])
-    assert.deepEqual(proposal.draft.questions, detail.draft.questions)
-    assert.ok(proposal.missing.some(item => item.includes('What is the safe range?')))
+    const revisedQuestions = [{ ...firstQuestions[0], choices: [newRange, firstQuestions[0].choices[1]] }, ...firstQuestions.slice(1)]
+    assert.deepEqual(detail.draft.questions, firstQuestions)
+    assert.deepEqual(proposal.draft.questions, revisedQuestions)
+    assert.deepEqual(proposal.passages.find(passage => passage.question), { sourceVersion: v2.id, quote: newRange, previousQuote: oldRange, lesson: null, question: firstQuestions[0].prompt })
+    assert.deepEqual(firstQuestions.filter(question => proposal.missing.some(item => item.includes(question.prompt))).map(question => question.id), [paraphrase.id, collision.id])
+    const reviewedProposal = await pageOf(`/app/courses/${course.id}`, people.reviewer)
+    assert.ok(reviewedProposal.includes(`<li>“${firstQuestions[0].prompt}” <del>${oldRange}</del> <ins>${newRange}</ins> <a href="/app/files/source/${v2.id}"`))
+    for (const item of proposal.missing) assert.ok(reviewedProposal.includes(`<li>${item}</li>`))
+    assert.equal(await pageOf(`/app/files/source/${v2.id}`, people.reviewer), v2Text)
+    const stale = await h.api('impact.propose', people.author, { notice: notice.id, draftVersion })
 
     // The named reviewer decides materiality and declines retraining; a role outside the impact is refused.
     await h.api('notice.decide', people.author, { notice: notice.id, decision: 'draft_updated', note: 'x', nextReviewOn: '2031-06-30', retraining: 'none' }, 403)
     await h.api('notice.decide', people.reviewer, { notice: notice.id, decision: 'draft_updated', note: 'x', nextReviewOn: '2031-06-30', retraining: 'required', retrainRoles: ['Kitchen'], retrainDueOn: '2031-01-31' }, 400)
-    await h.api('notice.decide', people.reviewer, { notice: notice.id, decision: 'draft_updated', note: 'Range narrowed; existing staff keep their renewal.', nextReviewOn: '2031-06-30', retraining: 'none' })
+    await h.api('notice.decide', people.reviewer, { notice: notice.id, decision: 'draft_updated', note: 'Range narrowed. The historical questions retain the earlier range. Existing staff keep their renewal.', nextReviewOn: '2031-06-30', retraining: 'none' })
     assert.deepEqual((await h.api(`impact/${notice.id}`, people.reviewer)).retraining, { decision: 'none', roles: [], dueOn: null, assignedWith: null })
 
-    // The author revises the rule's proposal (the answer too); the exact revised draft is approved and the rule's own goes stale.
-    const revised = structuredClone(proposal.draft)
-    revised.questions[0].choices[0] = '2 to 6 degrees'
-    const exact = await h.api('proposal.create', people.author, { course: course.id, draftVersion, summary: 'Narrow the range to 2-6 degrees', agent: 'Human preparation', inputs: [v2.id], draft: revised })
-    await h.api('proposal.decide', people.reviewer, { proposal: exact.id, decision: 'accept' })
-    await h.api('proposal.decide', people.reviewer, { proposal: ruled.id, decision: 'accept' }, 409)
-    const second = await h.api('course.submit', people.author, { course: course.id, draftVersion: draftVersion + 1 })
+    // Applying and submitting the proposal leaves the published quiz in place until reviewer publication.
+    const accepted = await h.api('proposal.decide', people.reviewer, { proposal: ruled.id, decision: 'accept' })
+    assert.equal((await h.api('proposal.decide', people.reviewer, { proposal: stale.id, decision: 'accept' }, 409)).error, 'proposal_stale')
+    const second = await h.api('course.submit', people.author, { course: course.id, draftVersion: accepted.draftVersion })
+    const publishedQuiz = async () => {
+      const { publishedRevision } = await h.api(`courses/${course.id}`, people.reviewer)
+      return [publishedRevision, (await h.api(`revisions/${publishedRevision}`, people.reviewer)).assessment.questions]
+    }
+    assert.deepEqual(await publishedQuiz(), [first.id, firstQuestions])
     await publish(second.id)
+    assert.deepEqual(await publishedQuiz(), [second.id, revisedQuestions])
     const compared = await h.api(`compare?from=${first.id}&to=${second.id}`, people.author)
     assert.deepEqual(compared.lessons.map(row => [row.change, (row.to ?? row.from).title]), [['same', 'Hygiene'], ['changed', 'Temperature'], ['same', 'Logging'], ['same', 'Parking']])
     // No retraining was assigned, and Lee's evidence stays bound to revision 1.
@@ -648,23 +676,53 @@ export async function agentFlows({ h, check, people, ids, publish, trust }) {
     const after = (await h.api('records/me', people.lee)).completions.find(row => row.course === course.id)
     assert.deepEqual(after, before)
     assert.equal(after.revision, first.id)
+    assert.deepEqual(await h.api(`attempts/${attempt.id}`, people.lee), originalAttempt)
+    assert.deepEqual((await h.api(`assignments/${leeAssignment}`, people.lee)).quiz.questions, quiz)
 
     // A later change whose retraining is required assigns the next revision to the chosen role's earlier completers.
-    const v3 = await h.api('source.version', people.author, { source: source.id, provenance: 'Logging moved to closing', file: file('fridge.txt', v1.replace('2 and 8 degrees', '2 and 6 degrees').replace('at opening', 'at closing')) })
+    const v3Text = v2Text.replace('at opening', 'at closing')
+    const v3 = await h.api('source.version', people.author, { source: source.id, provenance: 'Logging moved to closing', file: file('fridge.txt', v3Text) })
     const later = (await h.api(`courses/${course.id}`, people.author)).notices.find(row => row.state === 'open')
     assert.equal(later.new_version_id, v3.id)
-    assert.deepEqual((await h.api(`impact/${later.id}`, people.author)).lessons.affected.map(lesson => lesson.title), ['Logging'])
+    const laterImpact = await h.api(`impact/${later.id}`, people.author)
+    assert.deepEqual(laterImpact.lessons.affected.map(lesson => lesson.title), ['Logging'])
+    const repeatedQuote = laterImpact.questions.affected.find(question => question.id === firstQuestions[4].id)
+    assert.ok(repeatedQuote?.review)
+    assert.deepEqual(repeatedQuote.redrafts, [])
     await h.api('impact.propose', people.author, { notice: notice.id, draftVersion: draftVersion + 1 }, 409)
     await h.api('notice.decide', people.reviewer, { notice: later.id, decision: 'draft_updated', note: 'Logging time changed.', nextReviewOn: '2031-06-30', retraining: 'required', retrainRoles: ['Front desk'], retrainDueOn: '2031-01-31' })
-    const logging = (await h.api(`courses/${course.id}`, people.author)).draft.lessons[2]
-    const fixed = await h.api('course.lesson', people.author, { course: course.id, draftVersion: draftVersion + 1, lesson: logging.id, title: 'Logging', body: 'Write the reading in the log at closing.', sources: [v3.id] })
-    const third = await h.api('course.submit', people.author, { course: course.id, draftVersion: fixed.draftVersion })
+    const { draft } = await h.api(`courses/${course.id}`, people.author)
+    draftVersion = accepted.draftVersion
+    for (const lesson of draft.lessons.filter(lesson => lesson.sources.length)) {
+      await edit('course.lesson', { lesson: lesson.id, title: lesson.title, body: lesson.body.replace('at opening', 'at closing'), sources: [v3.id] })
+    }
+    const third = await h.api('course.submit', people.author, { course: course.id, draftVersion })
     await publish(third.id)
     const retrained = (await h.api('records/me', people.lee)).assignments.filter(row => row.course === course.id && row.status === 'open')
     assert.deepEqual(retrained.map(row => [row.reason, row.revisionNumber, row.dueDate]), [['retraining', 3, '2031-01-31']])
+    assert.deepEqual((await h.api(`assignments/${retrained[0].id}`, people.lee)).quiz.questions[0].choices, revisedQuestions[0].choices)
     assert.ok(!(await h.api('records/me', people.sam)).assignments.some(row => row.course === course.id && row.reason === 'retraining'), 'Sam holds no earlier completion')
     assert.equal((await h.api(`impact/${later.id}`, people.reviewer)).retraining.assignedWith, third.id)
     assert.deepEqual((await h.api('records/me', people.lee)).completions.find(row => row.course === course.id), before)
+
+    // Moving an unchanged instruction elsewhere can look like a replacement in the line diff.
+    const v4Text = `${v3Text.replace(newRange, 'Check the door seal.').trimEnd()}\n${newRange}\n`
+    const v4 = await h.api('source.version', people.author, { source: source.id, provenance: 'Separate range and maintenance steps', file: file('fridge.txt', v4Text) })
+    const current = await h.api(`courses/${course.id}`, people.author)
+    const movedNotice = current.notices.find(row => row.previous_version_id === v3.id && row.new_version_id === v4.id)
+    const movedImpact = await h.api(`impact/${movedNotice.id}`, people.reviewer)
+    const movedQuestion = movedImpact.questions.affected.find(question => question.id === exactMatch.id)
+    assert.ok(movedQuestion?.review)
+    assert.deepEqual(movedQuestion.redrafts, [])
+    const moved = await h.api('impact.propose', people.author, { notice: movedNotice.id, draftVersion: current.draftVersion })
+    const movedProposal = (await h.api(`courses/${course.id}`, people.reviewer)).proposals.find(row => row.id === moved.id)
+    assert.deepEqual(movedProposal.draft.questions, current.draft.questions)
+    assert.deepEqual(movedProposal.draft.lessons, current.draft.lessons)
+
+    await h.api('source.version', people.author, { source: source.id, provenance: 'Revised range', file: file('fridge.txt', v4Text.replace(newRange, 'Keep vaccines between 2 and 5 degrees.')) })
+    assert.equal((await h.api('impact.propose', people.author, { notice: movedNotice.id, draftVersion: current.draftVersion }, 409)).error, 'source_superseded')
+    assert.equal((await h.api('proposal.decide', people.reviewer, { proposal: moved.id, decision: 'accept' }, 409)).error, 'proposal_stale')
+    assert.equal((await h.api(`courses/${course.id}`, people.author)).draftVersion, current.draftVersion)
   })
 
   await check('CONNECT-016', async () => {
