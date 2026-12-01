@@ -419,7 +419,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "d5fe590a5d99350429c35ecacca7765dc13de0763c596936077aea184c483708",
+      "sha256": "02708967a365ccd72620b91525ec83741c1d878c7ea2b1264ef5cc7b2b03f5f1",
       "executable": false
     },
     "docs/people.md": {
@@ -2703,7 +2703,7 @@
       "executable": false
     },
     "src/beam/movein/door.ts": {
-      "sha256": "36d8a9cc10231c422fbcf54c7f627ef433109dad010a86c4653450a0d84e5419",
+      "sha256": "429a1ceebcc710f5ab3ce936aba5fb5d34084ff1fac8d29b99ce8d43447b4475",
       "executable": false
     },
     "src/beam/movein/identity.ts": {
@@ -2735,7 +2735,7 @@
       "executable": false
     },
     "src/beam/movein/trainual.ts": {
-      "sha256": "34ca45f5febb1d00e2a4b2e6014f89f868d1022971e82722af2f70f9e9b4cc41",
+      "sha256": "6cbe1f9bb604af78931c3aa7f16d49efef59d1788830837e09d4805524fc03fa",
       "executable": false
     },
     "src/beam/moves.ts": {
@@ -3287,7 +3287,7 @@
       "executable": false
     },
     "src/beam/ui/movein.ts": {
-      "sha256": "e14e306370603d029ff6de8d30639a4e68ccf6cc8a33a6d61dc453796909c049",
+      "sha256": "32fc8f34fd31b746b316ee41105f30064df090744b2c53e7ca5411a14fc9a751",
       "executable": false
     },
     "src/beam/ui/notifications.ts": {
@@ -6311,7 +6311,7 @@
       "executable": false
     },
     "tests/beam/trainual-import.mjs": {
-      "sha256": "336887b40b42c348578a9a3e03836d682e8d7848da0a468950757a678fde0d8d",
+      "sha256": "14ddecfd46c6866cb37bc77553a2ade45efa23be06e4f3907656666c0e2baca2",
       "executable": false
     },
     "tests/beam/tutor-adversarial.mjs": {

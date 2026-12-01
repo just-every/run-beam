@@ -3,7 +3,7 @@ import type { Bindings } from '../../auth.server'
 import { canonicalJson, sha256, type Json, type ParsedRecord } from '../../modules/import-kit/src/d1/index'
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types'
 import { normalizeEmail } from '../../modules/operator-auth/index.mjs'
-import { all, insist } from '../core'
+import { BeamError, all, insist } from '../core'
 import { importIdentityGuard } from './identity'
 import { parseDate } from './source'
 import { readCsv } from './tables'
@@ -58,13 +58,25 @@ type Completion = {
 type ReportOutcome = { cells: string[]; rejection: string } | { targetId: string; completion: Completion }
 export type TrainualReportRow = ReportOutcome & { extraColumns: { label: string; value: string }[] }
 
-export function trainualSource(env: Bindings, ownerPrincipalId: string): ImportDoorRawSource {
+export function trainualSource(env: Bindings, ownerPrincipalId: string, discardErasedUpload?: (digest: string) => Promise<void>): ImportDoorRawSource {
   return {
     format: 'raw',
     ownerPrincipalId,
-    async readRaw({ bytes, name }) {
+    async readRaw({ bytes, name, sha256: bundleDigest }) {
       insist(bytes.length > 0 && bytes.length <= 10_000_000, 'file_size')
-      const [header, ...rows] = readCsv(bytes, name, {keepBlankRows: true}).rows
+      const table = readCsv(bytes, name, {keepBlankRows: true})
+      const [people, refuse] = await Promise.all([
+        all<{id: string; email: string}>(env, 'SELECT id, lower(email) AS email FROM beam_members WHERE email IS NOT NULL AND erased_at IS NULL AND erasure_pending=0'),
+        importIdentityGuard(env),
+      ])
+      // Row and column rejections also carry original data in import custody.
+      try { refuse(table.rows) }
+      catch (error) {
+        if (error instanceof BeamError && error.code === 'erased_identity') await discardErasedUpload?.(bundleDigest)
+        throw error
+      }
+
+      const [header, ...rows] = table.rows
       insist(header, 'trainual_report_empty')
       const normalized = header.map(cell => cell.trim().toLowerCase())
       const column = (names: string[]) => normalized.reduce<number[]>((found, cell, index) => {
@@ -78,12 +90,7 @@ export function trainualSource(env: Bindings, ownerPrincipalId: string): ImportD
       const extraColumns = header.flatMap((cell, index) => used.has(index) ? [] : [{ index, label: cell.trim() || `Column ${index + 1} (unnamed)` }])
 
       // Each Beam installation has its own D1 database. Email is the only match key.
-      const [people, refuse] = await Promise.all([
-        all<{id: string; email: string}>(env, 'SELECT id, lower(email) AS email FROM beam_members WHERE email IS NOT NULL AND erased_at IS NULL AND erasure_pending=0'),
-        importIdentityGuard(env),
-      ])
       const members = new Map(people.map(person => [person.email, person.id]))
-      refuse(header)
       const seen = new Map<string, number>()
       const records: ParsedRecord[] = []
       rows.forEach((cells, index) => {
@@ -92,9 +99,6 @@ export function trainualSource(env: Bindings, ownerPrincipalId: string): ImportD
         const field = (columns: number[]) => cells[columns[0]]?.trim() ?? ''
         const title = field(subject)
         const rawScore = field(score), rawDate = field(date), name = field(userName)
-        // Check all cells, including those excluded from the native record, since
-        // the original CSV remains in import custody.
-        refuse(cells)
         const add = (sourceId: string, payload: ReportOutcome) => records.push({
           kind: 'subject-user', sourceId, pointer: `/rows/${row}`, payload: {
             ...payload, extraColumns: extraColumns.map(({index, label}) => ({label, value: cells[index] ?? ''})),
@@ -107,7 +111,7 @@ export function trainualSource(env: Bindings, ownerPrincipalId: string): ImportD
         try { address = normalizeEmail(field(email)) } catch { return reject('Missing or invalid user email.') }
         const percentage = /^\d{1,3}(?:\.\d+)?\s*%?$/.test(rawScore) ? Number(rawScore.replace('%', '')) : NaN
         if (!Number.isFinite(percentage) || percentage > 100) return reject('Invalid completion score. Expected 0 to 100 percent.')
-        if (percentage < 100) return reject('Subject incomplete. Progress stays in the original report.')
+        if (!/^100(?:\.0+)?\s*%?$/.test(rawScore)) return reject('Subject incomplete. Progress stays in the original report.')
         if (!rawDate) return reject('No completion date. No dated history can be created.')
         const completed = completionTimestamp(rawDate)
         if (!completed) return reject('Unreadable completion date.')

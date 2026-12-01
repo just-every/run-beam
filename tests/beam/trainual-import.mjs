@@ -108,10 +108,25 @@ export async function trainualImport({h, people, ids}) {
   const company = await harness({bindings: {OWNER_EMAIL: 'owner@another-business.example'}})
   try {
     const owner = await setup(company, 'Another Business')
-    await company.api('person.invite', owner, {email: 'omar@another-business.example', name: 'Omar Haddad', roles: ['learner']})
+    const omar = await company.api('person.invite', owner, {email: 'omar@another-business.example', name: 'Omar Haddad', roles: ['learner']})
     await json(operator(company, owner, 'status', {planId: plan.planId}), 404)
     await json(operator(company, owner, 'plan', {uploadId: uploaded.uploadId}), 404)
     await json(operator(company, people.owner, 'plan', {uploadId: uploaded.uploadId}), 401)
+    assert.deepEqual(await history(company, owner), [])
+    await company.api('erasure.policy', owner, {assessmentDays: 0, justification: 'Approved retention policy', consent: true})
+    const custody = await company.api('erasure.preview', owner, {kind: 'person', subject: omar.id})
+    const erasure = await company.api('erasure.begin', owner, {
+      kind: 'person', subject: omar.id, digest: custody.digest, justification: 'Approved erasure request', consent: true,
+    })
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const state = await company.api('erasure.resume', owner, {job: erasure.id})
+      assert.notEqual(state.state, 'failed', state.failure)
+      if (state.state === 'complete') break
+      assert.notEqual(attempt, 29, 'erasure should finish')
+    }
+    const reconnect = await upload(company, owner, report)
+    assert.equal((await json(operator(company, owner, 'plan', {uploadId: reconnect.uploadId}), 409)).error, 'source_erased')
+    await json(operator(company, owner, 'plan', {uploadId: reconnect.uploadId}), 404)
     assert.deepEqual(await history(company, owner), [])
   } finally { await company.close() }
 

@@ -50,7 +50,7 @@ async function trainualPreview(env: Bindings, actor: Actor, planId: string, fing
     unmatched,
     details: card('Trainual report rows', h`
       <p>Matched completions become Trainual history. Unmatched completions stay in the owner’s history. Previous records absent from this report are retained.</p>
-      ${extraColumns.size ? h`<p>These columns stay in the retained report and its review plan: ${[...extraColumns].join(', ')}.</p>` : ''}
+      ${extraColumns.size ? h`<p>Columns kept only with the retained report and review plan include ${[...extraColumns].join(', ')}.</p>` : ''}
       <ul>${rows}</ul>
       <p>Course content and certificates move separately.</p>`),
   }
@@ -80,10 +80,13 @@ export async function previewPage(env: Bindings, actor: Actor, input: Input, url
   try {
     preview = await operatorCall(env, request, 'plan', {uploadId: input.text('uploadId', {max: 100}), ...(input.flag('catchup') ? {catchup: true} : {})}, source)
   } catch (error) {
-    if (source !== trainualNamespace || !(error instanceof BeamError) || error.code !== 'source_raw_reader_failed') throw error
+    if (source !== trainualNamespace || !(error instanceof BeamError) || !['source_raw_reader_failed', 'source_erased'].includes(error.code)) throw error
+    const guidance = error.code === 'source_erased'
+      ? 'Beam removed this upload because it contains an erased identity. Exclude that person from the Trainual report before uploading again.'
+      : 'Upload the original UTF-8 CSV from Reports → Content report → By user. The header must include subject title, user email, completion score and date completed.'
     return page('Trainual report could not be read', actor, h`
       ${backLink('/app/import', 'Move in')}<h1>Trainual report could not be read</h1>
-      <p>Upload the original UTF-8 CSV from Reports → Content report → By user. The header must include subject title, user email, completion score and date completed.</p>`, {status: error.status, current: '/app/import', url})
+      <p>${guidance}</p>`, {status: error.status, current: '/app/import', url})
   }
   const trainual = source === trainualNamespace ? await trainualPreview(env, actor, preview.planId, preview.fingerprint) : null
   const summary = trainual ? {...preview.summary, 'Unmatched people rows': trainual.unmatched} : preview.summary
