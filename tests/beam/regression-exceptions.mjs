@@ -44,6 +44,9 @@ export async function exceptionsCheck(f) {
   const otherUnit = (await api('owner', 'unit.create', { name: 'Other unit', teams: [other] })).id
   const administration = (await api('owner', 'admin.grant', { member: ids.manager, unit: otherUnit })).id
   await checkManagerExemption()
+  await api('owner', 'course.unit', { course: lockout.id, unit: otherUnit })
+  await checkManagerExemption()
+  await api('owner', 'course.unit', { course: lockout.id, unit: '' })
   await api('owner', 'admin.revoke', { grant: administration })
   const enrollment = (await api('owner', 'role.save', { name: 'Other floor enrollment', permissions: ['enrollment'], teams: [other] })).id
   const customGrant = (await api('owner', 'role.grant', { role: enrollment, member: ids.manager })).id

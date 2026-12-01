@@ -78,6 +78,5 @@ loopback address printed in `RER_READY` in a signed-out browser. It shows the
 Atlas heading, wording and teal button. Run `rer preview --stop` when done.
 
 The Atlas values live in this example and in the local installation you apply
-them to. The only product change needed is the generic **Folder** field on the
-new-course form and creation API. It uses Beam's existing folder, course list,
+them to. The new-course **Folder** field uses Beam's existing course list,
 catalog filters and export format.

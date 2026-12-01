@@ -451,7 +451,7 @@
       "executable": false
     },
     "examples/atlas-robotics/README.md": {
-      "sha256": "1ebb251917af95f2bbe6c78de652effd89e6fd0d5ecfa965d174197a9c705911",
+      "sha256": "b5592b441979ea1f8abb9d3512c473988dfc6dc0d5bb62d8b03d430d07230054",
       "executable": false
     },
     "examples/atlas-robotics/setup.example.json": {
@@ -6119,7 +6119,7 @@
       "executable": false
     },
     "tests/beam/regression-exceptions.mjs": {
-      "sha256": "b0436df403120098f1db03a6634442ccf15fd30ae0c40fc2b2e60f28f1928f82",
+      "sha256": "3027faee4eacdeb303c27aae2653fe6de61c3abf3817f5716bf3b45790c99634",
       "executable": false
     },
     "tests/beam/regression-external.mjs": {
