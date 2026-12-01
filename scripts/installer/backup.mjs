@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { open, readFile, readdir, realpath, rename, unlink } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { inspect, privateDirectory } from '@runeditrun/rer/local/files'
@@ -76,7 +76,7 @@ async function configure(state, values) {
   const keep = integer(values.keep, 7, 365, '--keep')
   const directory = privatePath(root, values.directory ?? 'exports/backups')
   const keyPath = privatePath(root, values.key)
-  if (dirname(keyPath) === directory || keyPath.startsWith(directory + '/')) throw Error('Keep the key outside the backup directory.')
+  if (keyPath.startsWith(directory + sep)) throw Error('Keep the key outside the backup directory.')
   await readKey(keyPath)
   if (!values.directory) await privateDirectory(root, directory)
   await ownerDirectory(directory)
@@ -111,6 +111,10 @@ async function runBackup(state) {
       await ownerDirectory(state.directory)
     })
     state.lastSuccess = { at: now(), file: path }
+    // Keep the new recovery point in the durable status before deleting an old
+    // one. An interruption during retention can then report the new archive.
+    stage = 'status'
+    await saveState(state)
     stage = 'retention'
     await prune(state, name)
     state.lastAttempt.outcome = 'succeeded'
@@ -151,7 +155,10 @@ async function main() {
     return console.log('Backup restored. Run rer setup to confirm the owner in this installation.')
   }
   if (verb === 'status' && !await inspect(stateDirectory)) return show(defaults, values.json)
-  await privateDirectory(root, stateDirectory)
+  await privateDirectory(root, stateDirectory).catch(error => {
+    if (error.code !== 'EEXIST') throw error
+    return privateDirectory(root, stateDirectory)
+  })
   await ownerDirectory(stateDirectory)
   const lock = await fileOperation(join(stateDirectory, 'active.json'), undefined, () => Object.assign(Error('Another backup command is active.'), { code: 'BACKUP_BUSY' }))
     .catch(error => { if (error.code !== 'BACKUP_BUSY' || !['status', 'tick'].includes(verb)) throw error })

@@ -345,7 +345,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "8d3bc399ec7916f28bc6a8d6e7c0bb10dea55d2b318fabacab0fd60bdb3658c2",
+      "sha256": "74c29e257f9624cebe9e6a91e3e337e562b6a1cd4e29099c35d254a6da6f4928",
       "executable": false
     },
     "base-copies.json": {
@@ -2013,11 +2013,11 @@
       "executable": false
     },
     "scripts/installer/backup-archive.mjs": {
-      "sha256": "36b5526230d5058258d01994cebacb99a74fa552fd73fbef94ac0e8d123fa6c4",
+      "sha256": "765b1151a54f849d8c6cd9414065ae2f5209de2c1be95f5dc66664cab4d3e010",
       "executable": false
     },
     "scripts/installer/backup.mjs": {
-      "sha256": "c5c2fb26dc8e9d606896e7fdee477f04e02d76b7479530eb1d39b6a3f25984bf",
+      "sha256": "32fb716f28d6fd7ab1a3c7dabccc8f539b11c72dada35efc504e2b9dcb1945dc",
       "executable": false
     },
     "scripts/installer/configuration.mjs": {

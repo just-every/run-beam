@@ -1,14 +1,12 @@
-import { execFile } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto'
 import { constants, createReadStream } from 'node:fs'
 import { link, lstat, mkdtemp, open, realpath, rm, statfs, unlink } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
 
 const rer = fileURLToPath(import.meta.resolve('@runeditrun/rer/internal/global/rer.mjs'))
-const execute = promisify(execFile)
 const magic = Buffer.from('BEAM-BACKUP-1\n')
 const nonceSize = 12
 const tagSize = 16
@@ -91,15 +89,16 @@ async function withArchive(action) {
 }
 
 async function transfer(root, action, args) {
-  try {
-    await execute(process.execPath, [rer, action, ...args], {
-      cwd: root, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
-    })
-  } catch (error) {
-    // The underlying command has its own private capture. Keep raw provider or
-    // runtime output out of scheduler mail and the persisted backup status.
-    throw Error(`rer ${action} failed (${error.signal ?? error.code ?? 'unknown exit'}). Check the local rer command log.`)
-  }
+  // rer keeps its own private capture. Keep raw output out of scheduler mail
+  // and the persisted backup status.
+  const child = spawn(process.execPath, [rer, action, ...args], {
+    cwd: root, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: 'ignore',
+  })
+  const outcome = await new Promise(resolve => {
+    child.once('error', error => resolve(error.code ?? 'launch error'))
+    child.once('close', (code, signal) => resolve(signal ?? code))
+  })
+  if (outcome !== 0) throw Error(`rer ${action} failed (${outcome}). Check the local rer command log.`)
 }
 
 async function writeChunks(file, chunks) {
