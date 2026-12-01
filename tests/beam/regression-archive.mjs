@@ -41,14 +41,14 @@ export async function archiveCheck(f) {
   const { created: [overdue] } = await api('manager', 'assignment.create', { course: training.id, learners: [ids.learner], dueDate: '2020-10-01' })
   const shift = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
   await api('owner', 'instructor.grant', { member: ids.assessor })
-  const session = await api('owner', 'session.schedule', { course: training.id, title: 'Archived yard session', instructor: ids.assessor,
+  const paidSession = await api('owner', 'session.schedule', { course: training.id, title: 'Archived yard session', instructor: ids.assessor,
     date: shift, time: '09:00', minutes: 30, timezone: 'UTC', format: 'classroom', location: 'Yard', capacity: 1 })
   const window = await api('manager', 'recovery.window', { assignment: overdue, team: ids.team, startDate: shift, startTime: '09:00',
     endDate: shift, endTime: '10:00', timezone: 'UTC' })
   const booking = await api('manager', 'agent.propose', { kind: 'process_change', title: 'Book archived practical',
     reasons: ['The yard session fits the confirmed paid shift.'], payload: { recovery: { window: window.id } } })
   const approved = await api('manager', 'agent.decide', { proposal: booking.id, sha256: booking.sha256, decision: 'approve' })
-  assert.equal(approved.result.session, session.id)
+  assert.equal(approved.result.session, paidSession.id)
   const paidRecords = (await (await h.raw('/app/data-export.json', { cookie: cookies.owner })).json()).records
   const app = await api('owner', 'app.issue', { name: 'Payroll report sync', audience: 'reports.read', expiresInDays: 30 })
   const bearer = (worker, token) => worker.fetch('/api/beam/v1/report', { headers: { authorization: `Bearer ${token}` } })
@@ -62,7 +62,7 @@ export async function archiveCheck(f) {
   await h.api(`portal/${portal.id}/claim`, portalCookie, { identity: portalIdentity.id })
   await h.api(`portal/${portal.id}/consent`, portalCookie, { accept: true, noticeVersion: 1 })
   await api('owner', 'portal.admin', { portal: portal.id, identity: portalIdentity.id })
-  const portalCourse = await portalQuizCourse(f, 'Archived external assessment')
+  const portalCourse = await portalQuizCourse(f, 'Archived external assessment', 'automatic', 'attempt', 80)
   await api('owner', 'portal.share', { portal: portal.id, revision: portalCourse.revision, confirm: true })
   const portalEnrollment = await h.api(`portal/${portal.id}/enroll`, cookies.owner, { identity: portalIdentity.id, revision: portalCourse.revision })
   const portalLesson = (await h.api(`portal/${portal.id}/learning?enrollment=${portalEnrollment.id}`, portalCookie)).lessons[0].id
@@ -71,7 +71,18 @@ export async function archiveCheck(f) {
   const portalAttempt = (await h.api(`portal/${portal.id}/assessment`, portalCookie, { enrollment: portalEnrollment.id, number: 1,
     [`q_${choice.id}`]: ['0'], [`q_${blank.id}_0`]: 'synthetic-beam-14', [`q_${order.id}_0`]: '0', [`q_${order.id}_1`]: '1', [`q_${match.id}_0`]: '0', [`q_${match.id}_1`]: '1' })).attempts[0]
   assert.deepEqual([portalAttempt.percent, portalAttempt.passed], [100, 1])
+  const sessions = `portal/${portal.id}/sessions`
+  const start = Math.ceil(Date.now() / 60_000) * 60_000 + 60_000
+  const instant = new Date(start).toISOString()
+  const { session } = await h.api(sessions, cookies.owner, { operation: 'schedule', revision: portalCourse.revision,
+    title: 'Partner classroom', location: 'North classroom', date: instant.slice(0, 10), time: instant.slice(11, 16), timezone: 'UTC', minutes: 15 })
+  const { registration } = await h.api(sessions, portalCookie, { operation: 'register', session, enrollment: portalEnrollment.id })
+  await h.setClock(start + 15 * 60_000)
+  const attendance = { operation: 'attendance', session, registration, minutes: 12 }
+  const earnedAttendance = await h.api(sessions, cookies.owner, attendance)
   const portalCompletion = (await h.api(`portal/${portal.id}/completion`, portalCookie, { enrollment: portalEnrollment.id })).completion
+  assert.equal(portalCompletion.evidence.attendance, earnedAttendance.attendance)
+  await h.api(sessions, cookies.owner, { ...attendance, version: earnedAttendance.version, minutes: 11, reason: 'Updated sign-out record' })
   const tutorSource = await api('author','source.create',{title:'Tutor archive source',licence:'owned',licenceEvidence:'Synthetic employer policy',provenance:'Archive qualification',reviewer:ids.reviewer,file:file('synthetic-beam-8.txt','Use clean tools.')})
   await api('owner','tutor.source',{course:c.id,source:tutorSource.versionId,enabled:true,rightsConfirmed:true})
   const tutorAssignment = await assign(c)
@@ -86,6 +97,9 @@ export async function archiveCheck(f) {
   await api('owner', `dashboards/${dashboard.id}?key=${key}`)
   const verifiers = [sha(app.token.split('.')[2]), sha(link.id), sha(key), ocrCipher, modelCipher]
   const checkpoint = await saveVideoFixture(f, 'Archived video playhead')
+  const before = (await (await h.raw('/app/data-export.json', { cookie: cookies.owner })).json()).records
+  const classroomTables = ['beam_portal_sessions', 'beam_portal_session_registrations', 'beam_portal_attendance']
+  const byId = rows => rows.toSorted((a, b) => a.id.localeCompare(b.id))
 
   const scratch = await mkdtemp(join(tmpdir(), 'beam-archive-'))
   try {
@@ -101,6 +115,11 @@ export async function archiveCheck(f) {
     assert.ok(!rows.some(item=>item.table==='beam_tutor_questions'),'Private tutor question caches never travel in archives')
     assert.deepEqual(rows.filter(item => item.table === 'beam_portal_attempts').map(item => [item.row.enrollment_id, item.row.assessment_revision_id, item.row.percent]), [[portalEnrollment.id, portalAttempt.assessmentRevision, 100]])
     assert.deepEqual(rows.filter(item => item.table === 'beam_portal_completions').map(item => [item.row.id, item.row.enrollment_id, item.row.attempt_id]), [[portalCompletion.id, portalEnrollment.id, portalAttempt.id]])
+    for (const table of classroomTables) {
+      const archivedRows = rows.filter(item => item.table === table).map(item => item.row)
+      assert.ok(archivedRows.length > 0, `The installation archive includes ${table}`)
+      assert.deepEqual(byId(archivedRows), byId(before[table].rows))
+    }
     const archivedGrants=rows.filter(item=>item.table==='beam_tutor_grants')
     assert.equal(archivedGrants.length,1,'The enabled source grant is present in the archive')
     assert.deepEqual(archivedGrants.map(item=>[item.row.course_id,item.row.source_version_id,item.row.enabled]),[[c.id,tutorSource.versionId,0]],'The archived source grant is disabled')
@@ -136,6 +155,8 @@ export async function archiveCheck(f) {
         for (const table of ['beam_recovery_windows', 'beam_session_registrations']) {
           assert.deepEqual(restoredData.records[table].rows, paidRecords[table].rows, `Restore retains every paid recovery field in ${table}`)
         }
+        for (const table of classroomTables) assert.deepEqual(byId(restoredData.records[table].rows), byId(before[table].rows))
+        assert.deepEqual(restoredData.records.beam_portal_completions, before.beam_portal_completions)
         assert.deepEqual(restoredData.records.beam_tutor_questions.rows,[],'Both current and legacy restores omit populated answered caches')
         assert.deepEqual(restoredData.records.beam_tutor_grants.rows.map(g=>[g.course_id,g.source_version_id,g.enabled]),[[c.id,tutorSource.versionId,0]],'Both current and legacy restores disable the exact tutor source grant')
         const model = await t.api('model-account', owner)
@@ -153,6 +174,7 @@ export async function archiveCheck(f) {
         assert.ok((await (await t.raw(`/app/dashboards/${dashboard.id}`, { cookie: owner })).text()).includes('restored from an archive: no longer works, create a new link'))
         const portalRoster = await t.api(`portal/${portal.id}/roster`, owner)
         assert.deepEqual(portalRoster.identities, [], 'restored portal identities cannot retain consent or account bindings')
+        assert.deepEqual((await t.api(`${sessions}?session=${session}`, owner)).roster, [], 'Restored attendance is retained outside the ordinary roster')
         const freshInvitation = await t.api('portal.invite', owner, { portal: portal.id, email: 'synthetic-beam-3@example.test', name: 'Fresh portal admission', sendInvitation: true })
         assert.notEqual(freshInvitation.id, portalIdentity.id)
         const freshCookie = await t.signIn('synthetic-beam-3@example.test', { requested: true })
@@ -175,6 +197,9 @@ export async function archiveCheck(f) {
         assert.equal(freshProgress.lessonsRead, 0)
         assert.deepEqual(freshProgress.lessons.map(row => row.completedAt), [null])
         assert.deepEqual((await t.api(`portal/${portal.id}/assessment?enrollment=${freshEnrollment.id}`, freshCookie)).attempts, [])
+        const freshSessions = await t.api(`${sessions}?enrollment=${freshEnrollment.id}`, freshCookie)
+        assert.ok(freshSessions.sessions.every(row => row.registration === null && row.attendanceMinutes === null),
+          'Fresh admission does not inherit any classroom registration or attendance')
         assert.equal((await t.api(`portal/${portal.id}/completion?enrollment=${freshEnrollment.id}`, freshCookie)).completion, null)
         const retainedCompletions = (await (await t.raw('/app/data-export.json', { cookie: owner })).json()).records.beam_portal_completions.rows
         assert.deepEqual(retainedCompletions.map(row => [row.id, row.enrollment_id, row.attempt_id]), [[portalCompletion.id, portalEnrollment.id, portalAttempt.id]])

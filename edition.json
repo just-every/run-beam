@@ -124,7 +124,8 @@
           "public/beam-video-checkpoint.js",
           "migrations/core/0134_beam_scheduled_reports.sql",
           "migrations/core/0135_beam_compliance_programs.sql",
-          "migrations/core/0136_beam_compliance_credit_editions.sql"
+          "migrations/core/0136_beam_compliance_credit_editions.sql",
+          "migrations/core/0137_beam_portal_attendance.sql"
         ]
       }
     },

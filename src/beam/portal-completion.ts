@@ -1,8 +1,8 @@
-// Qualification is bounded to native lessons and automatic assessments.
 import type { Bindings } from '../auth.server'
 import { all, insist, one } from './core'
 import { portalPracticalAccepted } from './portal-practical'
 import { portalUnsupportedBlocks } from './portal-media'
+import { portalAttendanceEvidence } from './portal-sessions'
 import { portalAdmission } from './portal-admission'
 import { tryComplete } from './learning'
 import { Input } from './input'
@@ -10,10 +10,11 @@ import { certificatePdf } from './pdf'
 
 export interface PortalLearner { portal: string; identity: string; account: string }
 // This predicate is also used by recordCompletion's atomic insert. Unsupported requirements cannot disappear.
-export const portalQualification = `SELECT e.* FROM (${portalAdmission}) e
+export const portalQualification = `SELECT * FROM (
+ SELECT e.*,revision.attendance_percent,(${portalAttendanceEvidence}) AS attendance
+ FROM (${portalAdmission}) e
  JOIN beam_course_revisions revision ON revision.id=e.revision_id
- WHERE revision.attendance_percent IS NULL
- AND EXISTS(SELECT 1 FROM beam_lesson_revisions l WHERE l.course_revision_id=e.revision_id)
+ WHERE EXISTS(SELECT 1 FROM beam_lesson_revisions l WHERE l.course_revision_id=e.revision_id)
  AND NOT EXISTS(SELECT 1 FROM beam_lesson_revisions l WHERE l.course_revision_id=e.revision_id AND
    (${portalUnsupportedBlocks} OR NOT EXISTS(SELECT 1 FROM beam_portal_lesson_progress p WHERE p.enrollment_id=e.id AND p.lesson_revision_id=l.id)))
  AND NOT EXISTS(SELECT 1 FROM beam_revision_packages WHERE course_revision_id=e.revision_id)
@@ -22,8 +23,8 @@ export const portalQualification = `SELECT e.* FROM (${portalAdmission}) e
  AND NOT EXISTS(SELECT 1 FROM beam_lti_resources WHERE course_id=revision.course_id)
  AND NOT EXISTS(SELECT 1 FROM beam_assessment_revisions a WHERE a.course_revision_id=e.revision_id AND
    (a.practical_instructions IS NOT NULL AND NOT (${portalPracticalAccepted})
-
-   OR (json_array_length(a.questions_json)>0 AND NOT EXISTS(SELECT 1 FROM beam_portal_attempts t WHERE t.enrollment_id=e.id AND t.assessment_revision_id=a.id AND t.passed=1))))`
+   OR (json_array_length(a.questions_json)>0 AND NOT EXISTS(SELECT 1 FROM beam_portal_attempts t WHERE t.enrollment_id=e.id AND t.assessment_revision_id=a.id AND t.passed=1)))))
+ WHERE attendance_percent IS NULL OR attendance IS NOT NULL`
 
 export async function portalCompletionCandidate(env: Bindings, actor: PortalLearner, enrollment: string) {
   const args = [actor.portal, enrollment, actor.identity, actor.account]
@@ -43,12 +44,16 @@ export async function portalCompletion(env: Bindings, request: Request, actor: P
   const input = request.method === 'POST' ? await Input.from(request) : null
   const enrollment = input ? input.text('enrollment') : new URL(request.url).searchParams.get('enrollment')
   insist(enrollment, 'missing_enrollment')
-  insist(await one(env, portalAdmission, actor.portal, enrollment, actor.identity, actor.account), 'portal_enrollment_not_found', 404)
+  const args = [actor.portal, enrollment, actor.identity, actor.account]
   if (input) {
+    insist(await one(env, portalAdmission, ...args), 'portal_enrollment_not_found', 404)
     const earned = await tryComplete(env, actor, enrollment)
     insist(earned, 'portal_requirements_incomplete', 409)
   }
-  insist(await one(env, portalAdmission, actor.portal, enrollment, actor.identity, actor.account), 'portal_enrollment_not_found', 404)
+  const admitted = await one<{ requiredPercent: number | null; attendance: string | null }>(env, `SELECT
+    revision.attendance_percent AS requiredPercent,(${portalAttendanceEvidence}) AS attendance
+    FROM (${portalAdmission}) e JOIN beam_course_revisions revision ON revision.id=e.revision_id`, ...args)
+  insist(admitted, 'portal_enrollment_not_found', 404)
   const earned = await one(env, `SELECT id,revision_id AS revision,assessment_revision_id AS assessmentRevision,attempt_id AS attempt,
     method,evidence_json AS evidence,completed_at AS completedAt,certificate_number AS number,issuer,learner_name AS learner,
     course_title AS title,revision_number AS revisionNumber,accent FROM beam_portal_completions WHERE enrollment_id=?`, enrollment)
@@ -67,5 +72,9 @@ export async function portalCompletion(env: Bindings, request: Request, actor: P
   }
   const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' }
   if (request.method === 'HEAD') return new Response(null, { headers })
-  return Response.json({ portal: actor.portal, enrollment, qualified: !!earned || !!await portalCompletionCandidate(env, actor, enrollment), completion: earned ? { ...earned, evidence: JSON.parse(earned.evidence) } : null }, { headers })
+  const attendance = admitted.requiredPercent === null ? {} : {
+    attendance: { requiredPercent: admitted.requiredPercent, met: admitted.attendance !== null },
+  }
+  return Response.json({ portal: actor.portal, enrollment, qualified: !!earned || !!await portalCompletionCandidate(env, actor, enrollment),
+    completion: earned ? { ...earned, evidence: JSON.parse(earned.evidence) } : null, ...attendance }, { headers })
 }
