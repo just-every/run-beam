@@ -1,5 +1,66 @@
 Beam exports durable learning records to an archive you keep and restores them into a fresh copy. Private tutor questions and answered caches are deliberately excluded.
 
+## Schedule encrypted local backups
+
+Run these commands as the operating-system user that owns the local Beam
+checkout. The schedule starts paused. The example runs once a day and keeps
+the seven latest successful backups in `exports/backups`.
+
+```sh
+mkdir -m 700 -p "$HOME/beam-recovery"
+pnpm run backup keygen --key "$HOME/beam-recovery/backup.key"
+pnpm run backup configure --key "$HOME/beam-recovery/backup.key" --interval-minutes 1440 --keep 7
+pnpm run backup status
+```
+
+Use `--directory /absolute/path` to select an existing owner-only directory
+(mode `0700`) on a local disk or mounted volume. Keep the key outside the backup
+directory and copy it separately to private recovery storage. Keep any earlier
+key needed to open archives made with it. Each checkout tracks its own schedule.
+Retention counts successful archives from this schedule in its current
+destination. Older destinations are left intact.
+
+Set up a recurring job under the same user's Linux scheduler to run
+`node /absolute/path/to/beam/scripts/installer/backup.mjs tick`. For example,
+add this line to that user's crontab. Set the job's `PATH` to include the pinned
+Node and pnpm binaries used by this checkout.
+
+```cron
+* * * * * /absolute/path/to/node /absolute/path/to/beam/scripts/installer/backup.mjs tick
+```
+
+The first tick is due immediately. Later runs follow the configured interval.
+Use `pnpm run backup run` for an immediate backup or `pnpm run backup pause` to
+pause the schedule. Reserve a maintenance window with `rer dev` and
+`rer preview` stopped. If a local runtime still owns the checkout, the export
+fails and the prior backup stays in place. `pnpm run backup status` shows when
+the next run is due, the latest successful archive, and the latest failure.
+A failed run is eligible again at the next interval.
+
+Archives use AES-256-GCM. Creating or restoring one needs enough space for a
+temporary plaintext archive on Linux `/dev/shm` (tmpfs). The scheduled command
+runs the same export policy as the ordinary Beam export below. It publishes
+the encrypted file before applying retention.
+
+### Recover an encrypted backup
+
+From an empty Beam checkout with its dependencies installed, use the backup
+file and the matching key. Both files need owner-only permissions and private
+parent directories. The command authenticates the whole backup before it
+starts the ordinary Beam import.
+
+```sh
+pnpm run backup restore --input "$HOME/beam-recovery/backups/beam-archive.rer" --key "$HOME/beam-recovery/backup.key" --yes
+rer setup --owner-email you@example.com
+rer dev
+```
+
+To restore an archive that predates an erasure, supply the later trusted
+privacy journal as `--journal exports/later.rer`, using an owner-only ordinary
+`rer export` archive from the same installation. The schedule and key belong to
+the original host. Configure a schedule again on the restored host when it is
+ready to take over.
+
 ## Export
 
 Stop Beam first, then export:

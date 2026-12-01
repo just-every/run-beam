@@ -29,7 +29,9 @@ rer describe
 `tests/beam/flows.mjs` (with `agent-flows.mjs`) plus the focused
 `tests/beam/regressions.mjs` checks (`pnpm run test:regressions`). The browser journey runs on release tags and nightly in a disposable fresh
 clone: `BEAM_TEST_CHECKOUT=1 pnpm run test:journey` (it runs setup, dev, build,
-preview, export and import itself). Reset is destructive local cleanup; import
+preview, export and import itself). Use `BEAM_TEST_CHECKOUT=1 pnpm run test:restore`
+in a fresh clone for the focused scheduled-backup and recovery journey.
+Reset is destructive local cleanup; import
 needs an empty destination. Read `README.md` for the product and
 `SEED-COMMAND-CONTRACT.md` for the full command contract.
 
@@ -97,9 +99,9 @@ Rules that hold everywhere:
 
 CONTRACT.md remains authoritative for agent statuses, evidence and gaps.
 Regenerate the final agent adoption section of the legacy ACCEPTANCE.md after
-changing BASE-AGENT or SURFACE rows; the generator preserves all earlier prose
-and never changes a judgment. Pass touched ids as a comma-separated
-`--clauses ID,ID` argument. Check with
+changing BASE-AGENT, SURFACE or OPS-004. The generator also projects the OPS-004
+row and preserves the rest of the legacy text. Pass touched ids as a
+comma-separated `--clauses ID,ID` argument. Check with
 `node scripts/beam/agent-contract-docs.mjs check`.
 
 Lander-Regenerate: node scripts/beam/agent-contract-docs.mjs write
