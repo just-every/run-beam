@@ -18,6 +18,7 @@ import { identity } from './identity'
 import { beamResponse } from './beam/http'
 import { seedDemo } from './demo'
 import { scheduledInactivity } from './beam/inactivity-scheduled'
+import { sweep as sweepSeatOffers } from './beam/registrations'
 import { runUpkeep } from './beam/upkeep'
 import { beamImportDoor } from './beam/movein/door'
 
@@ -33,9 +34,13 @@ function noTransform(response: Response): Response {
 }
 
 export default withDemo({
-  async scheduled(_controller, env) {
+  async scheduled(controller, env) {
     const bindings = runtimeBindings(env)
-    // One job's failure never skips the other; both are still reported as failures.
+    if (controller.cron === '*/5 * * * *') {
+      await sweepSeatOffers(bindings)
+      return
+    }
+    // One daily job's failure never skips the others.
     for (const result of await Promise.allSettled([scheduledInactivity(bindings), runUpkeep(bindings), runEscalations(bindings), runRenewals(bindings), runWebhooks(bindings)])) if (result.status === 'rejected') throw result.reason
   },
   async fetch(request, env, execution) {

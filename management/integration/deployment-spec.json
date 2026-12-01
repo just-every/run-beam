@@ -797,7 +797,8 @@
     "MAIL_API_KEY"
   ],
   "schedules": [
-    "0 8 * * *"
+    "0 8 * * *",
+    "*/5 * * * *"
   ],
   "queueConsumers": [],
   "healthPath": "/health",

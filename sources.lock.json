@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "600103dc1bdf7b223ba387d03129ef2cc493a583e3590bb9c47815c9b52632fb",
+      "sha256": "9911ddc39821defa7cb7cd6ae3484d6b965de92045f7b79d7b36bea86493dca9",
       "executable": false
     },
     "DEMO.md": {
@@ -407,7 +407,7 @@
       "executable": false
     },
     "docs/learning.md": {
-      "sha256": "ae212afacfb077b1f250c9c037af1382b4f5aba3cbf1c05c11afe6e80b3bd9c9",
+      "sha256": "1f0923de7af326f34aa8aaf0836091c911175e87dbc05533e9dad2dafa864ecd",
       "executable": false
     },
     "docs/lti.md": {
@@ -459,7 +459,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "ec76edc5671334a597d56901b7f7abd754a39d8527beb251ecc4fb8315d1a55c",
+      "sha256": "531243a25ee827650ce3d10530a84da0478eb219a69ac06db6fa98ad7e761c74",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -2927,7 +2927,7 @@
       "executable": false
     },
     "src/beam/registrations.ts": {
-      "sha256": "8e7f57d0a661436ed66fe4b609d7ea0b68714715c98e7e000144b022e70be3ac",
+      "sha256": "18b91388445ec27e1a1c38e10a43f6a5f7fd77582ac1099a816fcb43507f62f4",
       "executable": false
     },
     "src/beam/renewal-notice-content.ts": {
@@ -5643,7 +5643,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "3f43f4ddb248f59ceb65658d307cd14224f691d7fba709b7ffb66665d86ed3da",
+      "sha256": "041aa2beb386e5ecee8ab5587f5fa4fadd6e89d1986aaf9a6256bf0269779bf5",
       "executable": false
     },
     "src/site/docs/build.ts": {
@@ -6215,7 +6215,7 @@
       "executable": false
     },
     "tests/beam/regression-seats.mjs": {
-      "sha256": "c83ab95734a25d9b397bce4d68bd9db7cfb0320e2961b980fc07bd09c3df8849",
+      "sha256": "9ab99192ece4f9d1f075cd9e21d484721e1ae415c47046b40781bab47e449412",
       "executable": false
     },
     "tests/beam/regression-skills.mjs": {
@@ -6339,7 +6339,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "2f6a7ea7d2c6ff05c3a37764d22da39e9174ad0d181f0d671c07607bb8e040af",
+      "sha256": "8ea3f181cd67b597b6b1132d775d19e4303bffd71ac93d2b258372a26e904ce7",
       "executable": false
     },
     "tests/site/site.test.mjs": {
@@ -6363,7 +6363,7 @@
       "executable": false
     },
     "wrangler.jsonc": {
-      "sha256": "9a72078130908e1281644d9f74a9378d7063b74687fcd6dd6376930bd9cb4185",
+      "sha256": "c00544a98284a8d80272fc8fe85dd32d08c3f66e9197fbee8c2b61ebe3e42391",
       "executable": false
     }
   }

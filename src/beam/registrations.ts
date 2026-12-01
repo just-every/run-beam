@@ -5,9 +5,8 @@
 // any other session of the course they hold). When a seat opens, the session's policy either offers it to the next
 // waiting learner for a set number of hours or assigns it straight away; next is the earliest to join, or under the
 // due-date order the one whose assignment is due soonest. Every seat is taken inside one D1 transaction that counts the
-// seats first, so simultaneous bookings, offers and switches never oversell. Expired offers are swept whenever the
-// sessions are read or written. Nothing is deleted: waitlist entries keep their end state and every step is a roster
-// event.
+// seats first, so simultaneous bookings, offers and switches never oversell. Expired offers are swept on a schedule
+// and when sessions are read or written. Waitlist entries keep their end state and every step is a roster event.
 import type { Bindings } from '../auth.server'
 import type { Actor } from './actor'
 import { all, commit, insist, newId, now, one, stmt, type Row } from './core'
@@ -18,9 +17,10 @@ import { zonedInstant } from './time'
 export const FIRST = '(SELECT MIN(starts_at) FROM beam_session_meetings m WHERE m.session_id = s.id)'
 export const POLICIES = ['offer', 'assign'] as const
 export const ORDERS = ['joined', 'due'] as const
-/** True while the session bound as ?1 has a free seat (no capacity means unlimited). */
-const SEAT_FREE = `(SELECT s.capacity IS NULL OR s.capacity > (SELECT COUNT(*) FROM beam_session_registrations r WHERE r.session_id = s.id AND r.state = 'registered')
-  + (SELECT COUNT(*) FROM beam_session_waitlist w WHERE w.session_id = s.id AND w.state = 'offered') FROM beam_sessions s WHERE s.id = ?1)`
+/** True while session s has a free seat (no capacity means unlimited). */
+const HAS_CAPACITY = `(s.capacity IS NULL OR s.capacity > (SELECT COUNT(*) FROM beam_session_registrations r WHERE r.course_id = s.course_id AND r.session_id = s.id AND r.state = 'registered')
+  + (SELECT COUNT(*) FROM beam_session_waitlist w WHERE w.session_id = s.id AND w.state = 'offered'))`
+const OPEN_ASSIGNMENT = "EXISTS (SELECT 1 FROM beam_assignments a WHERE a.id = w.assignment_id AND a.status = 'open')"
 
 const event = (env: Bindings, session: string, learner: string, kind: string, detail: unknown = {}, when = '1') =>
   stmt(env, `INSERT INTO beam_session_events (id, session_id, learner_id, at, kind, detail) SELECT ?, ?, ?, ?, ?, ? WHERE ${when}`, newId(), session, learner, now(), kind, JSON.stringify(detail))
@@ -44,33 +44,50 @@ const loadSession = (env: Bindings, id: string) => one(env, `SELECT s.*, ${FIRST
 /** Ends offers whose time has passed and passes their seats on. */
 export async function sweep(env: Bindings, session?: string) {
   const at = now()
-  const expired = await all(env, `SELECT id, session_id, learner_id FROM beam_session_waitlist WHERE state = 'offered' AND offer_expires_at <= ? AND (? IS NULL OR session_id = ?)`, at, session ?? null, session ?? null)
-  if (!expired.length) return
-  await env.DB.batch(expired.flatMap(row => [
-    stmt(env, "UPDATE beam_session_waitlist SET state = 'expired', ended_at = ? WHERE id = ? AND state = 'offered'", at, row.id),
-    event(env, row.session_id, row.learner_id, 'offer_expired'),
-  ]))
-  for (const id of new Set(expired.map(row => row.session_id as string))) await promote(env, id)
+  // Include already-free seats so an interrupted run can resume after committing expirations or switches.
+  const sessions = await all<{ id: string }>(env, `WITH active_waits AS (
+    SELECT session_id, MIN(CASE WHEN state = 'offered' THEN offer_expires_at END) AS first_expiry,
+      MAX(state = 'waiting') AS waiting
+    FROM beam_session_waitlist WHERE state IN ('waiting', 'offered') ${session ? 'AND session_id = ?2' : ''} GROUP BY session_id
+  ) SELECT s.id FROM active_waits w JOIN beam_sessions s ON s.id = w.session_id
+    WHERE w.first_expiry <= ?1 OR (w.waiting AND s.state = 'scheduled' AND ${FIRST} > ?1 AND ${HAS_CAPACITY})`,
+    at, ...(session ? [session] : []))
+  const expired = "session_id = ?1 AND state = 'offered' AND offer_expires_at <= ?2"
+  for (const { id } of sessions) {
+    // Record exactly the rows this batch expires, even when another sweep selected the same session.
+    await env.DB.batch([
+      stmt(env, `INSERT INTO beam_session_events (id, session_id, learner_id, at, kind, detail)
+        SELECT lower(hex(randomblob(16))), session_id, learner_id, ?2, 'offer_expired', '{}' FROM beam_session_waitlist WHERE ${expired}`, id, at),
+      stmt(env, `UPDATE beam_session_waitlist SET state = 'expired', ended_at = ?2 WHERE ${expired}`, id, at),
+    ])
+    await promote(env, id)
+  }
 }
 
 /** Fills free seats from the waitlist under the session's policy, until the seats or the waitlist run out. */
 export async function promote(env: Bindings, id: string, depth = 0): Promise<void> {
   for (let round = 0; round < 1000; round++) {
     const session = await loadSession(env, id)
-    if (!session || session.state !== 'scheduled' || session.first <= now() || session.capacity === null) return
+    if (!session || session.state !== 'scheduled' || session.first <= now()) return
     const next = await one(env, `SELECT w.*, a.status AS assignmentStatus FROM beam_session_waitlist w JOIN beam_assignments a ON a.id = w.assignment_id
       WHERE w.session_id = ? AND w.state = 'waiting' ORDER BY CASE WHEN ? = 'due' THEN a.due_at ELSE 0 END, w.joined_at, w.id LIMIT 1`, id, session.waitlist_order)
-    if (!next || !(await one<{ free: number }>(env, `SELECT ${SEAT_FREE} AS free`, id))?.free) return
+    if (!next || !(await one<{ free: number }>(env, `SELECT ${HAS_CAPACITY} AS free FROM beam_sessions s WHERE s.id = ?`, id))?.free) return
     const at = now()
     if (next.assignmentStatus !== 'open') {
-      await env.DB.batch([stmt(env, "UPDATE beam_session_waitlist SET state = 'closed', ended_at = ? WHERE id = ?", at, next.id), event(env, id, next.learner_id, 'closed', { reason: 'assignment no longer open' })])
+      await env.DB.batch([
+        stmt(env, `UPDATE beam_session_waitlist AS w SET state = 'closed', ended_at = ? WHERE id = ? AND state = 'waiting' AND NOT ${OPEN_ASSIGNMENT}`, at, next.id),
+        event(env, id, next.learner_id, 'closed', { reason: 'assignment no longer open' }, 'changes() = 1'),
+      ])
       continue
     }
     if (session.waitlist_policy === 'offer') {
       const expires = at + session.offer_hours * 3_600_000
       await env.DB.batch([
-        stmt(env, `UPDATE beam_session_waitlist SET state = 'offered', offered_at = ?2, offer_expires_at = ?3 WHERE id = ?4 AND state = 'waiting' AND ${SEAT_FREE}`, id, at, expires, next.id),
-        event(env, id, next.learner_id, 'offered', { expiresAt: expires }, `EXISTS (SELECT 1 FROM beam_session_waitlist WHERE id = '${next.id}' AND state = 'offered')`),
+        stmt(env, `UPDATE beam_session_waitlist AS w SET state = 'offered', offered_at = ?2, offer_expires_at = ?3
+          WHERE w.id = ?4 AND w.state = 'waiting' AND ${OPEN_ASSIGNMENT}
+          AND EXISTS (SELECT 1 FROM beam_sessions s WHERE s.id = ?1 AND s.state = 'scheduled'
+            AND s.waitlist_policy = 'offer' AND ${FIRST} > ?2 AND ${HAS_CAPACITY})`, id, at, expires, next.id),
+        event(env, id, next.learner_id, 'offered', { expiresAt: expires }, 'changes() = 1'),
       ])
       continue
     }
@@ -84,11 +101,19 @@ export async function promote(env: Bindings, id: string, depth = 0): Promise<voi
  * only if the seat is taken. `held` seats (an accepted offer) are already counted, so they skip the seat check. */
 async function take(env: Bindings, session: Row, learner: string, assignment: string, { wait = null, state = null, kind = 'registered', held = false }: { wait?: string | null; state?: string | null; kind?: string; held?: boolean } = {}) {
   const current = await one(env, "SELECT id, session_id FROM beam_session_registrations WHERE course_id = ? AND learner_id = ? AND state = 'registered'", session.course_id, learner)
-  const id = newId(), at = now(), seat = held ? `EXISTS (SELECT 1 FROM beam_session_waitlist WHERE id = ?2 AND state = 'offered')` : SEAT_FREE
+  const id = newId(), at = now()
+  const seat = `EXISTS (SELECT 1 FROM beam_sessions s WHERE s.id = ?1 AND s.state = 'scheduled' AND ${FIRST} > ?3
+    ${held ? '' : `AND ${HAS_CAPACITY}`} ${wait && !held ? "AND s.waitlist_policy = 'assign'" : ''})`
+  const claim = wait ? `${seat} AND EXISTS (SELECT 1 FROM beam_session_waitlist w WHERE w.id = ?2
+    AND ${held ? "w.state = 'offered' AND w.offer_expires_at > ?3" : `w.state = 'waiting' AND ${OPEN_ASSIGNMENT}`})` : seat
   const created = `EXISTS (SELECT 1 FROM beam_session_registrations WHERE id = '${id}')`
   await env.DB.batch([
-    ...(current ? [stmt(env, `UPDATE beam_session_registrations SET state = 'cancelled', ended_at = ?3, end_reason = 'switched' WHERE id = ?4 AND state = 'registered' AND ${seat}`, session.id, wait, at, current.id)] : []),
-    stmt(env, `INSERT INTO beam_session_registrations (id, session_id, course_id, learner_id, assignment_id, state, registered_at) SELECT ?3, ?1, ?4, ?5, ?6, 'registered', ?7 WHERE ${seat}`, session.id, wait, id, session.course_id, learner, assignment, at),
+    ...(current ? [stmt(env, `UPDATE beam_session_registrations SET state = 'cancelled', ended_at = ?3, end_reason = 'switched'
+      WHERE id = ?4 AND session_id <> ?1 AND state = 'registered' AND ${claim}`, session.id, wait, at, current.id)] : []),
+    stmt(env, `INSERT INTO beam_session_registrations (id, session_id, course_id, learner_id, assignment_id, state, registered_at)
+      SELECT ?4, ?1, ?5, ?6, ?7, 'registered', ?3 WHERE ${current ? 'changes() = 1' : `${claim}
+        AND NOT EXISTS (SELECT 1 FROM beam_session_registrations WHERE course_id = ?5 AND learner_id = ?6 AND state = 'registered')`}`,
+      session.id, wait, at, id, session.course_id, learner, assignment),
     ...(wait ? [stmt(env, `UPDATE beam_session_waitlist SET state = ?, ended_at = ? WHERE id = ? AND ${created}`, state, at, wait)] : []),
     event(env, session.id, learner, kind, current ? { switchedFrom: current.session_id } : {}, created),
     ...(current ? [event(env, current.session_id, learner, 'switched', { to: session.id }, created)] : []),
