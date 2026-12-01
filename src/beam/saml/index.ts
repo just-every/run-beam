@@ -7,7 +7,6 @@ import { enabledConnection } from './settings'
 import { maxXmlBytes } from './xml'
 
 export { configureSaml, disableSaml, linkSamlLearner, unlinkSamlLearner, samlView } from './settings'
-export { isSamlSession } from './session'
 export { acsPath, metadataPath } from './protocol'
 
 const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' }
@@ -25,7 +24,6 @@ function signInPage(ssoOrigin: string, refused = false) {
   const response = page('Workplace sign-in', null, h`<h1>Workplace sign-in</h1><section class="card">${form}<p><a href="/signin">Other sign-in methods</a></p></section>`, { status: refused ? 401 : 200 })
   const policy = response.headers.get('content-security-policy')!
   response.headers.set('content-security-policy', policy.replace("form-action 'self'", `form-action 'self' ${ssoOrigin}`))
-  response.headers.set('referrer-policy', 'no-referrer')
   return response
 }
 

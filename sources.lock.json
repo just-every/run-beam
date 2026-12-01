@@ -2972,7 +2972,7 @@
       "executable": false
     },
     "src/beam/saml/index.ts": {
-      "sha256": "2da18f35879e8ff86bd395a37ac5b060442fbdf32b421ee1ac098d0262891f98",
+      "sha256": "f5dceaafc84b71e9f1335d0b206d1b0720446be8d0de22a3724d7b28797f5e89",
       "executable": false
     },
     "src/beam/saml/protocol.ts": {
@@ -6244,7 +6244,7 @@
       "executable": false
     },
     "tests/beam/regression-saml.mjs": {
-      "sha256": "3732b560c46a86835fb2795add06e12300ca77425cd59dceb4b108a34b848741",
+      "sha256": "1f94fd742ac5c03ef46dcea9c0708e5ae11867e04e35a51c4d0083ec6d9f054f",
       "executable": false
     },
     "tests/beam/regression-seats.mjs": {
