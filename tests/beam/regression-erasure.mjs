@@ -15,6 +15,7 @@ import { prepareXapi, xapiStatement } from './regression-xapi.mjs'
 import { file } from './harness.mjs'
 import { courseListCsv, courseReport } from './fixtures.mjs'
 import { prepareMicrolearning } from './regression-collab.mjs'
+import { saveVideoFixture } from './video-fixture.mjs'
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 export async function erasureCheck() {
   const f = await xapiFixture({outboundService:tutorCustodyEdge().outboundService})
@@ -50,6 +51,7 @@ export async function erasureCheck() {
     const externalStatement = xapiStatement(launch)
     assert.equal((await sendXapi(f,external.activity,externalStatement)).status,200)
     const hold = await api('owner', 'erasure.hold', { kind: 'person', subject: ids.learner, justification: 'Open workplace investigation; preserve assessed evidence.' })
+    const checkpoint = await saveVideoFixture(f, 'Video playhead scheduled for erasure')
     const sequence = await prepareMicrolearning(f, 'erasure')
     const revision = (await api('author', 'course.submit', { course: sequence.id, draftVersion: sequence.draftVersion })).id
     await f.publish(revision)
@@ -153,6 +155,7 @@ export async function erasureCheck() {
     const preview = await api('owner', 'erasure.preview', { kind: 'person', subject: ids.learner })
     assert.deepEqual(preview.inventory.unsupported, [], 'existing learner custody is covered')
     assert.ok(preview.inventory.rows.some(row => row.table === 'beam_sequence_answers'))
+    assert.ok(preview.inventory.rows.some(row => row.table === 'beam_video_checkpoints' && row.category === 'personal'))
     assert.ok(preview.inventory.imports.some(row => row.table === 'ik_door_chunks'))
     assert.ok(preview.inventory.imports.some(row => row.table === 'ik_door_apply_failures'))
     assert.equal(preview.retention.holds[0].id, hold.id)
@@ -170,6 +173,7 @@ export async function erasureCheck() {
       assert.notEqual(i, 59, 'erasure converges')
     }
     assert.ok(report.outcomes.native.some(row => row.table === 'beam_sequence_answers' && row.removed > 0))
+    assert.ok(report.outcomes.native.some(row => row.table === 'beam_video_checkpoints' && row.removed > 0))
     assert.ok(report.providers.some(row => row.state === 'failed'), 'provider deletion remains visibly unresolved')
     assert.ok(report.providers.some(row=>row.connection_id==='model:openai' && row.state==='failed' && row.failure==='model_provider_erasure_api_required'),'Erasing the native answered cache never claims model-provider deletion')
     assert.ok(report.providers.some(row=>row.connection_id===external.connection && row.state==='failed' && row.failure==='connected_lrs_erasure_api_required'))
@@ -200,6 +204,7 @@ export async function erasureCheck() {
     await api('owner',`tutor/${tutor.id}`,undefined,404)
     assert.equal((await h.raw(`/app/tutor/${tutor.id}/citation?passage=${tutor.citation}`,{cookie:cookies.owner})).status,404,'Erasure removes stored answered citations even while assessment evidence is held')
     assert.equal(exported.records.beam_sequence_answers.rows.filter(row => row.assignment_id === practice).length, 0)
+    assert.ok(!exported.records.beam_video_checkpoints.rows.some(row => row.assignment_id === checkpoint.assignment_id), 'an assessment hold does not retain the video playhead')
     assert.ok(exported.records.beam_completions.rows.some(row => row.id === completion.id), 'held assessment remains')
     assert.ok(exported.records.beam_attempts.rows.some(row => row.id === evidence.id))
     assert.ok(exported.records.beam_imported_history.rows.some(row => JSON.stringify(row.payload).includes('learner@example.test')), 'the hold retains imported assessment evidence too')

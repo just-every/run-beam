@@ -796,6 +796,18 @@
       "name": "0131_beam_offline_sync.sql",
       "sha256": "c99b1f5d5f068652a840f3ff5b646ff15cc9147405ad96404443c48c98670c33",
       "sql": "-- The receipt and its learning writes commit together. No answer payload or\n-- download capability is stored here.\nCREATE TABLE beam_offline_sync_receipts (\n  id TEXT PRIMARY KEY NOT NULL,\n  assignment_id TEXT NOT NULL REFERENCES beam_assignments(id) ON DELETE CASCADE,\n  payload_hash TEXT NOT NULL,\n  attempt_id TEXT,\n  synced_at INTEGER NOT NULL\n);\nCREATE INDEX beam_offline_sync_assignment ON beam_offline_sync_receipts(assignment_id);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0132_beam_video_checkpoints.sql",
+      "sha256": "76bb2ff137c0df2ce19e3d47174a8b8bc9947599dca18c1db2c9637a6cef701a",
+      "sql": "CREATE TABLE beam_video_checkpoints (\n  assignment_id TEXT NOT NULL REFERENCES beam_assignments(id),\n  lesson_revision_id TEXT NOT NULL REFERENCES beam_lesson_revisions(id),\n  block_position INTEGER NOT NULL CHECK (block_position >= 0),\n  position_ms INTEGER NOT NULL CHECK (position_ms >= 0),\n  PRIMARY KEY (assignment_id, lesson_revision_id, block_position)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0133_beam_video_sample_order.sql",
+      "sha256": "204f0d061de200187d91a1d6e8d2ad3e749338255338f7b348e9396eca8cc3b7",
+      "sql": "ALTER TABLE beam_video_checkpoints ADD COLUMN sample_writer TEXT;\nALTER TABLE beam_video_checkpoints ADD COLUMN sample_sequence INTEGER NOT NULL DEFAULT 0 CHECK (sample_sequence >= 0);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

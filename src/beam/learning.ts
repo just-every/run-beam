@@ -30,6 +30,9 @@ import { assignmentExceptions } from './exceptions'
 import { followOn } from './automation'
 import { prerequisiteCompleted } from './due-rules'
 import { surveyState } from './survey'
+import type { Block } from './media'
+import { assertMicrosoftSources } from './microsoft/rights'
+import { sourceFile } from './sources'
 
 export async function loadAssignment(env: Bindings, actor: Actor, id: string, { manage = false } = {}) {
   const assignment = await one(env, 'SELECT a.*, r.title AS course_title, r.scorm_alternatives_json FROM beam_assignments a JOIN beam_course_revisions r ON r.id = a.course_revision_id WHERE a.id = ?', id)
@@ -169,6 +172,7 @@ export async function assignmentView(env: Bindings, actor: Actor, id: string) {
     lessons: state.lessons.map(lesson => launchable ? { ...lesson, completed: state.done.has(lesson.id) } : { id: lesson.id, position: lesson.position, title: lesson.title, completed: state.done.has(lesson.id) }),
     refresher: state.refresher ? { completion: state.refresher.completion, revision: state.refresher.revision } : null,
     resumeLesson: state.resumeLesson?.id ?? null,
+    learningStarted: state.done.size > 0 || !!assignment.last_lesson_id,
     lessonsComplete: state.lessonsComplete,
     microlearning: !!await revisionSequence(env, assignment.course_revision_id),
     packages: await packageRequirements(env, assignment),
@@ -216,6 +220,70 @@ async function learnerAssignment(env: Bindings, actor: Actor, input: Input) {
   insist(await prerequisiteMet(env, assignment), 'prerequisite_incomplete', 409)
   insist(assignment.scorm_route || !scormAlternatives(assignment.scorm_alternatives_json).length, 'scorm_route_required', 409)
   return assignment
+}
+
+export async function lessonVideoCheckpoints(env: Bindings, assignment: string, lesson: string) {
+  const rows = await all<{ block_position: number; position_ms: number }>(env,
+    'SELECT block_position, position_ms FROM beam_video_checkpoints WHERE assignment_id=? AND lesson_revision_id=?', assignment, lesson)
+  return new Map(rows.map(row => [row.block_position, row.position_ms]))
+}
+
+async function assignedVideo(env: Bindings, actor: Actor, assignmentId: string, lesson: string, block: number) {
+  insist(!actor.viewAs && !actor.agent && !actor.app, 'human_session_required', 403)
+  const assignment = await loadAssignment(env, actor, assignmentId)
+  insist(assignment.status === 'open' || assignment.status === 'completed', 'assignment_closed', 403)
+  requireAccess(assignment)
+  insist(await prerequisiteMet(env, assignment), 'prerequisite_incomplete', 403)
+  const alternatives = scormAlternatives(assignment.scorm_alternatives_json)
+  const route = assignment.scorm_route as ScormRoute | null
+  insist(assignment.status === 'completed' || route || !alternatives.length, 'scorm_route_required', 409)
+  insist(lessonsForScormRoute([{ id: lesson }], alternatives, route).length, 'not_found', 404)
+  const row = await one<{ blocks_json: string }>(env,
+    'SELECT blocks_json FROM beam_lesson_revisions WHERE id=? AND course_revision_id=?', lesson, assignment.course_revision_id)
+  const video = row && (JSON.parse(row.blocks_json) as Block[])[block]
+  insist(video && video.kind === 'video' && video.source, 'not_found', 404)
+  return { assignment, source: video.source }
+}
+
+export async function lessonVideoFile(env: Bindings, actor: Actor, assignment: string, lesson: string, block: number, request: Request) {
+  const { source } = await assignedVideo(env, actor, assignment, lesson, block)
+  const response = await sourceFile(env, actor, source, false, request.method === 'GET' ? request.headers.get('range') : null)
+  return request.method === 'HEAD' ? new Response(null, response) : response
+}
+
+/** LEARN-006: a private playhead for one immutable video block. It carries no completion evidence. */
+export async function saveVideoCheckpoint(env: Bindings, actor: Actor, input: Input) {
+  const lesson = input.text('lesson'), block = input.integer('block', { max: 59 })!
+  const position = input.integer('positionMs', { max: Number.MAX_SAFE_INTEGER })!
+  const resets = input.integer('resets', { max: Number.MAX_SAFE_INTEGER })!
+  const writer = input.text('writer', { max: 36 })
+  const sequence = input.integer('sequence', { min: 1, max: Number.MAX_SAFE_INTEGER })!
+  const { assignment, source } = await assignedVideo(env, actor, input.text('assignment'), lesson, block)
+  insist(assignment.status === 'open', 'assignment_closed', 409)
+  await assertMicrosoftSources(env, source)
+  const at = now()
+  const [saved] = await env.DB.batch([
+    stmt(env, `INSERT INTO beam_video_checkpoints (assignment_id, lesson_revision_id, block_position, position_ms, sample_writer, sample_sequence)
+      SELECT a.id, ?, ?, ?, ?, ? FROM beam_assignments a
+      JOIN beam_members m ON m.id=a.learner_id JOIN oa_operators o ON o.id=m.operator_id
+      WHERE a.id=? AND a.learner_id=? AND a.status='open' AND a.course_revision_id=?
+        AND (a.access_opens_at IS NULL OR a.access_opens_at<=?) AND (a.access_closes_at IS NULL OR a.access_closes_at>?)
+        AND (a.prerequisite_course_id IS NULL OR EXISTS (
+          SELECT 1 FROM beam_completions c WHERE c.learner_id=a.learner_id AND c.course_id=a.prerequisite_course_id
+          AND (c.expires_at IS NULL OR c.expires_at>?)))
+        AND m.erasure_pending=0 AND m.erased_at IS NULL AND o.status='active'
+        AND (SELECT COUNT(*) FROM beam_assignment_resets r WHERE r.assignment_id=a.id)=?
+      ON CONFLICT (assignment_id, lesson_revision_id, block_position) DO UPDATE
+        SET position_ms=excluded.position_ms, sample_writer=excluded.sample_writer, sample_sequence=excluded.sample_sequence
+        WHERE beam_video_checkpoints.sample_writer IS NOT excluded.sample_writer
+          OR beam_video_checkpoints.sample_sequence<=excluded.sample_sequence`,
+    lesson, block, position, writer, sequence, assignment.id, actor.id, assignment.course_revision_id, at, at, at, resets),
+    stmt(env, `UPDATE beam_assignments SET last_lesson_id=? WHERE id=? AND changes()=1
+      AND NOT EXISTS (SELECT 1 FROM beam_lesson_progress WHERE assignment_id=? AND lesson_revision_id=?)`,
+    lesson, assignment.id, assignment.id, lesson),
+  ])
+  insist(saved.meta.changes === 1, 'assignment_changed', 409)
+  return { positionMs: position }
 }
 
 export async function completeLesson(env: Bindings, actor: Actor, input: Input) {

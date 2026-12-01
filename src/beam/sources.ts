@@ -91,15 +91,22 @@ export async function listSources(env: Bindings, actor: Actor) {
 }
 
 /** Staff may open any source version; a learner one cited by a course revision assigned to them, inside its access window (AUTO-009). */
-export async function sourceFile(env: Bindings, actor: Actor, versionId: string, download: boolean) {
+export async function sourceFile(env: Bindings, actor: Actor, versionId: string, download: boolean, range: string | null = null) {
   const version = await one(env, 'SELECT v.filename, v.media_type AS mediaType, v.size, v.sha256 FROM beam_source_versions v JOIN beam_sources s ON s.id=v.source_id WHERE v.id = ? AND s.erased_at IS NULL', versionId)
   insist(version, 'not_found', 404)
   const staff = actor.owner || ['author', 'reviewer', 'manager'].some(role => actor.roles.has(role as never))
   const authored = !staff && await one(env, `SELECT 1 FROM beam_courses c, json_each(c.draft_json, '$.lessons') l, json_each(l.value, '$.sources') s WHERE s.value = ? AND (c.id IN (SELECT value FROM json_each(?)) OR c.unit_id IN (SELECT value FROM json_each(?))) LIMIT 1`, versionId, JSON.stringify(actor.authorOf), JSON.stringify(courseUnits(actor)))
+  const activeVideoAccess = version.mediaType.startsWith('video/') ? `
+    AND a.status IN ('open', 'completed')
+    AND (a.prerequisite_course_id IS NULL OR EXISTS (
+      SELECT 1 FROM beam_completions c WHERE c.learner_id=a.learner_id AND c.course_id=a.prerequisite_course_id
+      AND (c.expires_at IS NULL OR c.expires_at > ?)))` : ''
+  const at = now()
   const cited = staff || authored || await one(env, `SELECT 1 FROM beam_assignments a JOIN beam_lesson_revisions l ON l.course_revision_id = a.course_revision_id
     JOIN json_each(l.source_version_ids) j WHERE a.learner_id = ? AND j.value = ?
-    AND (a.access_opens_at IS NULL OR a.access_opens_at <= ?) AND (a.access_closes_at IS NULL OR a.access_closes_at > ?) LIMIT 1`, actor.id, versionId, now(), now())
+    AND (a.access_opens_at IS NULL OR a.access_opens_at <= ?) AND (a.access_closes_at IS NULL OR a.access_closes_at > ?)
+    ${activeVideoAccess} LIMIT 1`, actor.id, versionId, at, at, ...(activeVideoAccess ? [at] : []))
   insist(cited, 'not_found', 404)
   await assertMicrosoftSources(env, versionId)
-  return serve(env, version as never, { download })
+  return serve(env, version as never, { download, range })
 }

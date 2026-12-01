@@ -6,6 +6,105 @@ import { file } from './harness.mjs'
 import { syntheticAudio, syntheticImage, syntheticVideo } from './fixtures.mjs'
 import { sourceProcedurePdf } from './source-fixtures.mjs'
 import { scormPackage } from './scorm-fixtures.mjs'
+import { assignedVideoFixture } from './video-fixture.mjs'
+
+function sessionCookies(origin, session) {
+  return session.split('; ').map(cookie => {
+    const at = cookie.indexOf('=')
+    return { name: cookie.slice(0, at), value: cookie.slice(at + 1), url: origin }
+  })
+}
+
+async function videoResume(f, browser) {
+  const { assignment, lesson, firstLesson, source } = await assignedVideoFixture(f, 'Training video handoff')
+  const overview = `${f.h.origin}/app/learn/${assignment}`
+  const lessonUrl = `${overview}/lessons/${lesson}`
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, ignoreHTTPSErrors: true })
+  const earlierSave = Promise.withResolvers(), releaseEarlierResponse = Promise.withResolvers()
+  let pausedAt, mediaUrl, checkpoint
+  try {
+    await phone.addCookies(sessionCookies(f.h.origin, f.cookies.learner))
+    const page = await phone.newPage()
+    await page.goto(overview)
+    await Promise.all([page.waitForURL(lessonUrl), page.getByRole('link', { name: 'Watch the demonstration' }).tap()])
+    const video = page.locator('video')
+    mediaUrl = new URL(await video.getAttribute('src'), f.h.origin).href
+    await page.route('**/api/beam/lesson.video-checkpoint', async route => {
+      const response = await route.fetch()
+      earlierSave.resolve({ status: response.status(), sample: route.request().postDataJSON() })
+      await releaseEarlierResponse.promise
+      await route.fulfill({ response })
+    }, { times: 1 })
+    await page.waitForFunction(() => document.querySelector('video').readyState >= HTMLMediaElement.HAVE_METADATA)
+    await video.evaluate(player => { player.currentTime = player.duration * 0.15 })
+    const earlier = await earlierSave.promise
+    assert.equal(earlier.status, 200)
+    const saved = page.waitForResponse(response => response.url().endsWith('/lesson.video-checkpoint') && response.ok())
+    pausedAt = await video.evaluate(async player => {
+      player.muted = true
+      player.playbackRate = 0.5
+      await player.play()
+      await new Promise(resolve => {
+        const pause = () => {
+          if (player.currentTime < player.duration * 0.4 && !player.ended) return requestAnimationFrame(pause)
+          player.pause()
+          resolve()
+        }
+        pause()
+      })
+      return player.currentTime
+    })
+    checkpoint = (await saved).request().postDataJSON()
+    assert.equal(checkpoint.positionMs, Math.round(pausedAt * 1000))
+    await f.api('learner', 'lesson.video-checkpoint', earlier.sample, 409)
+  } finally {
+    releaseEarlierResponse.resolve()
+    await phone.close()
+  }
+
+  const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true })
+  try {
+    await desktop.addCookies(sessionCookies(f.h.origin, await f.h.signIn('learner@example.test')))
+    const page = await desktop.newPage()
+    await page.goto(overview)
+    await Promise.all([page.waitForURL(lessonUrl), page.getByRole('link', { name: 'Resume', exact: true }).click()])
+    await page.waitForFunction(position => {
+      const video = document.querySelector('video')
+      return video.readyState >= HTMLMediaElement.HAVE_METADATA && !video.seeking && Math.abs(video.currentTime - position) < 0.05
+    }, pausedAt)
+    assert.equal(await page.locator('video').evaluate(video => video.paused), true)
+    await page.getByRole('button', { name: 'Mark done', exact: true }).waitFor()
+    const progress = await f.view(assignment)
+    assert.ok(progress.lessons.every(item => !item.completed))
+    assert.equal(progress.completion, null)
+    const exported = await (await f.h.raw('/app/data-export.json', { cookie: f.cookies.owner })).json()
+    assert.deepEqual(exported.records.beam_video_checkpoints.rows, [{
+      assignment_id: assignment, lesson_revision_id: lesson, block_position: 0, position_ms: checkpoint.positionMs,
+    }])
+
+    const headers = { range: 'bytes=0-127' }
+    const playable = await desktop.request.get(mediaUrl, { headers })
+    assert.equal(playable.status(), 206)
+    assert.deepEqual(await playable.body(), syntheticVideo.subarray(0, 128))
+    assert.equal((await f.h.raw(new URL(mediaUrl).pathname, { cookie: f.cookies.other })).status, 404)
+    await f.api('other', 'lesson.video-checkpoint', checkpoint, 404)
+    await f.api('learner', 'lesson.video-checkpoint', { ...checkpoint, lesson: firstLesson }, 404)
+
+    await f.api('manager', 'assignment.reset', { assignment, reason: 'Restart demonstration' })
+    await f.api('learner', 'lesson.video-checkpoint', checkpoint, 409)
+    await page.reload()
+    await page.waitForFunction(() => document.querySelector('video').readyState >= HTMLMediaElement.HAVE_METADATA)
+    assert.equal(await page.locator('video').evaluate(video => video.currentTime), 0)
+
+    await f.api('manager', 'assignment.cancel', { assignment, reason: 'Training access withdrawn' })
+    await page.reload()
+    assert.equal(await page.locator('video').count(), 0)
+    assert.equal((await desktop.request.get(mediaUrl, { headers })).status(), 403)
+    assert.equal((await desktop.request.get(`${f.h.origin}/app/files/source/${source.versionId}`)).status(), 404)
+    await f.api('learner', 'lesson.video-checkpoint', checkpoint, 403)
+    console.log('PASS LEARN-006 paused phone video resumes on a separately signed-in desktop, still awaits completion, and stops serving after revocation')
+  } finally { await desktop.close() }
+}
 
 async function assignedCourse(f, width) {
   const title = `Workstation inspection — ${width === 390 ? 'mobile' : 'desktop'}`
@@ -41,14 +140,12 @@ export async function mobileLearningBrowserCheck(f) {
   await mkdir(evidence, { recursive: true })
   const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic', '--ignore-certificate-errors'] })
   try {
+    await videoResume(f, browser)
     for (const width of [1440, 390]) {
       const c = await assignedCourse(f, width)
       const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: width === 390, ignoreHTTPSErrors: true })
       try {
-        const cookies = role => f.cookies[role].split('; ').map(cookie => {
-          const at = cookie.indexOf('=')
-          return { name: cookie.slice(0, at), value: cookie.slice(at + 1), url: f.h.origin }
-        })
+        const cookies = role => sessionCookies(f.h.origin, f.cookies[role])
         await context.addCookies(cookies('learner'))
         const page = await context.newPage(), errors = [], failed = []
         page.on('pageerror', error => errors.push(error.message))

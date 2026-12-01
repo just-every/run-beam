@@ -78,6 +78,7 @@ add('assessment', {
   session_registrations: `learner_id=?1 OR assignment_id IN (${assignments})`, external_certificates: 'learner_id=?1', acknowledgments: 'learner_id=?1',
 }, true)
 add('personal', { lesson_progress: `assignment_id IN (${assignments})`, lesson_progress_history: `assignment_id IN (${assignments})`,
+  video_checkpoints: `assignment_id IN (${assignments})`,
   access_extensions: `assignment_id IN (${assignments})`, due_exceptions: `assignment_id IN (${assignments})`,
   exceptions: `assignment_id IN (${assignments})`, blockers: `learner_id=?1 OR assignment_id IN (${assignments})` })
 add('assessment', { assignment_moves: `assignment_id IN (${assignments}) OR from_assignment IN (${assignments})`,

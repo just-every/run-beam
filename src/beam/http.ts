@@ -45,7 +45,7 @@ import { currentActor, isManager, type Actor } from './actor'
 import { BeamError, insist, one } from './core'
 import { listProposals } from './agent-work'
 import { Input } from './input'
-import { attachmentFile } from './learning'
+import { attachmentFile, lessonVideoFile } from './learning'
 import { business } from './people'
 import { sourceFile } from './sources'
 import { coursePage, coursesPage, revisionPage, sourcesPage } from './ui/authoring'
@@ -154,6 +154,8 @@ async function beamDoorResponse(request: Request, original: Bindings): Promise<R
     actor.locale = (await languagePreference(env, actor.id)).language
     const view = await viewDoor(env, actor, request, url, api)
     if (view) return view
+    const video = url.pathname.match(/^\/app\/files\/lesson-video\/([\w-]+)\/([\w-]+)\/(\d{1,2})$/)
+    if (video && ['GET', 'HEAD'].includes(request.method)) return await lessonVideoFile(env, actor, video[1], video[2], Number(video[3]), request)
     const pdfPreview = url.pathname.match(/^\/app\/files\/source\/([\w-]+)\/pdf-preview$/)
     if (pdfPreview) {
       if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } })
@@ -384,7 +386,7 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
   if (path === '/app/agent') return agentPage(env, actor, url, (await business(env))!.timezone)
   if ((match = path.match(/^\/app\/practice\/([\w-]+)$/))) return practicePage(env, actor, match[1], url)
   if ((match = path.match(/^\/app\/questions\/([\w-]+)$/))) return questionsPage(env, actor, match[1], url)
-  if ((match = path.match(/^\/app\/files\/source\/([\w-]+)$/))) return sourceFile(env, actor, match[1], url.searchParams.has('download'))
+  if ((match = path.match(/^\/app\/files\/source\/([\w-]+)$/))) return sourceFile(env, actor, match[1], url.searchParams.has('download'), request.headers.get('range'))
   if ((match = path.match(/^\/app\/files\/attachment\/([\w-]+)$/))) return attachmentFile(env, actor, match[1])
   if ((match = path.match(/^\/app\/files\/external\/([\w-]+)$/))) return externalFile(env, actor, match[1])
   if ((match = path.match(/^\/app\/files\/discussion\/([\w-]+)$/))) return discussionFile(env, actor, match[1])
