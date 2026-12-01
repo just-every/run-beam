@@ -30,7 +30,11 @@ export async function proposeDraft(env: Bindings, actor: Actor, input: Input, dr
   })
 }
 
-export interface ProposalFields { course: string; draftVersion: number; inputs: string[]; draft: unknown; agent: string | null; summary: string; passages: { sourceVersion: string; quote: string; lesson: string | null }[]; missing: string[] }
+export type ProposalPassage = { sourceVersion: string; quote: string } & (
+  { lesson: string | null; question?: never; previousQuote?: never } |
+  { lesson: null; question: string; previousQuote: string }
+)
+export interface ProposalFields { course: string; draftVersion: number; inputs: string[]; draft: unknown; agent: string | null; summary: string; passages: ProposalPassage[]; missing: string[] }
 
 /** Records a proposed draft against the course's current draft version; the caller has checked who may propose. */
 export async function createProposal(env: Bindings, actor: Actor, fields: ProposalFields, link: { thread?: string; notice?: string } = {}) {

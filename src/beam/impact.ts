@@ -3,22 +3,21 @@
 // the source, its quiz questions (prompt versus answer), its practical instructions, cited package/xAPI metadata and the
 // practice scenarios of its published revision; everything else is listed as untouched. Affected job roles come from LEARN-007 role mappings
 // and from the roles of people holding a completion of an earlier revision, with counts and renewal dates, never names.
-// The impact proposal is deterministic, never simulated model output: it rewrites only lesson lines that quote a
-// changed source line exactly, re-cites the new version on those lessons, and lists everything else for a person.
+// The rule-based proposal rewrites exact lesson quotes and unambiguous quiz answers, citing the replacement version.
 // Retraining the named reviewer requires is assigned when the next revision publishes, to active people in the chosen
 // roles who hold a completion of an earlier revision; earlier completions are never touched.
 import type { Bindings } from '../auth.server'
 import type { Actor } from './actor'
-import { all, insist, now, one, stmt, type Row } from './core'
+import { all, BeamError, insist, now, one, stmt, type Row } from './core'
 import { insertAssignments } from './assignments'
 import { loadCourse, type Draft } from './courses'
 import { diffLines } from './diff'
 import { sourceText } from './history'
 import type { Input } from './input'
-import { createProposal } from './maintenance'
+import { createProposal, type ProposalPassage } from './maintenance'
 import { requireBusiness } from './people'
 import type { PackageManifest } from './packages/types'
-import { kindOf, type Question } from './question-types'
+import { normaliseQuestion, type Question } from './question-types'
 import { localDate } from './time'
 import { requireCourseRole } from './units'
 
@@ -54,22 +53,95 @@ function keys(passages: Change[]): Key[] {
       const own = words(line), distinct = new Set([...own].filter(word => !added.has(word)))
       return { line, words: distinct.size ? distinct : own }
     })
-  }).filter(key => key.words.size)
+  })
 }
 
 /** A text is affected when it holds at least half (rounded up) of some removed line's key words. */
 function hits(text: string, changed: Key[]) {
   const have = words(text)
-  return changed.filter(key => [...key.words].filter(word => have.has(word)).length >= Math.ceil(key.words.size / 2)).map(key => key.line)
+  return changed.filter(key => text.trim() === key.line || (key.words.size > 0 && [...key.words].filter(word => have.has(word)).length >= Math.ceil(key.words.size / 2))).map(key => key.line)
 }
 
-function questionParts(question: Question): { prompt: string; answer: string[] } {
-  const kind = kindOf(question) as string, q = question as any
-  if (kind === 'blank') return { prompt: q.prompt, answer: q.blanks.flat() }
-  if (kind === 'order') return { prompt: q.prompt, answer: q.items }
-  if (kind === 'match') return { prompt: q.prompt, answer: q.pairs.map((pair: { left: string; right: string }) => `${pair.left} ${pair.right}`) }
-  if (kind === 'text') return { prompt: q.prompt, answer: q.guidance ? [q.guidance] : [] }
-  return { prompt: `${q.prompt}\n${q.choices.filter((_: string, index: number) => !q.correct.includes(index)).join('\n')}`, answer: q.correct.map((index: number) => q.choices[index]) }
+/** A quiz answer can use a single-line replacement only when the old quote occurs once in the source. */
+function answerReplacements(passages: Change[], before: string) {
+  const replacements = new Map(passages.flatMap(({ removed, added }) => removed.length === 1 && added.length === 1
+    ? [[removed[0], added[0]] as const] : []))
+  if (!replacements.size) return replacements
+  const seen = new Set<string>()
+  for (const line of before.split('\n')) {
+    const quote = line.trim()
+    if (!replacements.has(quote)) continue
+    if (seen.has(quote)) replacements.delete(quote)
+    else seen.add(quote)
+  }
+  return replacements
+}
+
+function questionParts(question: Question, changed: Key[]) {
+  const prompt = hits(question.prompt, changed)
+  switch (question.kind) {
+    case 'blank': return { prompt, answers: question.blanks.flat() }
+    case 'order': return { prompt, answers: question.items }
+    case 'match': {
+      for (const { left, right } of question.pairs) {
+        const rightHits = new Set(hits(right, changed))
+        prompt.push(...hits(left, changed), ...hits(`${left} ${right}`, changed).filter(line => !rightHits.has(line)))
+      }
+      return { prompt, answers: question.pairs.map(pair => pair.right) }
+    }
+    case 'text': return { prompt, answers: question.guidance ? [question.guidance] : [] }
+    default: {
+      const distractors = question.choices.filter((_, index) => !question.correct.includes(index))
+      return { prompt: [...hits(`${question.prompt}\n${distractors.join('\n')}`, changed), ...distractors.flatMap(choice => hits(choice, changed)), ...prompt], answers: question.correct.map(index => question.choices[index]) }
+    }
+  }
+}
+
+function rewriteQuestion(question: Question, replacements: Map<string, string>): Question | null {
+  const replace = (text: string) => replacements.get(text) ?? text
+  const collides = (before: string[], after: string[], ignoreCase = false) => {
+    const labels = ignoreCase ? after.map(text => text.toLowerCase()) : after
+    return after.some((text, index) => text !== before[index] && labels.indexOf(labels[index]) !== labels.lastIndexOf(labels[index]))
+  }
+  switch (question.kind) {
+    case 'text': return null
+    case 'blank': {
+      const blanks = question.blanks.map(answers => answers.map(replace))
+      return blanks.some((answers, index) => collides(question.blanks[index], answers, question.ignoreCase)) ? null : { ...question, blanks }
+    }
+    case 'order': return { ...question, items: question.items.map(replace) }
+    case 'match': return { ...question, pairs: question.pairs.map(pair => ({ ...pair, right: replace(pair.right) })) }
+    default: {
+      const choices = question.choices.map((choice, index) => question.correct.includes(index) ? replace(choice) : choice)
+      return collides(question.choices, choices, true) ? null : { ...question, choices }
+    }
+  }
+}
+
+function questionImpact(question: Question, cited: boolean, compared: boolean, changed: Key[], replacements: Map<string, string>) {
+  const { prompt, answers } = questionParts(question, changed)
+  const affectedAnswers = answers.map(text => ({ text, changes: hits(text, changed) })).filter(answer => answer.changes.length)
+  const changes = [...new Set([...affectedAnswers.flatMap(answer => answer.changes), ...prompt])]
+  const affected = cited && (!compared || changes.length > 0)
+  const part = !affected ? null : !compared ? 'unknown' : affectedAnswers.length ? 'answer' : 'prompt'
+  const result = { id: question.id, prompt: question.prompt, affected, part, changes, redrafts: [] as { before: string; after: string }[], review: null as string | null, replacement: null as Question | null }
+  if (!affected) return result
+  if (!compared) result.review = 'Compare both source versions and check the question.'
+  else if (prompt.length) result.review = 'Check the question wording and answer options.'
+  else if (question.kind === 'text') result.review = 'Check the assessor guidance against the replacement source.'
+  else if (affectedAnswers.some(({ text }) => !replacements.has(text)) || new Set(affectedAnswers.map(({ text }) => text)).size !== affectedAnswers.length) {
+    result.review = 'Check the answer. It does not have an unambiguous exact replacement in the source.'
+  } else {
+    const replacement = rewriteQuestion(question, replacements)
+    try {
+      if (replacement) result.replacement = normaliseQuestion(replacement)
+    } catch (error) {
+      if (!(error instanceof BeamError)) throw error
+    }
+    if (result.replacement) result.redrafts = affectedAnswers.map(({ text }) => ({ before: text, after: replacements.get(text)! }))
+    else result.review = 'Check the answer. The replacement would duplicate an option or make this question invalid.'
+  }
+  return result
 }
 
 async function loadNotice(env: Bindings, actor: Actor, id: string) {
@@ -130,11 +202,8 @@ async function analyse(env: Bindings, notice: Row) {
   })
   const packages = [...packageMetadata, ...xapiMetadata]
   const cited = lessons.some(lesson => lesson.cites)
-  const questions = course.draft.questions.map(question => {
-    const parts = questionParts(question), answer = parts.answer.flatMap(text => hits(text, changed)), prompt = hits(parts.prompt, changed)
-    const affected = cited && (passages === null || answer.length + prompt.length > 0)
-    return { id: question.id, prompt: question.prompt, affected, part: !affected ? null : passages === null ? 'unknown' : answer.length ? 'answer' : 'prompt', changes: [...new Set([...answer, ...prompt])] }
-  })
+  const replacements = answerReplacements(passages ?? [], before ?? '')
+  const questions = course.draft.questions.map(question => questionImpact(question, cited, passages !== null, changed, replacements))
   const practical = course.draft.practical ? { affected: cited && (passages === null || hits(course.draft.practical.instructions, changed).length > 0), changes: hits(course.draft.practical.instructions, changed) } : null
   const scenarios = (course.published_revision_id ? await all(env, 'SELECT id, title, rubric, steps_json FROM beam_scenarios WHERE course_revision_id = ? ORDER BY approved_at', course.published_revision_id) : []).map(scenario => {
     const steps = JSON.parse(scenario.steps_json) as { situation: string; choices: { label: string; feedback: string }[] }[]
@@ -172,7 +241,7 @@ export async function noticeImpact(env: Bindings, actor: Actor, id: string) {
     compareNote: passages === null ? 'These versions could not be compared line by line (only text files up to 1 MB are); every item citing the source is listed as affected for a person to read.' : null,
     changes: passages ?? [],
     lessons: { affected: lessons.filter(lesson => lesson.affected), untouched: lessons.filter(lesson => !lesson.affected).map(({ id, title, cites }) => ({ id, title, cites })) },
-    questions: { affected: questions.filter(question => question.affected), untouched: questions.filter(question => !question.affected).map(({ id, prompt }) => ({ id, prompt })) },
+    questions: { affected: questions.filter(question => question.affected).map(({ replacement, ...question }) => question), untouched: questions.filter(question => !question.affected).map(({ id, prompt }) => ({ id, prompt })) },
     practical, scenarios,
     packages,
     roles,
@@ -193,7 +262,7 @@ export async function proposeImpact(env: Bindings, actor: Actor, input: Input) {
   const draft: Draft = structuredClone(course.draft)
   const quoted = new Map<string, string>()
   for (const change of passages ?? []) if (change.removed.length === change.added.length) change.removed.forEach((line, index) => quoted.set(line, change.added[index]))
-  const used: { sourceVersion: string; quote: string; lesson: string }[] = [], missing: string[] = []
+  const used: ProposalPassage[] = [], missing: string[] = []
   for (const item of packages.filter(item => item.affected)) missing.push(item.type === 'xapi'
     ? `xAPI activity “${item.title}”: a person prepares replacement metadata; this immutable activity is unchanged. Check ${passages === null ? 'the cited source; text comparison unavailable' : [...new Set(item.passages.map(passage => passage.field))].join(', ')}.`
     : `Package “${item.title}”: a person updates metadata in the original and uploads a replacement; this immutable package is unchanged. Check ${passages === null ? 'the cited source; text comparison unavailable' : [...new Set(item.passages.map(passage => passage.field))].join(', ')}.`)
@@ -208,14 +277,20 @@ export async function proposeImpact(env: Bindings, actor: Actor, input: Input) {
     lesson.sources = [...new Set(lesson.sources.map(version => versions.has(version) ? notice.new_version_id : version))]
     for (const passage of found.passages) used.push({ sourceVersion: notice.new_version_id, quote: quoted.get(passage.text)!, lesson: lesson.title })
   }
-  for (const question of questions.filter(item => item.affected)) missing.push(`Question “${question.prompt}”: its ${question.part === 'answer' ? 'answer' : question.part === 'prompt' ? 'wording' : 'content'} depends on a changed step: a person revises it.`)
+  const rewritten = used.length, questionReviews: string[] = []
+  questions.forEach((question, index) => {
+    if (question.review) questionReviews.push(`Question “${question.prompt.slice(0, 160)}” needs human review. ${question.review}`)
+    if (!question.replacement) return
+    draft.questions[index] = question.replacement
+    for (const { before, after } of question.redrafts) used.push({ sourceVersion: notice.new_version_id, quote: after, lesson: null, question: question.prompt, previousQuote: before })
+  })
   if (practical?.affected) missing.push('The practical assessment instructions describe a changed step: a person revises them.')
   for (const scenario of scenarios.filter(item => item.affected)) missing.push(`Practice scenario “${scenario.title}” uses a changed step: its rubric needs a new scenario for the next revision.`)
   for (const change of passages ?? []) if (!change.removed.length) missing.push(`New in version ${to.number}: ${change.added.map(line => `“${line}”`).join(', ')}; no lesson teaches it yet.`)
-  const rewritten = used.length
-  const summary = 'Prepared by rule, not by a model. ' + (rewritten ? `Updates ${rewritten} quoted ${rewritten === 1 ? 'line' : 'lines'} in ${new Set(used.map(item => item.lesson)).size} ${new Set(used.map(item => item.lesson)).size === 1 ? 'lesson' : 'lessons'} to “${notice.source_title}” version ${to.number}; everything else is unchanged.` : `No line quotes the changed source exactly, so nothing was rewritten; the list below is for a person.`)
-  const created = await createProposal(env, actor, { course: course.id, draftVersion, inputs: [notice.new_version_id], draft, agent: IMPACT_AGENT, summary, passages: used, missing: missing.slice(0, 20).map(item => item.slice(0, 300)) }, { notice: notice.id })
-  return { ...created, rewritten, missing }
+  const rewrittenAnswers = used.length - rewritten
+  const summary = 'Prepared by rule, not by a model. ' + (used.length ? `Updates ${rewritten} lesson ${rewritten === 1 ? 'quote' : 'quotes'} and ${rewrittenAnswers} quiz ${rewrittenAnswers === 1 ? 'answer' : 'answers'} from “${notice.source_title}” version ${to.number}.` : 'The affected material needs human review.')
+  const created = await createProposal(env, actor, { course: course.id, draftVersion, inputs: [notice.new_version_id], draft, agent: IMPACT_AGENT, summary, passages: used, missing: [...questionReviews, ...missing.slice(0, 20)].map(item => item.slice(0, 300)) }, { notice: notice.id })
+  return { ...created, rewritten, rewrittenAnswers, missing: [...questionReviews, ...missing] }
 }
 
 
