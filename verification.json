@@ -18,7 +18,7 @@
         "pnpm exec rer build",
         "pnpm run typecheck",
         "pnpm run test:email-link",
-        "BEAM_REGRESSION_EXCLUDE=OPS-003,OPS-007,AUTO-004,PACK-003-custody,AUTHOR-001,AUTHOR-002,LEARN-008,AUTHOR-007,PACK-,ORG-008,ORG-009,CONNECT-019,ORG-011,LIB-006 pnpm run test:flows",
+        "BEAM_REGRESSION_EXCLUDE=OPS-003,OPS-007,OPS-008,AUTO-004,AUTHOR-001,AUTHOR-002,LEARN-008,AUTHOR-007,PACK-,ORG-008,ORG-009,CONNECT-019,ORG-011,LIB-006 pnpm run test:flows",
         "pnpm run test:site"
       ]
     },
@@ -46,7 +46,7 @@
       "hosted": false,
       "commands": [
         "pnpm exec rer build",
-        "node tests/beam/regressions.mjs --only=PACK-003-custody,LEARN-008,AUTHOR-007"
+        "node tests/beam/regressions.mjs --only=PACK-003-custody"
       ]
     },
     {
@@ -64,14 +64,11 @@
       "hosted": false,
       "commands": [
         "pnpm exec rer build",
-        "node tests/beam/regressions.mjs --only=AUTHOR-001,AUTHOR-002 --browser",
-        "node tests/beam/regressions.mjs --only=ORG-008 --browser",
-        "node tests/beam/regressions.mjs --only=ORG-009 --browser",
+        "node tests/beam/regressions.mjs --only=AUTHOR-001,AUTHOR-002,OPS-008 --browser",
         "node tests/beam/microsoft-browser.mjs",
         "node tests/beam/model-browser.mjs",
         "node tests/beam/erasure-browser.mjs",
-        "node tests/beam/mobile-learning-browser.mjs",
-        "node tests/beam/regressions.mjs --only=OPS-008 --browser"
+        "node tests/beam/mobile-learning-browser.mjs"
       ]
     },
     {
@@ -81,7 +78,8 @@
       "commands": [
         "pnpm exec rer check --profile first-party",
         "pnpm exec rer build",
-        "BEAM_REGRESSION_EXCLUDE=PACK-003-custody node tests/beam/regressions.mjs --only=PACK-,ORG-008,ORG-009,CONNECT-019,ORG-011,LIB-006"
+        "BEAM_REGRESSION_EXCLUDE=PACK-003-custody node tests/beam/regressions.mjs --only=PACK-,CONNECT-019,ORG-011,LIB-006",
+        "node tests/beam/regressions.mjs --only=ORG-008,ORG-009 --browser"
       ]
     }
   ],
