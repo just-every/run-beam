@@ -52,10 +52,10 @@ export const offlineBrowserScript = String.raw`
     });
     return record;
   };
-  const post = (action, body) => fetch('/api/beam/' + action, {
+  const post = (action, body, timeout = 30000) => fetch('/api/beam/' + action, {
     method: 'POST', cache: 'no-store', credentials: 'same-origin',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(timeout),
   });
   const element = (tag, value, className) => {
     const node = document.createElement(tag);
@@ -146,14 +146,25 @@ export const offlineBrowserScript = String.raw`
     pass.value = '';
     status.textContent = message;
   };
-  const identity = async learner => {
-    if (!navigator.onLine) return true;
+  const refusal = async response => {
+    const code = (await response.json().catch(() => ({}))).error;
+    if (response.status === 401 || ['not_found', 'member_erased', 'not_a_member', 'view_as_read_only',
+      'view_as_learner_pages_only', 'human_session_required', 'workplace_recovery_required'].includes(code)) return { message: text.changed };
+    const message = {
+      offline_revision_changed: text.moved, offline_progress_reset: text.reset,
+      offline_download_expired: text.expired, offline_download_invalid: text.refused,
+      access_ended: text.accessEnded, access_not_open: text.accessNotOpen,
+      assignment_closed: text.refused, prerequisite_incomplete: text.refused,
+    }[code];
+    return { message, code };
+  };
+  const checkAccess = async manifest => {
+    if (!navigator.onLine) return null;
     let response;
-    try { response = await fetch('/api/beam/me', { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(6000) }); }
-    catch { return true; } // Offline access is authorized by the passphrase until the download expires.
-    if (!response.ok) return false;
-    const actor = await response.json();
-    return actor.id === learner && !actor.viewAs;
+    try { response = await post('offline.check', { ticket: manifest.ticket }, 6000); }
+    catch { return null; } // The local passphrase still works when Beam is unreachable.
+    if (response.ok || response.status >= 500 || response.status === 429) return null;
+    return (await refusal(response)).message || text.refused;
   };
   const run = async work => {
     if (busy) return;
@@ -187,7 +198,9 @@ export const offlineBrowserScript = String.raw`
   const sync = () => run(async () => {
     if (!beforeExpiry()) return lock(text.expired);
     if (!navigator.onLine) { status.textContent = text.queued; return; }
-    if (!await identity(data.manifest.learner)) return lock(text.changed);
+    const problem = await checkAccess(data.manifest);
+    if (!data) return;
+    if (problem) return lock(problem);
     if (!beforeExpiry()) return lock(text.expired);
     if (!data.pending) {
       await update({ pending: { ticket: data.manifest.ticket, lessons: data.lessons, answers: data.answers } });
@@ -200,12 +213,9 @@ export const offlineBrowserScript = String.raw`
     catch { status.textContent = text.interrupted; return; }
     if (!data) return;
     if (!response.ok) {
-      const code = (await response.json().catch(() => ({}))).error;
-      if (response.status === 401 || ['member_erased', 'not_a_member', 'view_as_read_only'].includes(code)) return lock(text.changed);
-      status.textContent = ({
-        offline_revision_changed: text.moved, offline_progress_reset: text.reset,
-        offline_download_expired: text.expired, offline_quiz_changed: text.quizChanged,
-      })[code] || (response.status >= 500 ? text.interrupted : text.refused);
+      const { message, code } = await refusal(response);
+      if (message) return lock(message);
+      status.textContent = code === 'offline_quiz_changed' ? text.quizChanged : response.status >= 500 ? text.interrupted : text.refused;
       return;
     }
     await update({ result: await response.json(), pending: null });
@@ -305,7 +315,8 @@ export const offlineBrowserScript = String.raw`
         candidate = await derive(passphrase, saved.salt);
         decrypted = JSON.parse(decoder.decode(await crypto.subtle.decrypt(cipherOptions(saved.iv), candidate, saved.cipher)));
       } catch { status.textContent = text.unlockFailed; return; }
-      if (!await identity(decrypted.manifest.learner)) return lock(text.changed);
+      const problem = await checkAccess(decrypted.manifest);
+      if (problem) return lock(problem);
       key = candidate;
       data = decrypted;
       render();
@@ -318,7 +329,9 @@ export const offlineBrowserScript = String.raw`
   const check = async () => {
     const current = data;
     if (current && !beforeExpiry()) return lock(text.expired);
-    if (current && !await identity(current.manifest.learner) && data === current) lock(text.changed);
+    if (!current) return;
+    const problem = await checkAccess(current.manifest);
+    if (problem && data?.manifest === current.manifest) lock(problem);
   };
   addEventListener('online', () => { check().catch(() => lock(text.changed)); });
   addEventListener('focus', () => { check().catch(() => lock(text.changed)); });

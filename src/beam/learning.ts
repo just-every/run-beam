@@ -341,16 +341,27 @@ async function offlineAssignment(env: Bindings, actor: Actor, ticket: OfflineTic
   insist(await resetCount(env, assignment.id) === ticket.resetCount, 'offline_progress_reset', 409)
   insist(ticket.expiresAt > now(), 'offline_download_expired', 409)
   requireAccess(assignment)
+  insist(assignment.status === 'completed' || await prerequisiteMet(env, assignment), 'prerequisite_incomplete', 409)
   return assignment
 }
 
-/** Commit the receipt, lesson marks and optional attempt together. Only native completion checks award a completion. */
-export async function syncLearning(env: Bindings, actor: Actor, input: Input) {
+async function readOfflineTicket(env: Bindings, actor: Actor, input: Input) {
   insist(!actor.agent && !actor.viewAs, 'human_session_required', 403)
   let ticket: OfflineTicket
   try { ticket = JSON.parse(await openSecret(env, input.text('ticket', { max: 2000 }), offlinePurpose(env))) }
   catch { throw new BeamError('offline_download_invalid', 409) }
   insist(ticket.learner === actor.id, 'not_found', 404)
+  return ticket
+}
+
+export async function checkOfflineLearning(env: Bindings, actor: Actor, input: Input) {
+  await offlineAssignment(env, actor, await readOfflineTicket(env, actor, input))
+  return { available: true }
+}
+
+/** Commit the receipt, lesson marks and optional attempt together. Only native completion checks award a completion. */
+export async function syncLearning(env: Bindings, actor: Actor, input: Input) {
+  const ticket = await readOfflineTicket(env, actor, input)
   const assignment = await offlineAssignment(env, actor, ticket)
   const state = await progress(env, assignment)
   const lessons = [...new Set(input.list('lessons'))].sort()
@@ -393,7 +404,6 @@ export async function syncLearning(env: Bindings, actor: Actor, input: Input) {
   const existing = await prior()
   if (existing) return finish(existing, true)
   insist(assignment.status === 'open', 'assignment_closed', 409)
-  insist(await prerequisiteMet(env, assignment), 'prerequisite_incomplete', 409)
   let attempt: ReturnType<typeof untimedAttempt> | null = null
   if (asked.length) {
     insist(state.nextNumber('quiz') === ticket.quiz!.number && state.quizAttemptsLeft > 0 && !state.quizPassed && !state.quizGrading, 'offline_quiz_changed', 409)
@@ -416,7 +426,6 @@ export async function syncLearning(env: Bindings, actor: Actor, input: Input) {
     if (saved) return finish(saved, true)
     const current = await offlineAssignment(env, actor, ticket)
     insist(current.status === 'open', 'assignment_closed', 409)
-    insist(await prerequisiteMet(env, current), 'prerequisite_incomplete', 409)
     if (attempt) insist((await progress(env, current)).nextNumber('quiz') === ticket.quiz!.number, 'offline_quiz_changed', 409)
     throw error
   }

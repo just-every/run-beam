@@ -332,7 +332,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1c13cedba5c3d639965d32f854a658100d26bf265fd0b0352d06b3e5280f7da9",
+      "sha256": "ba5b8c1f202e2397e099d427b5ffd3bff5e17536ddda6b5463d7cdbc3c35df07",
       "executable": false
     },
     "agent-surface.json": {
@@ -344,7 +344,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "da544c34a70ec1eb606b306dc60207361ed6a7d584e46b4d6763e57e32009986",
+      "sha256": "778b45add320fb93e02f4b2aeffd937b5c772dd778f14547cf3b820d45f42538",
       "executable": false
     },
     "base-copies.json": {
@@ -360,7 +360,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "81b1754b0fb7c2d12977680d23c24f0ab3853d09c0d129099965e80ef907dbfe",
+      "sha256": "bd1662666968b0be9bd06ae78def3c8e5272bd83ae38a70023bd4a5a57b91bae",
       "executable": false
     },
     "DEMO.md": {
@@ -2204,7 +2204,7 @@
       "executable": false
     },
     "src/beam/actions.ts": {
-      "sha256": "8e75340c8a32497b5793d97092a69638a2f7389e609de2ad5037dcf8df99bdbb",
+      "sha256": "f6e5761a8b7a018dd2d641e92974fc0cfd25aac4f9d5a0dea170a57f287c42db",
       "executable": false
     },
     "src/beam/actor.ts": {
@@ -2608,7 +2608,7 @@
       "executable": false
     },
     "src/beam/learning.ts": {
-      "sha256": "31db60c3c5f92ac4b644844212bbb131812f7d07134f4a955256d61678934d8e",
+      "sha256": "5b38844e547755442e331d8ccf9d6e5957b4dbcfc29b37af0de83c4c5a42de4f",
       "executable": false
     },
     "src/beam/lesson-tables.ts": {
@@ -3292,11 +3292,11 @@
       "executable": false
     },
     "src/beam/ui/offline-learning-browser.ts": {
-      "sha256": "7d55cafbd49db927fcdf8bf0e43dd41014734976485062c6d2735f851e9852bd",
+      "sha256": "b0b1bf79241ec66728b21e4d4dc08adae41e44db8896d4671e9dd78288725bfb",
       "executable": false
     },
     "src/beam/ui/offline-learning-copy.ts": {
-      "sha256": "428eb74c1af1783041f7ad04141f6f4126cfc0169d5b7b6c5d13e56c2ddfea78",
+      "sha256": "89be5fae92a1445d2da90d37763afa6e7cf4e116e74e6e8260759c02108ee42d",
       "executable": false
     },
     "src/beam/ui/operations.ts": {
@@ -5980,7 +5980,7 @@
       "executable": false
     },
     "tests/beam/offline-learning-browser.mjs": {
-      "sha256": "f9be96dc03d839f289b19656935eb5418978d95f7b7b15e8526e5caa62f5dbc4",
+      "sha256": "7f03ce7c81e2f6950890bf52112c57436629b212e026ea3edad6f81e6711fe42",
       "executable": false
     },
     "tests/beam/package-browser.mjs": {

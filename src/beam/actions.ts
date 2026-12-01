@@ -79,7 +79,7 @@ import { archiveCourse, cloneCourse, reinstateCourse, retagCourses, retireCourse
 import { createCourse, decideRevision, moveLesson, removeLesson, removeQuestion, saveAssessment, saveAttendance, saveDetails, saveLesson, saveQuestion, saveSurvey, submitForReview } from './courses'
 import { restoreRevision } from './history'
 import type { Input } from './input'
-import { completeLesson, decidePractical, downloadLearning, gradeQuiz, saveQuizAnswers, startQuiz, submitPractical, submitQuiz, syncLearning } from './learning'
+import { checkOfflineLearning, completeLesson, decidePractical, downloadLearning, gradeQuiz, saveQuizAnswers, startQuiz, submitPractical, submitQuiz, syncLearning } from './learning'
 import { decideNotice, decideProposal, proposeDraft } from './maintenance'
 import { proposeImpact } from './impact'
 import { acceptHistory } from './movein/talentlms'
@@ -328,6 +328,7 @@ export const actions: Record<string, Handler> = {
   'assignment.reset': (env, actor, input) => resetAssignment(env, actor, input),
   'lesson.complete': (env, actor, input) => completeLesson(env, actor, input),
   'offline.download': (env, actor, input) => downloadLearning(env, actor, input),
+  'offline.check': (env, actor, input) => checkOfflineLearning(env, actor, input),
   'offline.sync': (env, actor, input) => syncLearning(env, actor, input),
   'quiz.start': (env, actor, input) => startQuiz(env, actor, input),
   'quiz.save': (env, actor, input) => saveQuizAnswers(env, actor, input),
