@@ -2567,7 +2567,7 @@
       "executable": false
     },
     "src/beam/impact.ts": {
-      "sha256": "9df1a73b653a7b9ddd1d596603f9fb085cc29983b832d43c3296724d3b6dcc3b",
+      "sha256": "ceaceb04abc345a0d44a444f4b457bbf3a88484909d2df17d1c311da3ad4c68f",
       "executable": false
     },
     "src/beam/inactivity-scheduled.ts": {
@@ -5763,7 +5763,7 @@
       "executable": false
     },
     "tests/beam/agent-flows.mjs": {
-      "sha256": "c874a69025879d917e74aadde1ca7d349d7a8807ff9796fcaf22b1122d4f1f41",
+      "sha256": "a755da4626107236977f73dd6d1b7a653b426931260db321601dee5a8fd8a0f6",
       "executable": false
     },
     "tests/beam/capacity.mjs": {

@@ -56,15 +56,15 @@ function keys(passages: Change[]): Key[] {
   })
 }
 
-/** A text is affected when it holds at least half (rounded up) of some removed line's key words. */
+/** An exact quote or at least half (rounded up) of a removed line's key words counts as a hit. */
 function hits(text: string, changed: Key[]) {
-  const have = words(text)
-  return changed.filter(key => text.trim() === key.line || (key.words.size > 0 && [...key.words].filter(word => have.has(word)).length >= Math.ceil(key.words.size / 2))).map(key => key.line)
+  const quote = text.trim(), have = words(quote)
+  return changed.filter(key => quote === key.line || (key.words.size > 0 && [...key.words].filter(word => have.has(word)).length >= Math.ceil(key.words.size / 2))).map(key => key.line)
 }
 
 /** A quiz answer can use a single-line replacement only when the old quote occurs once in the source. */
 function answerReplacements(passages: Change[], before: string) {
-  const replacements = new Map(passages.flatMap(({ removed, added }) => removed.length === 1 && added.length === 1
+  const replacements = new Map(passages.flatMap(({ removed, added }) => removed.length === 1 && added.length === 1 && removed[0] !== added[0]
     ? [[removed[0], added[0]] as const] : []))
   if (!replacements.size) return replacements
   const seen = new Set<string>()
@@ -83,11 +83,11 @@ function questionParts(question: Question, changed: Key[]) {
     case 'blank': return { prompt, answers: question.blanks.flat() }
     case 'order': return { prompt, answers: question.items }
     case 'match': {
-      for (const { left, right } of question.pairs) {
+      const context = question.pairs.flatMap(({ left, right }) => {
         const rightHits = new Set(hits(right, changed))
-        prompt.push(...hits(left, changed), ...hits(`${left} ${right}`, changed).filter(line => !rightHits.has(line)))
-      }
-      return { prompt, answers: question.pairs.map(pair => pair.right) }
+        return [...hits(left, changed), ...hits(`${left} ${right}`, changed).filter(line => !rightHits.has(line))]
+      })
+      return { prompt, answers: question.pairs.map(pair => pair.right), context }
     }
     case 'text': return { prompt, answers: question.guidance ? [question.guidance] : [] }
     default: {
@@ -119,15 +119,18 @@ function rewriteQuestion(question: Question, replacements: Map<string, string>):
 }
 
 function questionImpact(question: Question, cited: boolean, compared: boolean, changed: Key[], replacements: Map<string, string>) {
-  const { prompt, answers } = questionParts(question, changed)
+  const { prompt, answers, context = [] } = questionParts(question, changed)
   const affectedAnswers = answers.map(text => ({ text, changes: hits(text, changed) })).filter(answer => answer.changes.length)
-  const changes = [...new Set([...affectedAnswers.flatMap(answer => answer.changes), ...prompt])]
+  const changes = [...new Set([...affectedAnswers.flatMap(answer => answer.changes), ...context, ...prompt])]
   const affected = cited && (!compared || changes.length > 0)
-  const part = !affected ? null : !compared ? 'unknown' : affectedAnswers.length ? 'answer' : 'prompt'
-  const result = { id: question.id, prompt: question.prompt, affected, part, changes, redrafts: [] as { before: string; after: string }[], review: null as string | null, replacement: null as Question | null }
+  const part = !affected ? null : !compared ? 'unknown' : affectedAnswers.length || context.length ? 'answer' : 'prompt'
+  const result = {
+    id: question.id, prompt: question.prompt, affected, part, changes,
+    redrafts: [] as { before: string; after: string }[], review: null as string | null, replacement: null as Question | null,
+  }
   if (!affected) return result
   if (!compared) result.review = 'Compare both source versions and check the question.'
-  else if (prompt.length) result.review = 'Check the question wording and answer options.'
+  else if (prompt.length || context.length) result.review = 'Check the question wording and answer options.'
   else if (question.kind === 'text') result.review = 'Check the assessor guidance against the replacement source.'
   else if (affectedAnswers.some(({ text }) => !replacements.has(text)) || new Set(affectedAnswers.map(({ text }) => text)).size !== affectedAnswers.length) {
     result.review = 'Check the answer. It does not have an unambiguous exact replacement in the source.'
@@ -288,7 +291,9 @@ export async function proposeImpact(env: Bindings, actor: Actor, input: Input) {
   for (const scenario of scenarios.filter(item => item.affected)) missing.push(`Practice scenario “${scenario.title}” uses a changed step: its rubric needs a new scenario for the next revision.`)
   for (const change of passages ?? []) if (!change.removed.length) missing.push(`New in version ${to.number}: ${change.added.map(line => `“${line}”`).join(', ')}; no lesson teaches it yet.`)
   const rewrittenAnswers = used.length - rewritten
-  const summary = 'Prepared by rule, not by a model. ' + (used.length ? `Updates ${rewritten} lesson ${rewritten === 1 ? 'quote' : 'quotes'} and ${rewrittenAnswers} quiz ${rewrittenAnswers === 1 ? 'answer' : 'answers'} from “${notice.source_title}” version ${to.number}.` : 'The affected material needs human review.')
+  const summary = 'Prepared by rule, not by a model. ' + (used.length
+    ? `Updates ${rewritten} lesson ${rewritten === 1 ? 'quote' : 'quotes'} and ${rewrittenAnswers} quiz ${rewrittenAnswers === 1 ? 'answer' : 'answers'} from “${notice.source_title}” version ${to.number}.`
+    : questionReviews.length || missing.length ? 'The affected material needs human review.' : 'No draft changes were identified.')
   const created = await createProposal(env, actor, { course: course.id, draftVersion, inputs: [notice.new_version_id], draft, agent: IMPACT_AGENT, summary, passages: used, missing: [...questionReviews, ...missing.slice(0, 20)].map(item => item.slice(0, 300)) }, { notice: notice.id })
   return { ...created, rewritten, rewrittenAnswers, missing: [...questionReviews, ...missing] }
 }
