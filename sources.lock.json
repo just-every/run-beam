@@ -6103,7 +6103,7 @@
       "executable": false
     },
     "tests/beam/regression-directory.mjs": {
-      "sha256": "4a772adf28581d6f47bc22e833e8e9c6887260469de590a90e86fc70e6c8350d",
+      "sha256": "93600f6b0be2ab4aff3e7ab3ecbeab06ede26efa1a8e1b8e93b7f7883650cbab",
       "executable": false
     },
     "tests/beam/regression-discussions.mjs": {

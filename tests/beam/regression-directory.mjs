@@ -131,10 +131,11 @@ export async function directoryCheck(f) {
   assert.ok(exported.includes('\r\nlearner,Austin site induction') && !exported.includes('Rosa Diaz') && !exported.includes('\r\nmanager,') && exported.trim().split('\r\n').length === 2)
 
   // A manager's additional People grant does not give directory access outside their teams.
-  await api('owner', 'person.directory', { member: ids.other, employeeId: 'FOR-CUSTOM-GRANT', location: 'Leeds', [`custom_${uniform}`]: 'Private size' })
+  const outsideRoster = file('leeds.csv', 'Employee ID,Name,Location,Uniform size\nFOR-CUSTOM-GRANT,Leeds clinician,Leeds,Private size\n', 'text/csv')
+  const { created: [outside] } = await api('owner', 'people.import', { file: outsideRoster })
   const leeds = (await api('owner', 'role.save', { name: 'Leeds People', permissions: ['people'], locations: ['Leeds'] })).id
   await api('owner', 'role.grant', { role: leeds, member: ids.manager })
-  const other = (await api('manager', 'people')).members.find(member => member.id === ids.other)
+  const other = (await api('manager', 'people')).members.find(member => member.id === outside)
   assert.ok(other && !('employeeId' in other) && !('employment' in other) && !('custom' in other))
   for (const term of ['FOR-CUSTOM-GRANT', 'Private size']) {
     assert.deepEqual((await api('manager', `people?${new URLSearchParams({ q: term })}`)).members, [])
