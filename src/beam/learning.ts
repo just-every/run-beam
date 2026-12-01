@@ -342,7 +342,7 @@ export async function decidePractical(env: Bindings, actor: Actor, input: Input)
   insist(!attempt.reset_id, 'attempt_closed_by_reset', 409)
   insist(attempt.state === 'awaiting_review', 'attempt_decided', 409)
   const checklist: string[] = JSON.parse(attempt.practical_checklist_json)
-  const scores = input.list('scores', { keepEmpty: true })
+  const scores = checklist.length ? input.list('scores', { keepEmpty: true }) : []
   insist(scores.length === checklist.length && scores.every(score => score === 'met' || score === 'not_met'), 'invalid_checklist_scores')
   const met = scores.filter(score => score === 'met').length
   const decision = checklist.length ? (met === checklist.length ? 'accepted' : 'rejected') : input.text('decision')

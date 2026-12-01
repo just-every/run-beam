@@ -460,7 +460,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "ec76edc5671334a597d56901b7f7abd754a39d8527beb251ecc4fb8315d1a55c",
+      "sha256": "da74d637d10c9a62d5cd5cfbb61f1e54c27f87b56570cec2a6a51041b36e6c00",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -2608,7 +2608,7 @@
       "executable": false
     },
     "src/beam/learning.ts": {
-      "sha256": "18f5d26472b16cd948a65f3488b3bf33b86b0d4d1b5b3c49d6117bd2c7912327",
+      "sha256": "c348ccc9def997431f8f5ae7246be8bdd8eb5083684b74cc3528a08c301209ae",
       "executable": false
     },
     "src/beam/lesson-tables.ts": {
@@ -6360,7 +6360,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "604b529e49aeeca87b216ae869207742959ad634e72f4049f482bac5a1f85876",
+      "sha256": "ba049625084a13f258c5bc1f1b5ab3bcbdf2ab2bcda4cecd924f41bc69eb1132",
       "executable": false
     },
     "vite.config.ts": {
