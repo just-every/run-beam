@@ -73,6 +73,14 @@ export async function scormAlternativeBrowserCheck(f, as, width) {
   const [lesson, nextLesson] = lessons
   assert.deepEqual(frozen.lessons.filter(item => lessons.includes(item.id)).map(item => item.title), [title, followUp])
 
+  const cloned = await h.submit('course.clone', cookies.owner, { course: c.id }, '/app/courses/{id}')
+  assert.match(cloned.searchParams.get('notice') ?? '', /training packages, SCORM alternative links/)
+  const copy = await api('author', `courses/${cloned.pathname.split('/').at(-1)}`)
+  assert.deepEqual(copy.draft.lessons.map(item => item.title), [title, followUp])
+  assert.equal(copy.draft.packages, undefined)
+  assert.equal(copy.draft.scormAlternatives, undefined)
+  await api('author', 'course.details', { course: copy.id, draftVersion: copy.draftVersion, title: copy.title, summary: 'Update the copied draft.' })
+
   const assignment = await f.assign(c)
   const launch = (role, assignment, status) => api(role, 'package.launch', { package: c.package, sco, assignment }, status)
   assert.equal((await launch('learner', assignment, 409)).error, 'scorm_route_required')

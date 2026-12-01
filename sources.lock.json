@@ -2532,7 +2532,7 @@
       "executable": false
     },
     "src/beam/estate.ts": {
-      "sha256": "67e597d5928ef91ab2fadef0dbf4cd74d28749a567368e3e129852b4668d0f7f",
+      "sha256": "2303318ba583529821d9993e998cd9af78e2021d063b8336eabd7f43dfc3ff22",
       "executable": false
     },
     "src/beam/evaluations.ts": {
@@ -2564,7 +2564,7 @@
       "executable": false
     },
     "src/beam/http.ts": {
-      "sha256": "a9a2039afae476ee1e9cd3f5d4b6fad7c1c0ce18b54898a6712a56b0d20252eb",
+      "sha256": "db6673cb79a9187f0a774934aec453bf3334634d3aeebecf81bf21ff57a01fe8",
       "executable": false
     },
     "src/beam/ics.ts": {
@@ -6280,7 +6280,7 @@
       "executable": false
     },
     "tests/beam/scorm-alternative-browser.mjs": {
-      "sha256": "fadcee5c250260eeb6e6b2abd988ab9d5051464823288c01087ace9bf0e0f620",
+      "sha256": "3d86707ce56fe5d176a95792e9439b05f06c8edba4f52e28054b8d9b93aef00f",
       "executable": false
     },
     "tests/beam/scorm-fixtures.mjs": {

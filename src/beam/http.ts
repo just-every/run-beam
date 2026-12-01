@@ -276,10 +276,18 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
     if (name === 'revision.decide' && input.text('decision') === 'publish' && !(request.headers.get('content-type') ?? '').match(/^(multipart\/form-data|application\/x-www-form-urlencoded)(;|$)/i)) throw new BeamError('human_publication_form_required', 403)
     const returnTo = safeReturnTo(input.text('returnTo', { optional: true, max: 300 }) || '/app', '/app')
     try {
-      const result = await action(env, actor, input, request) as { id?: string } | null
+      const result = await action(env, actor, input, request) as { id?: string; packagesLeftOut?: number; scormAlternativesLeftOut?: number; xapiActivitiesLeftOut?: number } | null
       const target = returnTo.replace('{id}', encodeURIComponent(result?.id ?? ''))
       // A practice choice shows its feedback on the page it returns to; no flash.
       if (name === 'practice.choose' || name === 'practice.restart') return new Response(null, { status: 303, headers: { location: target, 'cache-control': 'no-store' } })
+      if (name === 'course.clone' && result) {
+        const omitted = [
+          result.packagesLeftOut ? 'training packages' : '',
+          result.scormAlternativesLeftOut ? 'SCORM alternative links' : '',
+          result.xapiActivitiesLeftOut ? 'xAPI activities' : '',
+        ].filter(Boolean)
+        if (omitted.length) return redirect(env, target, 'notice', `Copied native lessons and assessments. Set up these items again in the copy: ${omitted.join(', ')}.`)
+      }
       return redirect(env, target, 'notice', 'Saved.')
     } catch (error) {
       const { code, status } = failure(error)
