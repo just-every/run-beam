@@ -107,4 +107,14 @@ export async function privacyProgramCheck(f) {
   await setRole('other', 'Support specialist')
   const joining = (await staffRow('other')).evidence
   assert.deepEqual([joining.revision, joining.policyVersion, joining.acknowledgmentState], [revision, version.id, 'open'])
+  await api('other', 'acknowledgment.decide', { acknowledgment: joining.acknowledgment, decision: 'decline', reason: 'I need more guidance.' })
+  assert.equal((await staffRow('other')).status, 'open')
+
+  // The policy can change even when the owner keeps the same course revision.
+  const newest = await api('author', 'source.version', { source: policy.id, provenance: 'Clarified training access', file: file('privacy-v3.txt', 'Use the separate workspace for invented examples.') })
+  await form('audience.privacy.renew', { ...renewal, edition: (await program()).privacy.id, policyVersion: newest.id, policyReviewed: 'yes' })
+  const again = await staffRow('learner')
+  assert.deepEqual([again.status, again.evidence.revision, again.evidence.policyVersion, again.evidence.completion], ['open', revision, newest.id, null])
+  assert.notEqual(again.evidence.assignment, reopened.evidence.assignment)
+  assert.equal((await api('other', `acknowledgments/${joining.acknowledgment}`)).state, 'declined')
 }

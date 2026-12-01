@@ -251,6 +251,12 @@ const ERRORS: Record<string, string> = {
   missing_thread: "open the discussion before sending your reply.",
   missing_announcement: "open the announcement from My learning before sending your reply.",
   missing_resource: "return to the course and choose its external-tool link.",
+  policy_review_required: "review the selected policy version and confirm ownership of the course edition.",
+  privacy_course_not_found: "choose a published edition of a company course that is still in use.",
+  privacy_policy_not_found: "choose a version of an employer-owned policy from Sources.",
+  privacy_role_required: "choose at least one workforce role for the program and use the active roster.",
+  privacy_program_changed: "reload Automation to see the program’s current edition and status.",
+  privacy_policy_must_advance: "choose a newer version of this program’s policy and an edition of the same course.",
 }
 
 /** Dynamic question ids name real quiz/survey controls; never expose those ids as the learner's explanation. */

@@ -54,3 +54,15 @@ the business leave the audience with that reason. Leaving withdraws only the ope
 completions and evidence stay. **Exclude** keeps one person out with a reason, until you lift it. A transfer is a change
 of role, department or location; its date is today unless the edit or roster row gives one. External-certificate
 requirements can apply to audiences as well as teams.
+
+## Privacy training programs
+
+An owner can open **Automation → New privacy training program** and pair a published, employer-owned course edition
+with an exact version of a policy in **Sources**. List the workforce roles and choose how many days staff have to
+complete the program. **Preview** the matching staff, then **Enable** to assign the course and policy acknowledgment.
+Learners can open both from **My learning**. **View program coverage** shows whether each person has both records.
+
+After uploading a policy update in **Sources**, open **Review policy update and schedule retraining** on the program.
+Read and select the new policy version, select the course edition and set the new due interval. Scheduling retraining
+opens fresh work for the current audience. Prior completions and acknowledgment decisions stay with their original
+versions.

@@ -252,6 +252,7 @@ async function syncOne(env: Bindings, actor: Actor, audience: Row, manual: boole
           id: artifact, learner: member.member_id, course: edition.course, privacyEdition: { id: edition.id, revision: edition.course_revision_id, stint: member.id },
           dueDate: addDays(localDate(dueFrom, business.timezone), edition.due_days), dueTime: '17:00', timezone: business.timezone, reason: `Privacy program: ${audience.name}`,
         }], 'assignment.privacy')
+        if (!created.length) insist(await one(env, "SELECT 1 FROM beam_assignments WHERE privacy_edition_id = ? AND learner_id = ? AND status IN ('open', 'completed')", edition.id, member.member_id), 'privacy_program_changed', 409)
         return created.length ? 'assigned' : 'already_ran'
       })
       if (result !== 'assigned' && result !== 'already_ran') held.push({ member: member.member_id, outcome: result })

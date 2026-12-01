@@ -384,7 +384,7 @@
       "executable": false
     },
     "docs/assign.md": {
-      "sha256": "07ccb6e8354f313f59257a45bd7a0dcde380c6996853c1741b2e68412856d89b",
+      "sha256": "2691c342fec0c044fc0bc6c83b24d8e8846a35f59cb40786937194301eae4b0e",
       "executable": false
     },
     "docs/backup.md": {
@@ -2304,7 +2304,7 @@
       "executable": false
     },
     "src/beam/audiences.ts": {
-      "sha256": "95393b7ceb804fb1f4ecdc7c12c099aa001fa381a17e0419aae6d2e3d31b9115",
+      "sha256": "7b51ed5e991554cfcb8708a84767b68e9f25774a2f594ac233c4927600b98712",
       "executable": false
     },
     "src/beam/audit.ts": {
@@ -3188,7 +3188,7 @@
       "executable": false
     },
     "src/beam/ui/errors.ts": {
-      "sha256": "50ee7e1d8448191eb1f638ed106bdae3107c3d02a318499cc76c5f3323c11b7c",
+      "sha256": "99daddd2ee60f95d93e961af7ad50e68c84e2fd0ec3de0e0cdbb481f49b48f0d",
       "executable": false
     },
     "src/beam/ui/evidence.ts": {
@@ -6200,7 +6200,7 @@
       "executable": false
     },
     "tests/beam/regression-privacy.mjs": {
-      "sha256": "895076b9f62d86c0fd6aa71f05072b09e9299b998af7a1aef53ed943fc30d955",
+      "sha256": "45647d8d85e426716b4b0b18ec1bbead413aa7768c7f14468eb917e9ddc4f731",
       "executable": false
     },
     "tests/beam/regression-questions.mjs": {
