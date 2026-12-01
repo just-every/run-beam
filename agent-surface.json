@@ -7,7 +7,8 @@
     "policy",
     "pause",
     "audit",
-    "idempotency"
+    "idempotency",
+    "resources"
   ],
   "spend": {
     "none": true
@@ -414,7 +415,9 @@
       ]
     }
   ],
-  "resources": [],
+  "resources": [
+    "beam://courses/{id}/revisions/{revision}"
+  ],
   "escalations": [],
   "notTools": [
     {

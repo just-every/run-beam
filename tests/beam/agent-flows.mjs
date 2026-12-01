@@ -6,9 +6,11 @@ import assert from 'node:assert/strict'
 import { file } from './harness.mjs'
 import { pdf } from './fixtures.mjs'
 import { formResult } from './form-result.mjs'
+import { courseRevisionResources } from './door/course-revisions.mjs'
 
 export async function agentFlows({ h, check, people, ids, publish, trust }) {
   await h.configureAgentPolicy(people.owner, trust)
+  await check('BASE-AGENT-003 published course revision resources', () => courseRevisionResources({ h, people, ids, publish }))
   const agentOf = async cookie => {
     const { token } = await h.api('agent.issue', cookie, { expiresInSeconds: 900 })
     return async (path, body, status = 200) => {
