@@ -3,13 +3,18 @@
 // contains the dev layer. It adds dev sign-in, personas and the dev badge,
 // and gives each persona its Beam membership once dev sign-in has created it.
 import worker from './server'
-import { withDevIdentity } from './modules/operator-auth/dev/index.mjs'
+import { withDevIdentity } from '@runeditrun/rer/modules/operator-auth/dev'
+import { devAdmitted } from '@runeditrun/rer/modules/operator-auth/dev-admission'
 import { authConfig, runtimeBindings, type Bindings } from './auth.server'
 import { PERSONA_ROLES, devPersonas } from './dev-personas'
 import { fontDocumentResponse } from './base/font-response'
 import { fontLinks } from './base/font-head'
+import { registerDevAdmission } from './modules/operator-auth/dev-admission.mjs'
 
 const devWorker = withDevIdentity<Bindings, typeof worker>(worker, { bindings: runtimeBindings, config: authConfig, personas: devPersonas })
+// Redeem local links with the same rer release that issues them. Beam's copied
+// account reader uses that admission check when it reads the resulting session.
+registerDevAdmission(devAdmitted)
 
 async function personaMembers(env: Bindings) {
   await env.DB.batch(Object.entries(PERSONA_ROLES).flatMap(([as, persona]) => {

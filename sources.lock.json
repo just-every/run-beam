@@ -364,7 +364,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "fbca4fdb0617f6220cd37a5d91ae8161499c0864b952f520a04c3445b07e7014",
+      "sha256": "fa3a8cb12c4738f172ae69a183ddff99b0b14957014bbe115d47dd8c57a132e0",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -5408,7 +5408,7 @@
       "executable": false
     },
     "src/modules/operator-auth/accounts/oa.mjs": {
-      "sha256": "84508f8c507d12d3df4cd0d683baa8bbd5a3b60522bd08d31cf49ebb92a72aa1",
+      "sha256": "8d7f6cbf75b15b9926696778219386bb8b5b89ce788a1571055eef1a08e2e721",
       "executable": false
     },
     "src/modules/operator-auth/accounts/one-click.mjs": {
@@ -5528,11 +5528,11 @@
       "executable": false
     },
     "src/modules/operator-auth/dev-admission.d.mts": {
-      "sha256": "4fa20898bba75ecf5a09005fd4ea3ae520f8a43b4b2cca5ecb5069443cd72d1d",
+      "sha256": "a2ca09d933278f74ea89be9df8e901eb9e4f4d98039c4fe23a4ba294ae8f9377",
       "executable": false
     },
     "src/modules/operator-auth/dev-admission.mjs": {
-      "sha256": "d8c59cea293b24364961dc0a9a1f2bfb615ffee73cd48507147f37b577cc0ef8",
+      "sha256": "f150b6ba28bdd7fc6fa233b9807577fead5850fd40ea103554079ec93c4d2399",
       "executable": false
     },
     "src/modules/operator-auth/dev-gate.mjs": {
@@ -5848,7 +5848,7 @@
       "executable": false
     },
     "src/server.dev.ts": {
-      "sha256": "f5fe952925c3d9ed8e6c58c6eb6515d96046268098b2480ef3d0bad11dbe47d5",
+      "sha256": "1f0c1faef0e73b34011cea075b7d219b6bbf5a523dfee2fe58229a79583e374a",
       "executable": false
     },
     "src/server.ts": {
