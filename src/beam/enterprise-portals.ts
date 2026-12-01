@@ -1,3 +1,4 @@
+import { changePortalSessions, readPortalSessions } from './portal-sessions'
 import { assertMicrosoftRevision } from './microsoft/rights'
 import { buildPortalReport, portalReportCsv } from './portal-report'
 import { portalPractical } from './portal-practical'
@@ -102,7 +103,7 @@ const json = (data: unknown, status = 200) => Response.json(data, { status, head
 export async function enterprisePortalResponse(env: Bindings, request: Request): Promise<Response | null> {
   const url = new URL(request.url)
   if (url.pathname !== '/app/portal' && !url.pathname.startsWith('/app/portal/')) return enterprisePortalApiResponse(env, request)
-  const match = url.pathname.match(/^\/app\/portal\/([\w-]+)\/(claim|consent|catalog|roster|report|report\.csv|theme\.css|logo|favicon)$/)
+  const match = url.pathname.match(/^\/app\/portal\/([\w-]+)\/(claim|consent|catalog|roster|sessions|report|report\.csv|theme\.css|logo|favicon)$/)
   if (!match) return portalEntryError('portal_door_not_found', 404)
   const [, id, door] = match
   url.pathname = `/api/beam/portal/${id}/${door}`
@@ -118,7 +119,12 @@ export async function enterprisePortalResponse(env: Bindings, request: Request):
   if (request.method === 'HEAD') return new Response(null, { status: response.status, headers: response.headers })
   const data = await response.json() as Record<string, any>
   if (!response.ok) return portalEntryError(data.error, response.status, `/app/portal/${id}/consent`)
-  if (request.method === 'POST') return new Response(null, { status: 303, headers: { location: `/app/portal/${id}/consent`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } })
+  if (request.method === 'POST') {
+    const location = door === 'sessions'
+      ? `/app/portal/${id}/sessions?${new URLSearchParams(data.enrollment ? { enrollment: data.enrollment } : { session: data.session })}`
+      : `/app/portal/${id}/consent`
+    return new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } })
+  }
   return portalEntryPage(id, door, data, JSON.parse((await portal(env, id)).theme_json))
 }
 
@@ -135,7 +141,7 @@ async function enterprisePortalApiResponse(env: Bindings, request: Request): Pro
     insist(session, 'authentication_required', 401)
     insist(session.kind !== 'dev' && session.kind !== 'review', 'verified_human_session_required', 403)
     const owner = session.operator.role === 'owner'
-    const match = path.match(/^\/api\/beam\/portal\/([\w-]+)\/(claim|consent|catalog|roster|enroll|report|report\.csv|theme\.css|logo|favicon|media|learning|progress\.json|assessment|assessment-review|practical|practical-review|assessment\.json|completion|certificate\.pdf)$/)
+    const match = path.match(/^\/api\/beam\/portal\/([\w-]+)\/(claim|consent|catalog|roster|sessions|enroll|report|report\.csv|theme\.css|logo|favicon|media|learning|progress\.json|assessment|assessment-review|practical|practical-review|assessment\.json|completion|certificate\.pdf)$/)
     insist(match, 'portal_door_not_found', 404)
     const [, id, door] = match, p = await portal(env, id)
     // Consent remains reachable after owner revocation; ordinary doors remain closed.
@@ -228,6 +234,13 @@ async function enterprisePortalApiResponse(env: Bindings, request: Request): Pro
       return await portalLearning(env, request, id, identity.id, session.operator.id, door === 'progress.json')
     }
     const admin = owner || !!await one(env, 'SELECT 1 FROM beam_portal_administrators WHERE portal_id=? AND identity_id=? AND revoked_at IS NULL', id, identity?.id ?? '')
+    if (door === 'sessions') {
+      const access = { portal: id, account: session.operator.id, identity: identity?.id, owner, admin }
+      const data = request.method === 'POST'
+        ? await changePortalSessions(env, access, await Input.from(request))
+        : await readPortalSessions(env, access, new URL(request.url).searchParams)
+      return request.method === 'HEAD' ? new Response(null, { headers: { 'cache-control': 'no-store' } }) : json({ ...data, name: p.name })
+    }
     if (door === 'enroll') {
       insist(request.method === 'POST', 'method_not_allowed', 405)
       insist(admin, 'portal_administrator_required', 403)

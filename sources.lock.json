@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "learning/beam",
-  "manifest": "320f7afab48f3f571ba9870b7a92c3df8008d54bf63382bf0dbafd0a6d687a41",
+  "manifest": "6f57711d9f6bddd04c823c0758c5a964b398cc04cd27939c157b985e5f61c1b8",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -112,7 +112,8 @@
           "migrations/core/0124_agent_door_relay.sql",
           "migrations/core/0125_agent_replay_custody.sql",
           "migrations/core/0126_agent_door_relay_privacy.sql",
-          "migrations/core/0127_business_retired.sql"
+          "migrations/core/0127_business_retired.sql",
+          "migrations/core/0128_beam_portal_attendance.sql"
         ]
       },
       "baseline": null
@@ -359,7 +360,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "600103dc1bdf7b223ba387d03129ef2cc493a583e3590bb9c47815c9b52632fb",
+      "sha256": "a21aa7e0eb5f9058a3d46b05fa97409e29210202b5179ec7d2346e0c45b2c07c",
       "executable": false
     },
     "DEMO.md": {
@@ -399,7 +400,7 @@
       "executable": false
     },
     "docs/enterprise-portals.md": {
-      "sha256": "d079db6dea8f23f9ea9ce76dcdec106c22d0d3c4bc005e3c64442234e78981e9",
+      "sha256": "91513685cbbd69454706c06047e493b11b83f2183596c076998f254648f353ea",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -447,7 +448,7 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "320f7afab48f3f571ba9870b7a92c3df8008d54bf63382bf0dbafd0a6d687a41",
+      "sha256": "6f57711d9f6bddd04c823c0758c5a964b398cc04cd27939c157b985e5f61c1b8",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -968,6 +969,10 @@
     },
     "migrations/core/0127_business_retired.sql": {
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
+      "executable": false
+    },
+    "migrations/core/0128_beam_portal_attendance.sql": {
+      "sha256": "ef641e98a7465b67284810d81b85617fc547a8085425eee7729533de435c7a5e",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -2415,7 +2420,7 @@
       "executable": false
     },
     "src/beam/data-export-inventory.ts": {
-      "sha256": "4bbbd9c0365fae6d65e6bd0f79bc2c2eca4ad57bc11e4c37522f59286c02f1d4",
+      "sha256": "a11fce37af5c270f74f35bac154cec8873f3f0855babca6c58766b23341db46d",
       "executable": false
     },
     "src/beam/data-export.ts": {
@@ -2447,7 +2452,7 @@
       "executable": false
     },
     "src/beam/enterprise-portals.ts": {
-      "sha256": "dab107a0fd4e356bf3792681070cffa53ccd1f313084e388a1888b03c96d7b35",
+      "sha256": "68157694b23beb10334911ca8d4063e25c35264c6ba3d279438bb1802393c559",
       "executable": false
     },
     "src/beam/entra/common.ts": {
@@ -2603,7 +2608,7 @@
       "executable": false
     },
     "src/beam/learning.ts": {
-      "sha256": "ee4c9a5150954360f30c24a4789c5b6b3c50407d75a146f11a1d1bae544dde14",
+      "sha256": "3cf3940128b50eed0c04b64c6dbf0a81fbd8b5ccd89782dae8f6db5146cc1e0e",
       "executable": false
     },
     "src/beam/lesson-tables.ts": {
@@ -2859,7 +2864,7 @@
       "executable": false
     },
     "src/beam/portal-completion.ts": {
-      "sha256": "fbf3792866276e47a33b6fe5cf400c5b2b1d0f9cc70ae6d761a0819c62c82ae8",
+      "sha256": "5d5d781674b34b874a959b71a54e75db441d771f2a78dcff2f56d65374e031d5",
       "executable": false
     },
     "src/beam/portal-learning.ts": {
@@ -2879,7 +2884,11 @@
       "executable": false
     },
     "src/beam/portal-report.ts": {
-      "sha256": "c0bbfb501054373229e5f70b33d609958e97b412fd214f814f428c9bd6ba2fb0",
+      "sha256": "74f11f09a1ec2e768de451632b9867876d648b63c642b61308a3e0dd2c6fbfb5",
+      "executable": false
+    },
+    "src/beam/portal-sessions.ts": {
+      "sha256": "bd2d090d9aca7933637ece94178d831b9c7d9441dd9dc0536cc8db5091f6a8bc",
       "executable": false
     },
     "src/beam/portal-theme.ts": {
@@ -3167,7 +3176,7 @@
       "executable": false
     },
     "src/beam/ui/enterprise-portals.ts": {
-      "sha256": "afb329b4eb243fbac59cdf6afddadb19312cc9b7d888ecfd9cc47f48859e4e77",
+      "sha256": "048db34136a4194d1a0f3480124ba2e4bb63c3a200ccbd7afe40d585290c416b",
       "executable": false
     },
     "src/beam/ui/entra.ts": {
@@ -3251,7 +3260,7 @@
       "executable": false
     },
     "src/beam/ui/managing.ts": {
-      "sha256": "205be54df9e7a235db9fec2f11f735d090284d7f8fdd5f06dfd4807c435777ab",
+      "sha256": "228727d35dadf39a74d0ac0e4648a1b97c05fb14a465cfbee9b5b5b983b2bf43",
       "executable": false
     },
     "src/beam/ui/media.ts": {
@@ -3303,7 +3312,7 @@
       "executable": false
     },
     "src/beam/ui/portal-learning-pages.ts": {
-      "sha256": "308d4ce08e0ae46cd737a6795db31a600e3e917e7f819d350b11f0a7be97d524",
+      "sha256": "64f982788266e2c52888d7927e0a03e930681250a13cfb6777fe9c83ffba1e68",
       "executable": false
     },
     "src/beam/ui/portal-practical.ts": {
@@ -3315,7 +3324,11 @@
       "executable": false
     },
     "src/beam/ui/portal-report.ts": {
-      "sha256": "41d9cb6c37fdbba11f9def5f401347b95fb9f899253aa8fcabfabeb9d5c6a9b5",
+      "sha256": "36571ef3c9f8b6b2592d7b23dd0d8183c88b307872fb652b980435eb48c11200",
+      "executable": false
+    },
+    "src/beam/ui/portal-sessions.ts": {
+      "sha256": "5c051f19252a9da06a913d16a1a5005dcb2c118a8c36f2e4e8df6da49ed61e26",
       "executable": false
     },
     "src/beam/ui/portal-theme.ts": {
@@ -6191,7 +6204,7 @@
       "executable": false
     },
     "tests/beam/regression-portals.mjs": {
-      "sha256": "76d7b249d270db14897fd51be2104fcabfbb938f3412bfd66069d45b210fe10c",
+      "sha256": "b76c2d9b8e3936933d6a298b374da6ee5a426ad9718f4ec796c8b9e2748bb101",
       "executable": false
     },
     "tests/beam/regression-questions.mjs": {

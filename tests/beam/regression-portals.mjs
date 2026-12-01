@@ -326,6 +326,158 @@ export async function enterprisePortalsCheck(f) {
   await portalPracticalBrowser(f, practical)
   const reporting = await portalReportFlow(f)
   await portalReportBrowser(f, reporting)
+  await portalAttendanceCheck(f, customer, partner)
+}
+
+async function portalAttendanceCheck(f, customer, partner) {
+  const { api, h, cookies, ids } = f
+  const call = (p, door, cookie, body, status = 200) => h.api(`portal/${p.id}/${door}`, cookie, body, status)
+  const admit = async (p, email, name) => {
+    const identity = await api('owner', 'portal.invite', { portal: p.id, email, name, sendInvitation: true })
+    const cookie = await h.signIn(email, { requested: true })
+    await call(p, 'claim', cookie, { identity: identity.id })
+    await call(p, 'consent', cookie, { accept: true, noticeVersion: (await call(p, 'consent', cookie)).noticeVersion })
+    return { id: identity.id, cookie }
+  }
+  const learner = await admit(customer, 'synthetic-beam-110@example.test', 'Classroom attendee')
+  const admin = await admit(customer, 'synthetic-beam-111@example.test', 'Classroom administrator')
+  const foreign = await admit(partner, 'synthetic-beam-112@example.test', 'Partner classroom attendee')
+  for (const [p, identity] of [[customer, admin], [partner, foreign]]) await api('owner', 'portal.admin', { portal: p.id, identity: identity.id })
+
+  const course = await api('author', 'course.create', { title: 'Classroom induction', reviewer: ids.reviewer })
+  let draftVersion = course.draftVersion
+  for (const [action, fields] of [
+    ['course.lesson', { title: 'Site induction', body: 'Review the site procedure.', sources: [] }],
+    ['course.question', { kind: 'blank', prompt: 'Enter the training area.', answers: 'workshop', ignoreCase: true }],
+    ['course.assessment', { passPercent: 100, maxAttempts: 2, feedback: 'attempt' }],
+    ['course.attendance', { attendancePercent: 80 }],
+  ]) draftVersion = (await api('author', action, { course: course.id, draftVersion, ...fields })).draftVersion
+  const revision = (await api('author', 'course.submit', { course: course.id, draftVersion })).id
+  await f.publish(revision)
+  await api('owner', 'portal.share', { portal: customer.id, revision, confirm: true })
+  const schedule = { operation: 'schedule', revision, title: 'Customer workshop', date: '2030-01-16', time: '10:00', timezone: 'UTC', minutes: 60, location: 'North classroom' }
+  await call(partner, 'sessions', cookies.owner, schedule, 404)
+  await call(customer, 'sessions', admin.cookie, schedule, 403)
+  await api('owner', 'portal.share', { portal: partner.id, revision, confirm: true })
+  const { session: partnerSession } = await call(partner, 'sessions', cookies.owner, { ...schedule, title: 'Partner workshop' })
+  const { id: enrollment } = await call(customer, 'enroll', cookies.owner, { identity: learner.id, revision })
+  const { id: foreignEnrollment } = await call(partner, 'enroll', cookies.owner, { identity: foreign.id, revision })
+  const query = `?enrollment=${enrollment}`, base = `/app/portal/${customer.id}`
+  const learning = await call(customer, `learning${query}`, learner.cookie)
+  await call(customer, 'learning', learner.cookie, { enrollment, lesson: learning.lessons[0].id })
+  const assessment = await call(customer, `assessment${query}`, learner.cookie)
+  assert.equal((await call(customer, 'assessment', learner.cookie, { enrollment, number: 1, [`q_${assessment.questions[0].id}_0`]: 'workshop' })).passed, true)
+  const report = (p = customer, cookie = admin.cookie) => call(p, 'report', cookie)
+  const outstanding = async () => {
+    const row = (await report()).enrollments.find(row => row.id === enrollment)
+    assert.deepEqual([row.assessmentPassed, row.status, row.completion], [1, 'in_progress', null])
+    assert.equal((await call(customer, `completion${query}`, learner.cookie)).qualified, false)
+    await call(customer, 'completion', learner.cookie, { enrollment }, 409)
+    return row
+  }
+  await outstanding()
+
+  const { chromium } = await import(process.env.BEAM_PLAYWRIGHT_MODULE || '@playwright/test')
+  const browser = await chromium.launch({ ...(process.env.BEAM_BROWSER_EXECUTABLE ? { executablePath: process.env.BEAM_BROWSER_EXECUTABLE } : {}),
+    headless: true, args: ['--use-mock-keychain', '--password-store=basic', '--ignore-certificate-errors'] })
+  try {
+    const pageFor = async cookie => {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, ignoreHTTPSErrors: true })
+      await context.addCookies(cookie.split('; ').map(pair => ({ name: pair.slice(0, pair.indexOf('=')), value: pair.slice(pair.indexOf('=') + 1), url: h.origin })))
+      return context.newPage()
+    }
+    const ownerPage = await pageFor(cookies.owner), learnerPage = await pageFor(learner.cookie), adminPage = await pageFor(admin.cookie)
+    const submit = async (page, button) => {
+      const posted = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `${base}/sessions`)
+      await page.getByRole('button', { name: button, exact: true }).click()
+      assert.equal((await posted).status(), 303)
+      await page.waitForLoadState('domcontentloaded')
+    }
+    await ownerPage.goto(`${h.origin}/app/business`)
+    await ownerPage.getByRole('link', { name: `Classroom sessions for ${customer.name}`, exact: true }).click()
+    await ownerPage.getByLabel('Shared course revision').selectOption(revision)
+    await ownerPage.getByLabel('Session title').fill(schedule.title)
+    await ownerPage.getByLabel('Location').fill(schedule.location)
+    await ownerPage.getByLabel('Date', { exact: true }).fill(schedule.date)
+    await ownerPage.getByLabel('Start time').fill(schedule.time)
+    await ownerPage.getByLabel('Time zone (IANA)').fill(schedule.timezone)
+    await submit(ownerPage, 'Schedule session')
+    const session = new URL(ownerPage.url()).searchParams.get('session')
+    assert.ok(session)
+    await learnerPage.goto(`${h.origin}/portal/${customer.id}/learning${query}`)
+    await learnerPage.getByRole('link', { name: 'Classroom sessions' }).click()
+    await submit(learnerPage, 'Register')
+    const learnerSessions = await call(customer, `sessions${query}`, learner.cookie)
+    assert.deepEqual(learnerSessions.sessions.map(row => row.id), [session])
+    const [{ registration, startsAt, attendanceMinutes }] = learnerSessions.sessions
+    assert.ok(registration)
+    assert.equal(attendanceMinutes, null)
+    const record = { operation: 'attendance', session, registration, minutes: 47 }
+    const rosterDoor = `sessions?session=${session}`
+    assert.deepEqual((await call(customer, rosterDoor, admin.cookie)).roster.map(row => row.registration), [registration])
+    await call(customer, rosterDoor, learner.cookie, undefined, 403)
+    await call(customer, rosterDoor, foreign.cookie, undefined, 404)
+    await call(partner, rosterDoor, foreign.cookie, undefined, 404)
+    await call(partner, rosterDoor, cookies.owner, undefined, 404)
+    assert.equal((await h.raw(`${base}/${rosterDoor}`, { cookie: foreign.cookie })).status, 404)
+    await call(customer, 'sessions', foreign.cookie, record, 404)
+    await call(customer, 'sessions', admin.cookie, record, 403)
+    await call(partner, 'sessions', cookies.owner, { ...record, session: partnerSession }, 404)
+    await call(partner, 'sessions', foreign.cookie, { operation: 'register', session, enrollment: foreignEnrollment }, 404)
+    await call(customer, 'sessions', learner.cookie, { operation: 'register', session: partnerSession, enrollment }, 404)
+    const partnerRegistration = await call(partner, 'sessions', foreign.cookie, { operation: 'register', session: partnerSession, enrollment: foreignEnrollment })
+    assert.deepEqual((await call(partner, `sessions?session=${partnerSession}`, foreign.cookie)).roster.map(row => row.registration), [partnerRegistration.registration])
+    assert.equal((await call(customer, 'sessions', learner.cookie, { operation: 'register', session, enrollment })).registration, registration)
+    await call(customer, 'sessions', cookies.owner, record, 409)
+    await h.setClock(startsAt + schedule.minutes * 60_000)
+    await call(customer, 'sessions', cookies.owner, { ...record, minutes: 61 }, 400)
+    await ownerPage.reload()
+    await ownerPage.getByLabel('Minutes attended').fill(String(record.minutes))
+    await submit(ownerPage, 'Record attendance')
+    const partial = (await outstanding()).attendance
+    assert.deepEqual(partial, [{ session, title: schedule.title, minutes: 47, scheduledMinutes: 60, qualified: 0 }])
+    await call(customer, 'sessions', cookies.owner, record, 409)
+    await ownerPage.getByLabel('Minutes attended').fill('48')
+    await ownerPage.getByLabel('Reason for correction').fill('Checked classroom sign-out')
+    await submit(ownerPage, 'Correct attendance')
+
+    await api('owner', 'portal.share', { portal: customer.id, revision, confirm: true, revoke: true })
+    await call(customer, rosterDoor, admin.cookie, undefined, 404)
+    await call(customer, `sessions${query}`, learner.cookie, undefined, 404)
+    await call(customer, 'completion', learner.cookie, { enrollment }, 404)
+    await api('owner', 'portal.share', { portal: customer.id, revision, confirm: true })
+    const earned = (await call(customer, 'completion', learner.cookie, { enrollment })).completion
+    assert.equal(earned.revision, revision)
+    const rows = (await report()).enrollments
+    const row = rows.find(row => row.id === enrollment)
+    assert.deepEqual([row.attendanceRequiredPercent, row.attendance[0].qualified, row.status, row.completion], [80, 1, 'completed', earned.id])
+    const foreignRows = (await report(partner, foreign.cookie)).enrollments.filter(row => row.revision === revision)
+    assert.deepEqual(foreignRows.map(row => [row.id, row.attendance.map(entry => [entry.session, entry.minutes])]), [[foreignEnrollment, [[partnerSession, null]]]])
+    const csv = await (await h.raw(`${base}/report.csv`, { cookie: admin.cookie })).text()
+    assert.ok(csv.includes('48 of 60 minutes attended') && !csv.includes('Partner workshop'))
+
+    for (const width of [1440, 390]) {
+      for (const [page, url] of [[ownerPage, `${base}/${rosterDoor}`], [learnerPage, `${base}/sessions${query}`], [adminPage, `${base}/report`], [ownerPage, `${base}/sessions`]]) {
+        await page.setViewportSize({ width, height: 1000 })
+        assert.equal((await page.goto(`${h.origin}${url}`)).status(), 200)
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${url} fits ${width}`)
+      }
+      await adminPage.getByText('48 of 60 minutes attended', { exact: false }).waitFor()
+      await learnerPage.getByText('48 of 60 minutes attended', { exact: true }).waitFor()
+    }
+
+    const correction = await call(customer, 'sessions', cookies.owner, { ...record, version: 2, reason: 'Updated sign-out record' })
+    assert.notEqual(earned.evidence.attendance, correction.attendance)
+    assert.deepEqual((await call(customer, `completion${query}`, learner.cookie)).completion, earned, 'Corrections preserve earned evidence')
+    await call(customer, 'consent', learner.cookie, { withdraw: true })
+    await call(customer, `sessions${query}`, learner.cookie, undefined, 403)
+    assert.deepEqual((await call(customer, rosterDoor, cookies.owner)).roster, [])
+    assert.ok(!(await report()).enrollments.some(row => row.id === enrollment))
+    await call(customer, 'sessions', cookies.owner, { ...record, version: 3, reason: 'Withdrawn target' }, 404)
+    const exported = (await (await h.raw('/app/data-export.json', { cookie: cookies.owner })).json()).records
+    assert.deepEqual(exported.beam_portal_attendance.rows.filter(row => row.registration_id === registration).sort((a, b) => a.version - b.version)
+      .map(row => [row.version, row.minutes, row.id === earned.evidence.attendance]), [[1, 47, false], [2, 48, true], [3, 47, false]])
+  } finally { await browser.close() }
 }
 
 // Authoring and publication use the same reviewed revision doors as employee courses.

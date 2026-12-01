@@ -429,7 +429,8 @@ export async function recordCompletion(env: Bindings, actor: Actor | PortalLearn
     const id = newId(), at = now(), number = `BEAM-${id.toUpperCase()}`
     await env.DB.batch([
       stmt(env, `INSERT INTO beam_portal_completions
-        SELECT ?5,e.id,e.revision_id,?6,?7,?8,?9,?10,?11,p.name,i.display_name,r.title,r.number,json_extract(p.theme_json,'$.accent')
+        SELECT ?5,e.id,e.revision_id,?6,?7,?8,
+          CASE WHEN e.attendance IS NULL THEN ?9 ELSE json_set(?9,'$.attendance',e.attendance) END,?10,?11,p.name,i.display_name,r.title,r.number,json_extract(p.theme_json,'$.accent')
         FROM (${portalQualification}) e JOIN beam_enterprise_portals p ON p.id=e.portal_id
         JOIN beam_portal_identities i ON i.id=e.identity_id JOIN beam_course_revisions r ON r.id=e.revision_id
         WHERE 1 ON CONFLICT(enrollment_id) DO NOTHING`, actor.portal, item.portalEnrollment, actor.identity, actor.account, id,

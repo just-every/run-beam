@@ -171,8 +171,12 @@ Passing the quiz does not itself issue course completion. The learner follows
 Review course completion and explicitly records it through the rendered form, or
 POSTs `/api/beam/portal/PORTAL/completion` with `enrollment`. Every native lesson
 must have a read receipt, and any automatic assessment must have a passing attempt
-on its original revision. A course with unqualified blocks, packages, external tools, xAPI requirements, a sequence or attendance cannot complete through this door. Timed quizzes must pass; any written answers require grading, and practical evidence requires acceptance. GET on the same door
-shows qualification and any earned evidence. Repeating the action preserves the
+on its original revision. A course with unqualified blocks, packages, external
+tools, xAPI requirements, or a sequence cannot complete through this door. A
+revision with an attendance requirement needs a qualifying classroom record
+in addition to its other requirements. Timed quizzes must pass, written answers
+require grading, and practical evidence requires acceptance. GET on the same
+door shows qualification and any earned evidence. Repeating the action preserves the
 original completion and certificate number.
 
 GET `/api/beam/portal/PORTAL/certificate.pdf?enrollment=ENROLLMENT` downloads only
@@ -250,3 +254,32 @@ scoped progress CSV; private answers and source provenance are omitted. CSV quot
 preserves commas, quotes and newlines, and formula-prefixed user text is neutralized.
 Withdrawal closes ordinary report visibility for that identity, and renewed consent
 never revives a revoked administrator grant.
+
+## Classroom sessions and attendance
+
+In **Business settings**, the owner opens **Portal classroom sessions**, chooses
+a customer or partner portal, and schedules a classroom meeting for a shared
+course revision. Enter a title, location, future start time and duration. The
+business time zone is used by default. Learners follow **Classroom sessions**
+from their enrolled lessons and register before the session starts.
+
+The owner opens the session roster after the meeting ends and enters the minutes
+attended. A correction requires a reason and keeps the earlier record. Current
+portal administrators can see the consenting roster and the attendance results
+in the portal report and CSV. The minutes from a single session must meet the
+reviewed revision’s threshold. Completion is still recorded separately and keeps
+the attendance record that qualified at that time.
+
+The JSON door is `/api/beam/portal/PORTAL/sessions`. GET lists sessions for the
+owner or current portal administrator. Add `?session=SESSION` for the roster or
+`?enrollment=ENROLLMENT` for a learner’s own registration options and attendance.
+POST uses these operations with the same human session and exact Origin as the
+rendered forms.
+
+- `schedule` takes `revision`, `title`, `location`, `date` (YYYY-MM-DD),
+  `time` (HH:MM), `minutes` (15–720) and optional IANA `timezone`.
+- `register` takes `enrollment` and `session`. Repeating the same registration
+  preserves the original entry.
+- `attendance` takes `session`, `registration`, and `minutes` (0 through the
+  scheduled duration). Use `version: 0` or omit it for the first record. Supply
+  the current `version` and a `reason` to correct a record.
