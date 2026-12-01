@@ -61,6 +61,8 @@ An owner can open **Automation → New privacy training program** and pair a pub
 with an exact version of a policy in **Sources**. List the workforce roles and choose how many days staff have to
 complete the program. **Preview** the matching staff, then **Enable** to assign the course and policy acknowledgment.
 Learners can open both from **My learning**. **View program coverage** shows whether each person has both records.
+If the learner already has an open assignment for the course, coverage shows which assignment the program is waiting for.
+When that assignment closes, Beam applies the program's due interval to the new training, subject to your automation settings.
 
 After uploading a policy update in **Sources**, open **Review policy update and schedule retraining** on the program.
 Read and select the new policy version, select the course edition and set the new due interval. Scheduling retraining

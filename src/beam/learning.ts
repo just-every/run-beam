@@ -24,6 +24,7 @@ import { DAY } from './time'
 import { inScope, manages } from './scope'
 import { sharesFile } from './auditors'
 import { dueExceptions } from './assignments'
+import { fillPrivacyCourseSlot } from './audiences'
 import { assignmentExceptions } from './exceptions'
 import { followOn } from './automation'
 import { prerequisiteCompleted } from './due-rules'
@@ -461,5 +462,6 @@ export async function recordCompletion(env: Bindings, actor: Actor | PortalLearn
   await prerequisiteCompleted(env, item.learner, item.course, at, actor.id)
   await followOn(env, 'completion', { completion: id })
   await completionNotifications(env, id)
+  if (item.assignment) await fillPrivacyCourseSlot(env, item.learner, item.course)
   return { id, certificate: certificate.id, expiresAt: expires }
 }

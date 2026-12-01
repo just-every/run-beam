@@ -16,6 +16,7 @@ import { expiringWindow, parseException } from './report'
 import { IN_SCOPE, learnerScope, requireTeamScope } from './scope'
 import { requireBusiness } from './people'
 import { DAY, addDays, zonedInstant } from './time'
+import { PRIVACY_POLICY_DECISION } from './acknowledgments'
 
 export const COVERAGE_STATUSES = ['current', 'expiring', 'overdue', 'open', 'deferred', 'exempt', 'missing'] as const
 export type CoverageStatus = typeof COVERAGE_STATUSES[number]
@@ -111,14 +112,17 @@ export async function coverageReport(env: Bindings, actor: Actor, filters: Cover
       max(e.reviewed_at, s.enabled_at) AS effectiveAt, r.course_id AS course, r.id AS revision, r.number AS revisionNumber, r.title AS courseTitle,
       v.id AS policyVersion, v.number AS policyNumber, p.title AS policyTitle, k.id AS acknowledgment, k.state AS acknowledgmentState,
       a.id AS assignment, a.due_at AS dueAt, a.timezone, ${LATEST_EXCEPTION('a.id')} AS exception,
+      (SELECT busy.id FROM beam_assignments busy WHERE busy.learner_id = m.member_id AND busy.course_id = r.course_id AND busy.status = 'open') AS openAssignment,
       c.id AS completion, c.completed_at AS completedAt, c.expires_at AS expiresAt
-    FROM beam_privacy_editions e JOIN beam_audiences s ON s.id = e.audience_id AND s.state = 'active'
+    FROM beam_privacy_editions e JOIN beam_audiences s ON s.id = e.audience_id AND s.state IN ('active', 'paused')
     JOIN beam_audience_members m ON m.audience_id = s.id AND m.left_at IS NULL
     JOIN beam_course_revisions r ON r.id = e.course_revision_id
     JOIN beam_source_versions v ON v.id = e.policy_version_id JOIN beam_sources p ON p.id = v.source_id
     LEFT JOIN beam_assignments a ON a.privacy_edition_id = e.id AND a.learner_id = m.member_id AND a.status IN ('open', 'completed')
     LEFT JOIN beam_completions c ON c.assignment_id = a.id AND c.course_revision_id = r.id
-    LEFT JOIN beam_acknowledgments k ON k.source_version_id = v.id AND k.learner_id = m.member_id AND a.id IS NOT NULL
+    LEFT JOIN beam_policy_decisions k ON k.id = (SELECT k.id FROM beam_policy_decisions k
+      WHERE k.source_version_id = v.id AND k.learner_id = m.member_id AND k.requested_at <= a.assigned_at
+      ${PRIVACY_POLICY_DECISION})
     WHERE NOT EXISTS (SELECT 1 FROM beam_privacy_editions next WHERE next.audience_id = e.audience_id AND next.number > e.number)
       AND ${IN_SCOPE('m.member_id')}`, scope, scope)) {
     const person = people.get(row.learner)
@@ -133,7 +137,8 @@ export async function coverageReport(env: Bindings, actor: Actor, filters: Cover
     rows.push({ learner: row.learner, learnerName: person.name, role: person.role ?? null, location: person.location ?? null, directoryHidden: !!person.hidden, teams: teams.get(row.learner) ?? [],
       course: row.course, courseTitle: row.courseTitle, status, requirements: [{ kind: 'privacy', id: row.program, name: row.name, revision: row.edition, effectiveAt: row.effectiveAt }],
       evidence: { kind: 'privacy', assignment: row.assignment, revision: row.revision, revisionNumber: row.revisionNumber, completion: row.completion, completedAt: row.completedAt, dueAt: row.dueAt, timezone: row.timezone,
-        acknowledgment: row.acknowledgment, acknowledgmentState: row.acknowledgmentState, policyVersion: row.policyVersion, policyNumber: row.policyNumber, policyTitle: row.policyTitle }, lapsed: null, importedHistory: 0 })
+        acknowledgment: row.acknowledgment, acknowledgmentState: row.acknowledgmentState, policyVersion: row.policyVersion, policyNumber: row.policyNumber, policyTitle: row.policyTitle,
+        waitingFor: row.assignment ? null : row.openAssignment }, lapsed: null, importedHistory: 0 })
   }
   // LIB-006 requirements read the same roster; an approved certificate is current or expiring, otherwise missing.
   for (const row of await externalReportRows(env, scope, { course: filters.course, team: filters.team }, at, window.days)) {

@@ -3,7 +3,7 @@
 // Nothing here edits a saved rule: a changed rule is a new audience.
 import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
-import { audiencesView, privacyProgramOptions, type AudienceRule } from '../audiences'
+import { audiencesView, privacyAudiencePreview, privacyProgramOptions, type AudienceRule } from '../audiences'
 import { all, type Row } from '../core'
 import { directoryFields } from '../directory'
 import { area, card, checks, field, form, h, hidden, rows, select, when } from './html'
@@ -23,13 +23,15 @@ function describeRule(rule: AudienceRule, names: Map<string, string>) {
   return parts.filter(Boolean).join('; ')
 }
 
-export async function audienceCards(env: Bindings, actor: Actor, zone: string, courses: { value: string; label: string }[]) {
+export async function audienceCards(env: Bindings, actor: Actor, zone: string, courses: { value: string; label: string }[], previewId: string | null) {
   const scope = actor.owner ? null : JSON.stringify(actor.adminUnits)
   const [view, fields, teams, managers, units, privacy] = await Promise.all([audiencesView(env, actor), directoryFields(env),
     all<{ id: string; name: string }>(env, 'SELECT id, name FROM beam_teams WHERE (? IS NULL OR unit_id IN (SELECT value FROM json_each(?))) ORDER BY name', scope, scope),
     all<{ id: string; name: string }>(env, 'SELECT id, name FROM beam_members WHERE id IN (SELECT manager_id FROM beam_members) ORDER BY name'),
     all<{ id: string; name: string }>(env, 'SELECT id, name FROM beam_units WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name', JSON.stringify(actor.adminUnits)), privacyProgramOptions(env, actor)])
   const names = new Map([...teams, ...managers, ...fields.map(item => ({ id: item.id, name: item.label }))].map(item => [item.id, item.name]))
+  const preview = privacy && previewId && view.audiences.some(audience => audience.id === previewId && audience.privacy)
+    ? await privacyAudiencePreview(env, actor, previewId) : null
   const versionOptions = (versions: Row[], name: string) => versions.map(version => ({ value: version.id, label: `${version.title} · ${name} ${version.number}` }))
   const privacyFields = (courses: Row[], policies: Row[], dueDays: number, revision = '') => [
     select('Course edition', 'privacyCourseRevision', versionOptions(courses, 'revision'), revision, { blank: 'Choose a published edition' }),
@@ -44,6 +46,9 @@ export async function audienceCards(env: Bindings, actor: Actor, zone: string, c
     const editions = privacy.courses.filter(course => course.course === edition.course)
     return h`<p><strong>Privacy program edition ${edition.number}</strong> · Course revision ${edition.courseNumber} of ${edition.courseTitle} · <a href="/app/files/source/${edition.policy_version_id}">${edition.policyTitle}, version ${edition.policyNumber}</a> · due in ${edition.due_days} days</p>
 <p><a href="/app/coverage?requirement=privacy:${audience.id}">View program coverage</a></p>
+${preview && audience.id === previewId ? h`<h3>Program preview</h3>
+<p>${preview.joins.length} would join · ${preview.stays} would stay · ${preview.leaves.length} would leave · ${preview.excluded} excluded</p>
+${rows([...preview.joins.map(person => ({ title: person.name, meta: 'Would join' })), ...preview.leaves.map(person => ({ title: person.name, meta: `Would leave: ${LEFT[person.reason]}` }))])}` : ''}
 ${audience.state === 'active' && newer.length && editions.length ? h`<details><summary>Review policy update and schedule retraining</summary>
 <ul>${newer.map(policy => h`<li><a href="/app/files/source/${policy.id}">Read ${policy.title}, version ${policy.number}</a></li>`)}</ul>
 ${form('audience.privacy.renew', '/app/automation', [hidden('audience', audience.id), hidden('edition', edition.id), ...privacyFields(editions, newer, edition.due_days, edition.course_revision_id)], 'Schedule retraining')}</details>` : ''}`
@@ -56,7 +61,7 @@ ${audience.members.length ? h`<h3>Members (${audience.members.length})</h3>${row
 ${audience.history.length ? h`<details><summary>Past members</summary>${rows(audience.history.map((item: any) => ({ title: item.name, meta: `left ${when(item.leftAt, zone)}: ${LEFT[item.leftReason]} · joined ${when(item.joinedAt, zone)}` })))}</details>` : ''}
 ${audience.exclusions.length ? h`<h3>Exclusions</h3>${rows(audience.exclusions.map((item: any) => ({ title: item.name, meta: `${item.reason} · by ${item.excludedBy} ${when(item.excludedAt, zone)}${item.liftedAt ? ` · lifted ${when(item.liftedAt, zone)}` : ''}`,
     aside: item.liftedAt ? '' : form('audience.include', '/app/automation', [hidden('audience', audience.id), hidden('member', item.member)], 'Lift', { secondary: true }) })))}` : ''}
-${form('audience.preview', '/app/automation', [hidden('audience', audience.id)], 'Preview', { secondary: true })}
+${form('audience.preview', audience.privacy ? `/app/automation?audiencePreview=${audience.id}#audience-${audience.id}` : '/app/automation', [hidden('audience', audience.id)], 'Preview', { secondary: true })}
 ${audience.state !== 'active' && audience.previewedAt ? form('audience.state', '/app/automation', [hidden('audience', audience.id), hidden('state', 'active')], 'Enable') : ''}
 ${audience.state === 'active' ? h`${form('audience.sync', '/app/automation', [hidden('audience', audience.id)], 'Synchronize now', { secondary: true })}${form('audience.state', '/app/automation', [hidden('audience', audience.id), hidden('state', 'paused')], 'Pause', { secondary: true })}` : ''}`, { id: `audience-${audience.id}` })
   const create = card('New audience', form('audience.save', '/app/automation', [field('Name', 'name'),

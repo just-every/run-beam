@@ -31,7 +31,7 @@ ${rule.state !== 'active' && preview ? form('automation.state', '/app/automation
 ${rule.state === 'active' ? h`${form('automation.replay', '/app/automation', [hidden('rule', rule.id)], 'Replay past events', { secondary: true })}${form('automation.state', '/app/automation', [hidden('rule', rule.id), hidden('state', 'paused')], 'Pause', { secondary: true })}` : ''}
 ${runs.length ? h`<h3>Latest runs</h3>${rows(runs.map(run => ({ title: run.learnerName, meta: `${OUTCOME[run.outcome]}${run.replay ? ' (replay)' : ''} · ${when(run.at, zone)}`, href: run.targetAssignment ? `/app/learn/${run.targetAssignment}` : undefined })))}` : ''}`)
   }
-  const audiences = await audienceCards(env, actor, zone, options)
+  const audiences = await audienceCards(env, actor, zone, options, url.searchParams.get('audiencePreview'))
   const body = h`<h1>Automation</h1><p class="lede">Follow-on rules assign the next course when a learner is enrolled in, completes or runs out of quiz attempts on a course. A rule acts once per event, never changes the source course's result, and runs only after its dry run.</p>
 ${await automationControlsCard(env, actor, zone)}
 ${await renewalCards(env, actor, options)}

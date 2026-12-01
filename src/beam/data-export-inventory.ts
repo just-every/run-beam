@@ -83,6 +83,7 @@ export const LEARNING_INVENTORY = {
   beam_quiz_sessions: 'id, assignment_id, assessment_revision_id, started_at, deadline, time_limit_minutes, extra_minutes, accommodation_json, closed_at, close_reason, attempt_id, question_ids_json',
   beam_quiz_session_answers: 'session_id, question_id, answer_json, saved_at',
   beam_acknowledgments: 'id, source_id, source_version_id, learner_id, kind, previous_id, requested_by, requested_at, state, viewed_at, decided_at, intent, signature, identity_method, decline_reason, standalone',
+  beam_privacy_acknowledgments: 'id, source_id, source_version_id, learner_id, kind, previous_id, requested_by, requested_at, state, viewed_at, decided_at, intent, signature, identity_method, decline_reason, standalone',
   beam_completions: 'id, assignment_id, learner_id, course_id, course_revision_id, assessment_revision_id, method, evidence_json, completed_at, expires_at, recorded_by',
   beam_offline_sessions: 'id, course_id, course_revision_id, held_on, instructor, location, attested_by, attestation, attachment_id, recorded_at',
   beam_certificates: 'id, completion_id, number, issuer, issued_at, expires_at, template_id',

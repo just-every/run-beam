@@ -21,7 +21,9 @@ function evidence(row: any, zone: string): Html {
   if (item.kind === 'privacy') {
     const standing = { signed: 'acknowledged', declined: 'declined', open: 'awaiting acknowledgment' } as Record<string, string>
     const policy = `${item.policyTitle}, version ${item.policyNumber}`
-    return h`Course revision ${item.revisionNumber} · ${item.assignment ? h`<a href="/app/learn/${item.assignment}">${item.completion ? `completed ${formatDate(item.completedAt, zone)}` : 'awaiting training'}</a>` : 'awaiting assignment'}
+    const courseState = item.assignment ? h`<a href="/app/learn/${item.assignment}">${item.completion ? `completed ${formatDate(item.completedAt, zone)}` : 'awaiting training'}</a>`
+      : item.waitingFor ? h`waiting for <a href="/app/learn/${item.waitingFor}">open course assignment</a>` : 'awaiting assignment'
+    return h`Course revision ${item.revisionNumber} · ${courseState}
       <br>${item.acknowledgment ? h`<a href="/app/acknowledgments/${item.acknowledgment}">${policy}</a> · ${standing[item.acknowledgmentState]}` : policy}
       ${item.dueAt ? h`<br><span class="muted">Due ${formatDate(item.dueAt, item.timezone)}</span>` : ''}`
   }

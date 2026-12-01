@@ -73,7 +73,7 @@ add('assessment', {
   quiz_session_answers: `session_id IN (SELECT id FROM beam_quiz_sessions WHERE assignment_id IN (${assignments}))`, quiz_sessions: `assignment_id IN (${assignments})`,
   responses: `attempt_id IN (${attempts})`, review_decisions: `attempt_id IN (${attempts})`, quiz_gradings: `attempt_id IN (${attempts})`,
   completions: 'learner_id=?1', attempts: `assignment_id IN (${assignments})`, attendance: 'learner_id=?1',
-  session_registrations: `learner_id=?1 OR assignment_id IN (${assignments})`, external_certificates: 'learner_id=?1', acknowledgments: 'learner_id=?1',
+  session_registrations: `learner_id=?1 OR assignment_id IN (${assignments})`, external_certificates: 'learner_id=?1', acknowledgments: 'learner_id=?1', privacy_acknowledgments: 'learner_id=?1',
 }, true)
 add('personal', { lesson_progress: `assignment_id IN (${assignments})`, lesson_progress_history: `assignment_id IN (${assignments})`,
   access_extensions: `assignment_id IN (${assignments})`, due_exceptions: `assignment_id IN (${assignments})`,
@@ -102,7 +102,7 @@ const authored: Record<string, string> = {
   history_credits: 'approved_by undone_by', inactivity_policy: 'updated_by', instructor_grants: 'granted_by revoked_by', language_defaults: 'updated_by',
   locale_glossaries: 'created_by approved_by', lti_resources: 'selected_by approved_by', lti_tools: 'created_by', notification_rules: 'created_by',
   offline_sessions: 'attested_by', outcome_changes: 'recorded_by', outcome_evaluations: 'closed_by', outcome_plans: 'prepared_by approved_by',
-  outcome_retirements: 'decided_by', outcome_values: 'imported_by', packages: 'created_by', path_revisions: 'created_by', proposals: 'prepared_by decided_by',
+  outcome_retirements: 'decided_by', outcome_values: 'imported_by', packages: 'created_by', path_revisions: 'created_by', privacy_acknowledgments: 'requested_by', privacy_editions: 'reviewed_by', proposals: 'prepared_by decided_by',
   question_plans: 'approved_by', quiz_gradings: 'assessor_id', recognition_settings: 'updated_by', reminder_messages: 'approved_by',
   renewal_notices: 'consented_by', renewal_rules: 'created_by enabled_by notice_consent_by', report_settings: 'updated_by', review_decisions: 'assessor_id',
   reviewer_changes: 'previous_reviewer_id reviewer_id changed_by', roster_batches: 'created_by', scenarios: 'approved_by', sessions: 'instructor_id created_by',
@@ -192,6 +192,7 @@ export async function personEraseStatements(env: Bindings, memberId: string, ret
     beam_assignment_resets: `id NOT IN (SELECT reset_id FROM beam_attempts WHERE assignment_id IN (${assignments}) AND reset_id IS NOT NULL)`,
     beam_session_registrations: 'id NOT IN (SELECT registration_id FROM beam_attendance)',
     beam_acknowledgments: "state='open'",
+    beam_privacy_acknowledgments: "state='open'",
     beam_quiz_sessions: 'attempt_id IS NULL',
     beam_quiz_session_answers: 'session_id IN (SELECT id FROM beam_quiz_sessions WHERE attempt_id IS NULL)',
   }

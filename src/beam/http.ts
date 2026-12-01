@@ -94,6 +94,7 @@ function failure(error: unknown): { code: string; status: number; detail?: unkno
   const code = error instanceof Error ? error.message : ''
   if (code.includes('source_upload_in_progress')) return { code: 'source_upload_in_progress', status: 409 }
   if (code.includes('source_unavailable')) return { code: 'source_unavailable', status: 409 }
+  if (code.includes('completion_assignment_mismatch')) return { code: 'completion_assignment_mismatch', status: 409 }
   if (/^(IMPORT_|PROVENANCE_|TARGET_|NATIVE_EDIT_CONFLICT|REVERSAL_)/.test(code)) return { code: code.split(/[:\s]/)[0].toLowerCase(), status: 409 }
   console.error('beam_internal_error', error)
   return { code: 'internal_error', status: 500 }

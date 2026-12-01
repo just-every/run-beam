@@ -9,7 +9,7 @@ import type { Language } from './language'
 // signing a policy is not assessed learning.
 import type { Bindings } from '../auth.server'
 import { isManager, requireRole, type Actor } from './actor'
-import { BeamError, all, commit, insist, newId, now, one, stmt, type Row } from './core'
+import { BeamError, all, auditVia, commit, insist, newId, now, one, stmt, type Row } from './core'
 import { serve } from './files'
 import type { Input } from './input'
 import { inScope, requireLearnerScope } from './scope'
@@ -19,7 +19,7 @@ const IDENTITY: Record<string, string> = { native: 'emailed sign-in link', oidc:
 
 const SELECT = `SELECT k.*, s.title AS source_title, v.number AS version_number, v.filename, v.media_type, v.size, v.sha256, m.name AS learner_name, m.email AS learner_email, rm.name AS requested_by_name,
   (SELECT json_extract(a.detail, '$.locale') FROM beam_audit a WHERE a.subject = k.id AND a.action IN ('acknowledgment.sign', 'acknowledgment.acknowledge') ORDER BY a.at DESC, a.id DESC LIMIT 1) AS intent_locale
-  FROM beam_acknowledgments k JOIN beam_sources s ON s.id = k.source_id JOIN beam_source_versions v ON v.id = k.source_version_id JOIN beam_members m ON m.id = k.learner_id JOIN beam_members rm ON rm.id = k.requested_by`
+  FROM beam_policy_decisions k JOIN beam_sources s ON s.id = k.source_id JOIN beam_source_versions v ON v.id = k.source_version_id JOIN beam_members m ON m.id = k.learner_id JOIN beam_members rm ON rm.id = k.requested_by`
 
 // A program-only request is actionable while its exact policy is required.
 // Past decisions remain readable, and independent requests have their own lifecycle.
@@ -29,6 +29,10 @@ const VISIBLE = `(k.standalone = 1 OR k.state != 'open' OR EXISTS (
   WHERE e.policy_version_id = k.source_version_id AND a.learner_id = k.learner_id AND a.status IN ('open', 'completed')
   AND NOT EXISTS (SELECT 1 FROM beam_privacy_editions next WHERE next.audience_id = e.audience_id AND next.number > e.number)
 ))`
+
+// Previously issued program assignments may point to the original policy request.
+export const PRIVACY_POLICY_DECISION = `ORDER BY k.program_request DESC LIMIT 1`
+const decisionTable = (row: Row) => row.program_request ? 'beam_privacy_acknowledgments' : 'beam_acknowledgments'
 
 const intentFor = (row: Row, locale: Language) => message(locale, row.kind === 'signature'
   ? 'I sign “{title}” version {version} electronically and intend this to be my signature.'
@@ -82,10 +86,15 @@ export async function requestAcknowledgments(env: Bindings, actor: Actor, input:
 
 /** Issue the policy in the same batch as its course assignment. */
 export const privacyAcknowledgment = (env: Bindings, assignment: string, at: number) => stmt(env, `
-  INSERT INTO beam_acknowledgments (id, source_id, source_version_id, learner_id, kind, previous_id, requested_by, requested_at, state, standalone)
+  INSERT INTO beam_privacy_acknowledgments (id, source_id, source_version_id, learner_id, kind, previous_id, requested_by, requested_at, state, standalone)
   SELECT lower(hex(randomblob(16))), v.source_id, v.id, a.learner_id, 'acknowledgment',
-    (SELECT k.id FROM beam_acknowledgments k JOIN beam_source_versions prior ON prior.id = k.source_version_id
-      WHERE k.learner_id = a.learner_id AND k.source_id = v.source_id AND prior.number < v.number ORDER BY prior.number DESC LIMIT 1),
+    (SELECT k.id FROM beam_policy_decisions k JOIN beam_source_versions prior ON prior.id = k.source_version_id
+      WHERE k.learner_id = a.learner_id AND k.source_id = v.source_id AND prior.number < v.number
+      AND (k.program_request = 1 OR k.standalone = 0 OR EXISTS (
+        SELECT 1 FROM beam_assignments older JOIN beam_privacy_editions old ON old.id = older.privacy_edition_id
+        WHERE older.learner_id = a.learner_id AND old.audience_id = e.audience_id AND old.policy_version_id = k.source_version_id
+          AND older.assigned_at >= k.requested_at))
+      ORDER BY prior.number DESC, k.program_request DESC LIMIT 1),
     a.assigned_by, ?, 'open', 0
   FROM beam_assignments a JOIN beam_privacy_editions e ON e.id = a.privacy_edition_id JOIN beam_source_versions v ON v.id = e.policy_version_id
   WHERE a.id = ? AND a.status = 'open'
@@ -101,7 +110,8 @@ export const askAgainStatements = (env: Bindings, actor: Actor, sourceId: string
 /** Opening the document through its requirement records that the person viewed it. */
 export async function acknowledgmentDocument(env: Bindings, actor: Actor, id: string, download: boolean) {
   const row = await load(env, actor, id)
-  if (row.learner_id === actor.id && !row.viewed_at) await commit(env, [stmt(env, 'UPDATE beam_acknowledgments SET viewed_at = ? WHERE id = ? AND viewed_at IS NULL', now(), id)], { actor, action: 'acknowledgment.view', subject: id, detail: { sourceVersion: row.source_version_id, sha256: row.sha256 } })
+  insist(!await one(env, 'SELECT 1 FROM beam_unavailable_source_refs WHERE version_id = ?', row.source_version_id), 'not_found', 404)
+  if (row.learner_id === actor.id && !row.viewed_at) await commit(env, [stmt(env, `UPDATE ${decisionTable(row)} SET viewed_at = ? WHERE id = ? AND viewed_at IS NULL`, now(), id)], { actor, action: 'acknowledgment.view', subject: id, detail: { sourceVersion: row.source_version_id, sha256: row.sha256 } })
   return serve(env, { filename: row.filename, mediaType: row.media_type, size: row.size, sha256: row.sha256 }, { download })
 }
 
@@ -114,10 +124,24 @@ export async function decideAcknowledgment(env: Bindings, actor: Actor, input: I
   insist(decision === 'sign' || decision === 'decline', 'invalid_decision')
   const identity = IDENTITY[actor.sessionKind] ?? actor.sessionKind
   const at = now()
+  const save = async (state: 'signed' | 'declined', action: string, detail: unknown, intent: string | null, signature: string | null, reason: string | null) => {
+    const [updated] = await env.DB.batch([
+      stmt(env, `UPDATE ${decisionTable(row)} AS k SET state = ?, decided_at = ?, identity_method = ?, intent = ?, signature = ?, decline_reason = ?
+        WHERE id = ? AND state = 'open' AND ${VISIBLE}
+        AND NOT EXISTS (SELECT 1 FROM beam_unavailable_source_refs WHERE version_id = k.source_version_id)`,
+        state, at, identity, intent, signature, reason, row.id),
+      stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail, via) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1',
+        at, actor.id, action, row.id, JSON.stringify(detail), auditVia(actor)),
+    ])
+    if (updated.meta.changes !== 1) {
+      await load(env, actor, row.id)
+      throw new BeamError('acknowledgment_decided', 409)
+    }
+    return { id: row.id, state }
+  }
   if (decision === 'decline') {
     const reason = input.text('reason', { max: 2000 })
-    await commit(env, [stmt(env, "UPDATE beam_acknowledgments SET state = 'declined', decided_at = ?, identity_method = ?, decline_reason = ? WHERE id = ? AND state = 'open'", at, identity, reason, row.id)], { actor, action: 'acknowledgment.decline', subject: row.id, detail: { reason, identity } })
-    return { id: row.id, state: 'declined' }
+    return save('declined', 'acknowledgment.decline', { reason, identity }, null, null, reason)
   }
   insist(row.viewed_at, 'document_not_viewed', 409)
   insist(input.text('agree', { optional: true }) === 'yes', 'intent_required')
@@ -127,8 +151,8 @@ export async function decideAcknowledgment(env: Bindings, actor: Actor, input: I
   insist(!input.has('intentLocale') || input.text('intentLocale') === locale, 'acknowledgment_language_changed', 409)
   const intent = intentFor(row, locale)
   insist(!input.has('intent') || input.text('intent', { max: 2000 }) === intent, 'acknowledgment_intent_changed', 409)
-  await commit(env, [stmt(env, "UPDATE beam_acknowledgments SET state = 'signed', decided_at = ?, intent = ?, signature = ?, identity_method = ? WHERE id = ? AND state = 'open'", at, intent, signature, identity, row.id)], { actor, action: `acknowledgment.${row.kind === 'signature' ? 'sign' : 'acknowledge'}`, subject: row.id, detail: { sourceVersion: row.source_version_id, sha256: row.sha256, intent, locale, signature, identity } })
-  return { id: row.id, state: 'signed' }
+  return save('signed', `acknowledgment.${row.kind === 'signature' ? 'sign' : 'acknowledge'}`,
+    { sourceVersion: row.source_version_id, sha256: row.sha256, intent, locale, signature, identity }, intent, signature, null)
 }
 
 export async function acknowledgmentView(env: Bindings, actor: Actor, id: string) {
@@ -138,7 +162,8 @@ export async function acknowledgmentView(env: Bindings, actor: Actor, id: string
 export async function assignmentPrivacyPolicy(env: Bindings, learner: string, assignment: string) {
   return one<{ program: string; title: string; number: number; acknowledgment: string | null }>(env, `
     SELECT s.name AS program, p.title, v.number,
-      (SELECT k.id FROM beam_acknowledgments k WHERE k.source_version_id = v.id AND k.learner_id = a.learner_id AND ${VISIBLE}) AS acknowledgment
+      (SELECT k.id FROM beam_policy_decisions k WHERE k.source_version_id = v.id AND k.learner_id = a.learner_id
+        AND k.requested_at <= a.assigned_at AND ${VISIBLE} ${PRIVACY_POLICY_DECISION}) AS acknowledgment
     FROM beam_assignments a JOIN beam_privacy_editions e ON e.id = a.privacy_edition_id
     JOIN beam_audiences s ON s.id = e.audience_id JOIN beam_source_versions v ON v.id = e.policy_version_id
     JOIN beam_sources p ON p.id = v.source_id WHERE a.id = ? AND a.learner_id = ?`, assignment, learner)

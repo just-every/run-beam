@@ -35,12 +35,17 @@ const PRIVACY_COURSES = `SELECT r.id, r.course_id AS course, r.title, r.number F
   AND NOT EXISTS (SELECT 1 FROM beam_revision_packages WHERE course_revision_id = r.id)
   AND NOT EXISTS (SELECT 1 FROM beam_revision_xapi WHERE course_revision_id = r.id)
   AND NOT EXISTS (SELECT 1 FROM beam_lesson_revisions l, json_each(l.blocks_json) b
-    WHERE l.course_revision_id = r.id AND json_extract(b.value, '$.kind') = 'lti')`
+    WHERE l.course_revision_id = r.id AND json_extract(b.value, '$.kind') IN ('lti', 'embed'))
+  AND NOT EXISTS (SELECT 1 FROM beam_lesson_revisions l
+    JOIN json_tree(json_array(json(l.source_version_ids), json(l.blocks_json))) ref
+    JOIN beam_source_versions v ON v.id = ref.atom
+    JOIN beam_microsoft_sources m ON m.source_id = v.source_id
+    WHERE l.course_revision_id = r.id)`
 const PRIVACY_POLICIES = `SELECT v.id, v.source_id AS source, s.title, v.number FROM beam_source_versions v
   JOIN beam_sources s ON s.id = v.source_id
   WHERE s.licence = 'owned' AND s.erased_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM beam_microsoft_sources WHERE source_id = s.id)
-  AND NOT EXISTS (SELECT 1 FROM beam_erasure_jobs e WHERE e.kind = 'source' AND e.subject_id = s.id AND e.state != 'complete')`
+  AND NOT EXISTS (SELECT 1 FROM beam_unavailable_source_refs u WHERE u.version_id = v.id)`
 
 async function reviewPrivacyEdition(env: Bindings, actor: Actor, input: Input) {
   insist(actor.owner && !actor.agent && !actor.viewAs, 'owner_required', 403)
@@ -198,6 +203,55 @@ export async function previewAudience(env: Bindings, actor: Actor, input: Input)
   return preview
 }
 
+export async function privacyAudiencePreview(env: Bindings, actor: Actor, id: string) {
+  const audience = await requireAudience(env, actor, id)
+  return audience.previewed_at ? plan(env, audience) : null
+}
+
+async function assignPrivacyMembers(env: Bindings, audience: Row, edition: Row, manual: boolean, learner?: string, leaving = new Set<string>()) {
+  const members = await all<{ id: string; member_id: string }>(env, `SELECT m.id, m.member_id FROM beam_audience_members m
+    JOIN beam_members p ON p.id = m.member_id AND p.employment = 'active'
+    WHERE m.audience_id = ?1 AND m.left_at IS NULL AND (?3 IS NULL OR m.member_id = ?3)
+      AND NOT EXISTS (SELECT 1 FROM beam_audience_exclusions x WHERE x.audience_id = ?1 AND x.member_id = m.member_id AND x.lifted_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM beam_assignments a WHERE a.privacy_edition_id = ?2 AND a.learner_id = m.member_id AND a.status = 'completed')`,
+  audience.id, edition.id, learner ?? null)
+  const held: Row[] = []
+  const business = await requireBusiness(env)
+  for (const member of members) {
+    if (leaving.has(member.member_id)) continue
+    const open = await one(env, "SELECT privacy_edition_id FROM beam_assignments WHERE learner_id = ? AND course_id = ? AND status = 'open'", member.member_id, edition.course)
+    if (open) {
+      if (open.privacy_edition_id !== edition.id) held.push({ member: member.member_id, outcome: 'course_already_open' })
+      continue
+    }
+    const result = await controlledExecution(env, { kind: 'audience', rule: audience.id,
+      event: `privacy-assignment:${edition.id}:${member.id}`, learner: member.member_id,
+      authority: audience.enabled_by, unit: audience.unit_id, input: { member: member.member_id, edition: edition.id }, manual }, async artifact => {
+      const { created } = await insertAssignments(env, { id: audience.enabled_by } as Actor, [{
+        id: artifact, learner: member.member_id, course: edition.course,
+        privacyEdition: { id: edition.id, revision: edition.course_revision_id, stint: member.id },
+        dueDate: addDays(localDate(now(), business.timezone), edition.due_days), dueTime: '17:00', timezone: business.timezone, reason: `Privacy program: ${audience.name}`,
+      }], 'assignment.privacy')
+      if (!created.length) insist(await one(env, "SELECT 1 FROM beam_assignments WHERE privacy_edition_id = ? AND learner_id = ? AND status IN ('open', 'completed')", edition.id, member.member_id), 'privacy_program_changed', 409)
+      return created.length ? 'assigned' : 'already_ran'
+    })
+    if (result !== 'assigned' && result !== 'already_ran') held.push({ member: member.member_id, outcome: result })
+  }
+  return held
+}
+
+/** Closing an assignment can free the course for a waiting privacy program. */
+export async function fillPrivacyCourseSlot(env: Bindings, learner: string, course: string) {
+  const programs = await all(env, `${CURRENT_PRIVACY_EDITION} AND r.course_id = ? AND EXISTS (
+    SELECT 1 FROM beam_audiences a JOIN beam_audience_members m ON m.audience_id = a.id
+    WHERE a.id = e.audience_id AND a.state = 'active' AND m.member_id = ? AND m.left_at IS NULL
+  ) ORDER BY e.reviewed_at, e.id`, course, learner)
+  for (const edition of programs) {
+    const audience = await one(env, "SELECT * FROM beam_audiences WHERE id = ? AND state = 'active'", edition.audience_id)
+    if (audience) await assignPrivacyMembers(env, audience, edition, false, learner)
+  }
+}
+
 /** Every join and departure is controlled before any membership or enrollment
  * changes. A join's reserved assignment survives a failed response and replay. */
 async function syncOne(env: Bindings, actor: Actor, audience: Row, manual: boolean) {
@@ -240,23 +294,7 @@ async function syncOne(env: Bindings, actor: Actor, audience: Row, manual: boole
   }
   const edition = await one(env, `${CURRENT_PRIVACY_EDITION} AND e.audience_id = ?`, audience.id)
   if (edition) {
-    const leaving = new Set(leaves.map(leave => leave.member))
-    const members = await all<{ id: string; member_id: string; joined_at: number }>(env, `SELECT m.id, m.member_id, m.joined_at FROM beam_audience_members m
-      WHERE m.audience_id = ? AND m.left_at IS NULL AND NOT EXISTS (SELECT 1 FROM beam_assignments a
-        WHERE a.privacy_edition_id = ? AND a.learner_id = m.member_id AND a.status IN ('open', 'completed'))`, audience.id, edition.id)
-    for (const member of members) {
-      if (leaving.has(member.member_id)) continue
-      const result = await execute(`privacy:${edition.id}:${member.id}`, member.member_id, { member: member.member_id, edition: edition.id }, async artifact => {
-        const dueFrom = Math.max(edition.reviewed_at, member.joined_at)
-        const { created } = await insertAssignments(env, { id: edition.reviewed_by } as Actor, [{
-          id: artifact, learner: member.member_id, course: edition.course, privacyEdition: { id: edition.id, revision: edition.course_revision_id, stint: member.id },
-          dueDate: addDays(localDate(dueFrom, business.timezone), edition.due_days), dueTime: '17:00', timezone: business.timezone, reason: `Privacy program: ${audience.name}`,
-        }], 'assignment.privacy')
-        if (!created.length) insist(await one(env, "SELECT 1 FROM beam_assignments WHERE privacy_edition_id = ? AND learner_id = ? AND status IN ('open', 'completed')", edition.id, member.member_id), 'privacy_program_changed', 409)
-        return created.length ? 'assigned' : 'already_ran'
-      })
-      if (result !== 'assigned' && result !== 'already_ran') held.push({ member: member.member_id, outcome: result })
-    }
+    held.push(...await assignPrivacyMembers(env, audience, edition, manual, undefined, new Set(leaves.map(leave => leave.member))))
   }
   await commit(env, [stmt(env, 'UPDATE beam_audiences SET synced_at=? WHERE id=?', at, audience.id)], { actor, action: 'audience.sync', subject: audience.id, detail: { joined, left, held } })
   return { id: audience.id, joined, left, held }

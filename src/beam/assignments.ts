@@ -6,6 +6,7 @@ import { moveOpenAssignments } from './moves'
 import type { Bindings } from '../auth.server'
 import { accessRule, enrolmentWindow, type Window } from './access'
 import { privacyAcknowledgment } from './acknowledgments'
+import { fillPrivacyCourseSlot } from './audiences'
 import { isManager, requireRole, type Actor } from './actor'
 import { all, commit, insist, newId, now, one, stmt } from './core'
 import type { Input } from './input'
@@ -59,7 +60,11 @@ export async function insertAssignments(env: Bindings, actor: Actor, items: NewA
           SELECT 1 FROM beam_privacy_editions e JOIN beam_audiences s ON s.id = e.audience_id
           JOIN beam_audience_members m ON m.id = ?21 AND m.audience_id = s.id AND m.member_id = ?2 AND m.left_at IS NULL
           JOIN beam_members p ON p.id = m.member_id AND p.employment = 'active'
-          WHERE e.id = ?20 AND e.course_revision_id = ?4 AND s.state = 'active'
+          JOIN beam_course_revisions r ON r.id = e.course_revision_id AND r.course_id = ?3
+          JOIN beam_courses c ON c.id = r.course_id AND c.retired_at IS NULL
+          WHERE e.id = ?20 AND r.id = ?4 AND s.state = 'active'
+          AND NOT EXISTS (SELECT 1 FROM beam_unavailable_source_refs u WHERE u.version_id = e.policy_version_id)
+          AND NOT EXISTS (SELECT 1 FROM beam_audience_exclusions x WHERE x.audience_id = s.id AND x.member_id = ?2 AND x.lifted_at IS NULL)
           AND NOT EXISTS (SELECT 1 FROM beam_privacy_editions next WHERE next.audience_id = s.id AND next.number > e.number))
         RETURNING id`, id, item.learner, item.course, revision, item.pathRevision ?? null, item.prerequisite ?? null, item.renewalDays ?? null, item.dueDate, item.dueTime, item.timezone, dueAt, item.reason, actor.id, at, window.opensAt, window.closesAt, window.rule, item.dueAnchor ?? null, item.dueDays ?? null, item.privacyEdition?.id ?? null, item.privacyEdition?.stint ?? null),
       stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, action, id, JSON.stringify(item)),
@@ -239,6 +244,7 @@ export async function cancelAssignment(env: Bindings, actor: Actor, input: Input
   const reason = input.text('reason', { max: 500 })
   const result = await env.DB.batch([stmt(env, "UPDATE beam_assignments SET status = 'cancelled' WHERE id = ? AND status = 'open'", id), stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, 'assignment.cancel', id, JSON.stringify({ reason }))])
   insist(result[0].meta.changes === 1, 'assignment_not_found', 404)
+  await fillPrivacyCourseSlot(env, assignment.learner_id, assignment.course_id)
   return { id }
 }
 

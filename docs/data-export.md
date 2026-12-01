@@ -35,6 +35,12 @@ receipt and acceptance times, LRS storage time and any recorded failure. Origina
 JSON is preserved without adding an authority. These records are not an
 authorization database and cannot sign anyone in.
 
+Privacy program editions retain the role audience, reviewed course and policy
+versions, due interval, reviewer and review time. Assignment records carry their
+program edition ID. Program acknowledgments retain their exact policy version,
+learner, decision and previous request ID. The `signatures` list includes the
+downloadable evidence for each decided program acknowledgment.
+
 `files` lists each source version and evidence attachment with its stable record
 ID, original filename, media type, byte size, SHA-256 and `href`. Download each
 href using the same signed-in owner session; bytes are verified against the
