@@ -9,7 +9,8 @@ function sessionDetails(session: { startsAt: number; timezone: string; location:
 export function portalSessionsFragment(base: string, data: PortalSessions) {
   const path = `${base}/sessions`
   if (data.view === 'learner') {
-    return h`<p><a href="/portal/${base.split('/').at(-1)}/learning?enrollment=${data.enrollment}">Back to enrolled lessons</a></p>
+    const learning = `/portal/${base.split('/').at(-1)}`, query = `?enrollment=${data.enrollment}`
+    return h`<p><a href="${learning}/learning${query}">Back to enrolled lessons</a> · <a href="${learning}/completion${query}">Review course completion</a></p>
       ${card('Classroom sessions', data.sessions.length ? rows(data.sessions.map(session => ({
         title: session.title,
         meta: h`${sessionDetails(session)}${session.requiredPercent !== null ? h`<br><span>Attendance required: ${session.requiredPercent}%</span>` : ''}

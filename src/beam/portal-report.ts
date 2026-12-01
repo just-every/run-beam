@@ -1,10 +1,17 @@
 import type { Bindings } from '../auth.server'
 import { all } from './core'
 import { portalAttendanceReport } from './portal-sessions'
+import { formatLocal } from './time'
 
-export type PortalReportAttendance = { session: string; title: string; minutes: number | null; scheduledMinutes: number; qualified: 0 | 1 | null }
+export type PortalReportAttendance = {
+  session: string; title: string; startsAt: number; timezone: string
+  minutes: number | null; scheduledMinutes: number; qualified: 0 | 1 | null
+}
 export function describePortalAttendance(entry: PortalReportAttendance) {
-  return entry.minutes === null ? 'Attendance pending' : `${entry.minutes} of ${entry.scheduledMinutes} minutes attended${entry.qualified === null ? '' : entry.qualified ? ' · Meets requirement' : ' · Below requirement'}`
+  const session = `${entry.title} · ${formatLocal(entry.startsAt, entry.timezone)} (${entry.timezone})`
+  if (entry.minutes === null) return `${session} · Attendance pending`
+  const requirement = entry.qualified === null ? '' : entry.qualified ? ' · Meets requirement' : ' · Below requirement'
+  return `${session} · ${entry.minutes} of ${entry.scheduledMinutes} minutes attended${requirement}`
 }
 export type PortalReportEnrollment = {
   id: string
@@ -81,6 +88,6 @@ export function portalReportCsv(report: PortalReport): string {
     row.name, row.courseTitle, row.revisionNumber, row.lessonsRead, row.totalLessons, row.attempts,
     row.assessmentPassed === null ? '' : row.assessmentPassed === 1 ? 'yes' : 'no', row.completion,
     row.certificateNumber, row.completedAt === null ? '' : new Date(row.completedAt).toISOString(),
-    row.attendanceRequiredPercent, row.attendance.map(entry => `${entry.title} · ${describePortalAttendance(entry)}`).join(' / ')])]
+    row.attendanceRequiredPercent, row.attendance.map(describePortalAttendance).join(' / ')])]
   return rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
 }

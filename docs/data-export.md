@@ -35,6 +35,13 @@ receipt and acceptance times, LRS storage time and any recorded failure. Origina
 JSON is preserved without adding an authority. These records are not an
 authorization database and cannot sign anyone in.
 
+Portal classroom sessions link the portal and exact course revision.
+`beam_portal_session_registrations` joins each session to its original enrollment.
+`beam_portal_attendance` retains every record and correction, including minutes,
+version, correction reason, recorder and time. An earned completion's
+`evidence_json.attendance` points to the record that qualified at completion.
+Use an installation archive to restore this lineage into Beam.
+
 `files` lists each source version and evidence attachment with its stable record
 ID, original filename, media type, byte size, SHA-256 and `href`. Download each
 href using the same signed-in owner session; bytes are verified against the

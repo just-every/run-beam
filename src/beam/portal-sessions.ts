@@ -34,7 +34,7 @@ export const portalAttendanceEvidence = `SELECT a.id
  WHERE g.enrollment_id=e.id AND s.portal_id=e.portal_id AND s.revision_id=e.revision_id
  AND ${attendanceMeets} ORDER BY s.starts_at,s.id LIMIT 1`
 export const portalAttendanceReport = `SELECT json_group_array(json_object(
- 'session',s.id,'title',s.title,'minutes',a.minutes,'scheduledMinutes',s.minutes,
+ 'session',s.id,'title',s.title,'startsAt',s.starts_at,'timezone',s.timezone,'minutes',a.minutes,'scheduledMinutes',s.minutes,
  'qualified',${attendanceMeets}) ORDER BY s.starts_at,s.id)
  FROM beam_portal_session_registrations g JOIN beam_portal_sessions s ON s.id=g.session_id
  ${latestAttendance}

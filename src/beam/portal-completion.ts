@@ -44,12 +44,16 @@ export async function portalCompletion(env: Bindings, request: Request, actor: P
   const input = request.method === 'POST' ? await Input.from(request) : null
   const enrollment = input ? input.text('enrollment') : new URL(request.url).searchParams.get('enrollment')
   insist(enrollment, 'missing_enrollment')
-  insist(await one(env, portalAdmission, actor.portal, enrollment, actor.identity, actor.account), 'portal_enrollment_not_found', 404)
+  const args = [actor.portal, enrollment, actor.identity, actor.account]
   if (input) {
+    insist(await one(env, portalAdmission, ...args), 'portal_enrollment_not_found', 404)
     const earned = await tryComplete(env, actor, enrollment)
     insist(earned, 'portal_requirements_incomplete', 409)
   }
-  insist(await one(env, portalAdmission, actor.portal, enrollment, actor.identity, actor.account), 'portal_enrollment_not_found', 404)
+  const admitted = await one<{ requiredPercent: number | null; attendance: string | null }>(env, `SELECT
+    revision.attendance_percent AS requiredPercent,(${portalAttendanceEvidence}) AS attendance
+    FROM (${portalAdmission}) e JOIN beam_course_revisions revision ON revision.id=e.revision_id`, ...args)
+  insist(admitted, 'portal_enrollment_not_found', 404)
   const earned = await one(env, `SELECT id,revision_id AS revision,assessment_revision_id AS assessmentRevision,attempt_id AS attempt,
     method,evidence_json AS evidence,completed_at AS completedAt,certificate_number AS number,issuer,learner_name AS learner,
     course_title AS title,revision_number AS revisionNumber,accent FROM beam_portal_completions WHERE enrollment_id=?`, enrollment)
@@ -68,5 +72,9 @@ export async function portalCompletion(env: Bindings, request: Request, actor: P
   }
   const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' }
   if (request.method === 'HEAD') return new Response(null, { headers })
-  return Response.json({ portal: actor.portal, enrollment, qualified: !!earned || !!await portalCompletionCandidate(env, actor, enrollment), completion: earned ? { ...earned, evidence: JSON.parse(earned.evidence) } : null }, { headers })
+  const attendance = admitted.requiredPercent === null ? {} : {
+    attendance: { requiredPercent: admitted.requiredPercent, met: admitted.attendance !== null },
+  }
+  return Response.json({ portal: actor.portal, enrollment, qualified: !!earned || !!await portalCompletionCandidate(env, actor, enrollment),
+    completion: earned ? { ...earned, evidence: JSON.parse(earned.evidence) } : null, ...attendance }, { headers })
 }

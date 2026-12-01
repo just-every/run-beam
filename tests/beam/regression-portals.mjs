@@ -376,6 +376,10 @@ async function portalAttendanceCheck(f, customer, partner) {
     return row
   }
   await outstanding()
+  const completionPage = `/portal/${customer.id}/completion${query}`
+  const pending = await h.raw(completionPage, { cookie: learner.cookie })
+  assert.equal(pending.status, 200)
+  assert.match(await pending.text(), /Attend at least 80% of one classroom session/)
 
   const { chromium } = await import(process.env.BEAM_PLAYWRIGHT_MODULE || '@playwright/test')
   const browser = await chromium.launch({ ...(process.env.BEAM_BROWSER_EXECUTABLE ? { executablePath: process.env.BEAM_BROWSER_EXECUTABLE } : {}),
@@ -412,6 +416,8 @@ async function portalAttendanceCheck(f, customer, partner) {
     const [{ registration, startsAt, attendanceMinutes }] = learnerSessions.sessions
     assert.ok(registration)
     assert.equal(attendanceMinutes, null)
+    const { session: earlierSession } = await call(customer, 'sessions', cookies.owner, { ...schedule, time: '09:00' })
+    const earlier = await call(customer, 'sessions', learner.cookie, { operation: 'register', session: earlierSession, enrollment })
     const record = { operation: 'attendance', session, registration, minutes: 47 }
     const rosterDoor = `sessions?session=${session}`
     assert.deepEqual((await call(customer, rosterDoor, admin.cookie)).roster.map(row => row.registration), [registration])
@@ -430,12 +436,16 @@ async function portalAttendanceCheck(f, customer, partner) {
     assert.equal((await call(customer, 'sessions', learner.cookie, { operation: 'register', session, enrollment })).registration, registration)
     await call(customer, 'sessions', cookies.owner, record, 409)
     await h.setClock(startsAt + schedule.minutes * 60_000)
+    await call(customer, 'sessions', cookies.owner, { ...record, session: earlierSession, registration: earlier.registration })
     await call(customer, 'sessions', cookies.owner, { ...record, minutes: 61 }, 400)
     await ownerPage.reload()
     await ownerPage.getByLabel('Minutes attended').fill(String(record.minutes))
     await submit(ownerPage, 'Record attendance')
     const partial = (await outstanding()).attendance
-    assert.deepEqual(partial, [{ session, title: schedule.title, minutes: 47, scheduledMinutes: 60, qualified: 0 }])
+    assert.deepEqual(partial, [
+      { session: earlierSession, title: schedule.title, startsAt: startsAt - 3_600_000, timezone: schedule.timezone, minutes: 47, scheduledMinutes: 60, qualified: 0 },
+      { session, title: schedule.title, startsAt, timezone: schedule.timezone, minutes: 47, scheduledMinutes: 60, qualified: 0 },
+    ], 'Partial attendance from two sessions does not combine')
     await call(customer, 'sessions', cookies.owner, record, 409)
     await ownerPage.getByLabel('Minutes attended').fill('48')
     await ownerPage.getByLabel('Reason for correction').fill('Checked classroom sign-out')
@@ -446,21 +456,27 @@ async function portalAttendanceCheck(f, customer, partner) {
     await call(customer, `sessions${query}`, learner.cookie, undefined, 404)
     await call(customer, 'completion', learner.cookie, { enrollment }, 404)
     await api('owner', 'portal.share', { portal: customer.id, revision, confirm: true })
-    const earned = (await call(customer, 'completion', learner.cookie, { enrollment })).completion
+    await learnerPage.goto(`${h.origin}${base}/sessions${query}`)
+    await learnerPage.getByRole('link', { name: 'Review course completion' }).click()
+    await learnerPage.getByRole('button', { name: 'Record course completion' }).click()
+    await learnerPage.getByText('Course completed', { exact: true }).waitFor()
+    const earned = (await call(customer, `completion${query}`, learner.cookie)).completion
     assert.equal(earned.revision, revision)
     const rows = (await report()).enrollments
     const row = rows.find(row => row.id === enrollment)
-    assert.deepEqual([row.attendanceRequiredPercent, row.attendance[0].qualified, row.status, row.completion], [80, 1, 'completed', earned.id])
+    assert.deepEqual([row.attendanceRequiredPercent, row.attendance.find(entry => entry.session === session).qualified, row.status, row.completion], [80, 1, 'completed', earned.id])
     const foreignRows = (await report(partner, foreign.cookie)).enrollments.filter(row => row.revision === revision)
     assert.deepEqual(foreignRows.map(row => [row.id, row.attendance.map(entry => [entry.session, entry.minutes])]), [[foreignEnrollment, [[partnerSession, null]]]])
     const csv = await (await h.raw(`${base}/report.csv`, { cookie: admin.cookie })).text()
-    assert.ok(csv.includes('48 of 60 minutes attended') && !csv.includes('Partner workshop'))
+    assert.ok(csv.includes('9:00 a.m. (UTC) · 47 of 60 minutes attended') && csv.includes('10:00 a.m. (UTC) · 48 of 60 minutes attended'))
+    assert.ok(!csv.includes('Partner workshop'))
 
     const screens = [
       [ownerPage, '/app/business'],
       [ownerPage, `${base}/sessions`],
       [ownerPage, `${base}/${rosterDoor}`],
       [learnerPage, `/portal/${customer.id}/learning${query}`],
+      [learnerPage, completionPage],
       [learnerPage, `${base}/sessions${query}`],
       [adminPage, `${base}/catalog`],
       [adminPage, `${base}/report`],
@@ -490,7 +506,7 @@ async function portalAttendanceCheck(f, customer, partner) {
 }
 
 // Authoring and publication use the same reviewed revision doors as employee courses.
-export async function portalQuizCourse(f, title, mode = 'automatic', feedback = 'attempt') {
+export async function portalQuizCourse(f, title, mode = 'automatic', feedback = 'attempt', attendancePercent = null) {
   const c = await f.api('author', 'course.create', { title, reviewer: f.ids.reviewer })
   let version = c.draftVersion
   const edit = async (action, fields) => { version = (await f.api('author', action, { course: c.id, draftVersion: version, ...fields })).draftVersion }
@@ -501,6 +517,7 @@ export async function portalQuizCourse(f, title, mode = 'automatic', feedback = 
   await edit('course.question', { kind: 'match', prompt: 'Match each action.', pairs: 'Review = Before work\nRecord = After work' })
   if (mode === 'written') await edit('course.question', { kind: 'text', prompt: 'Describe the procedure.', guidance: 'Reviewer-only guidance.' })
   await edit('course.assessment', { passPercent: 100, maxAttempts: 2, feedback, ...(mode === 'timed' ? { timeLimitMinutes: 10 } : {}), ...(mode === 'written' ? { assessor: f.ids.assessor } : {}), ...(mode === 'practical' ? { practicalInstructions: 'Demonstrate the procedure.', assessor: f.ids.assessor } : {}) })
+  if (attendancePercent !== null) await edit('course.attendance', { attendancePercent })
   const revision = (await f.api('author', 'course.submit', { course: c.id, draftVersion: version })).id
   await f.publish(revision)
   return { id: c.id, revision }

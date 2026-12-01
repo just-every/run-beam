@@ -267,7 +267,8 @@ The owner opens the session roster after the meeting ends and enters the minutes
 attended. A correction requires a reason and keeps the earlier record. Current
 portal administrators can see the consenting roster and the attendance results
 in the portal report and CSV. The minutes from a single session must meet the
-reviewed revision’s threshold. Completion is still recorded separately and keeps
+reviewed revision’s threshold. **Review course completion** shows the attendance
+requirement while it is outstanding and links to the sessions. Completion keeps
 the attendance record that qualified at that time.
 
 The JSON door is `/api/beam/portal/PORTAL/sessions`. GET lists sessions for the

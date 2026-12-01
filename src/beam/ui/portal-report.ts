@@ -17,7 +17,7 @@ export function portalReportFragment(base: string, data: PortalReport): Html {
           <span>Lessons read: ${row.lessonsRead} of ${row.totalLessons}</span><br>
           <span>Assessment attempts: ${row.attempts} · ${row.assessmentPassed === 1 ? 'Passed' : row.assessmentPassed === 0 ? 'Not passed' : 'No attempts'}</span><br>
           ${row.attendanceRequiredPercent !== null ? h`<span>Attendance required: ${row.attendanceRequiredPercent}%</span><br>` : ''}
-          ${row.attendance.map(entry => h`<span>${entry.title} · ${describePortalAttendance(entry)}</span><br>`)}
+          ${row.attendance.map(entry => h`<span>${describePortalAttendance(entry)}</span><br>`)}
           ${data.reviewing && row.reviewable && row.pendingReviews ? h`<a href="/portal/${base.split('/').at(-1)}/assessment-review?enrollment=${row.id}">Review written answers</a><br>` : ''}${data.reviewing && row.reviewable && row.practicalPending ? h`<a href="/portal/${base.split('/').at(-1)}/practical-review?enrollment=${row.id}">Review practical evidence</a><br>` : ''}${row.completion ? h`<span>Certificate: ${row.certificateNumber}</span><br><span>Completed ${new Date(row.completedAt!).toISOString()}</span>` : h`<span>Completion has not been earned.</span>`}`,
         aside: pill(row.status === 'completed' ? 'done' : 'waiting', states[row.status]),
       }))) : h`<p>No current enrollments to show.</p>`}`)}`

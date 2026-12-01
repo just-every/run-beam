@@ -7,7 +7,7 @@ export const tutorCustodyEdge = () => modelEdge(data => {
  assert.ok(passage,'A published original exists before populating the cache')
  return {status:'answered',passages:[passage.id],support:[{part:0,passages:[passage.id]}],uncertainty:'Only the published procedure is supported.'}
 })
-export const tutorCustodyFixture = () => fixture({outboundService:tutorCustodyEdge().outboundService})
+export const tutorCustodyFixture = () => fixture({clock:Date.now(),outboundService:tutorCustodyEdge().outboundService})
 export async function populateAnsweredTutor(f,assignment) {
  const {api}=f
  const account=await api('owner','model-account')
