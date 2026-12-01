@@ -511,6 +511,7 @@ const spanish: Record<string, string> = {
  "due date changed": "fecha límite modificada",
  "access extended": "acceso ampliado",
  "moved to a new revision": "traslado a una nueva revisión",
+ "Revision refresher. Your earlier completion covers unchanged work. Complete the updated lessons and quiz questions below.": "Repaso de la revisión. Tu finalización anterior cubre el trabajo sin cambios. Completa las lecciones y preguntas actualizadas que aparecen abajo.",
  "progress reset": "progreso reiniciado",
  "assignment cancelled": "asignación cancelada",
  "imported history": "historial importado",

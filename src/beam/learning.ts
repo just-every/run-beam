@@ -7,7 +7,7 @@ import { ltiRequirements } from './lti-requirements'
 // practical evidence; completion is recorded only when every requirement of the
 // exact assigned revision is met, and is bound to that revision.
 import { completionNotifications, pendingEvidenceNotifications } from './notification-delivery'
-import { ATTEMPT_CHAIN, MOVE_CHAIN, countingAssignment, movesOf } from './moves'
+import { ATTEMPT_CHAIN, MOVE_CHAIN, countingAssignment, movesOf, refresherOf } from './moves'
 import { attendanceRecords, keepsRoster } from './attendance'
 import type { Bindings } from '../auth.server'
 import { accessView, requireAccess } from './access'
@@ -44,16 +44,23 @@ export async function prerequisiteMet(env: Bindings, assignment: any) {
 async function progress(env: Bindings, assignment: any) {
   const content = await revisionDetail(env, assignment.course_revision_id)
   const done = new Set((await all<{ lesson_revision_id: string }>(env, 'SELECT lesson_revision_id FROM beam_lesson_progress WHERE assignment_id = ?', assignment.id)).map(row => row.lesson_revision_id))
+  const refresher = refresherOf(assignment)
+  const carriedLessons = new Set(refresher?.lessons.map(lesson => lesson.id))
+  const lessons = content.lessons.filter(lesson => !carriedLessons.has(lesson.id) || !done.has(lesson.id))
   // Attempts closed by a reset (LEARN-019) stay as history and no longer count.
   // AUTHOR-010: attempts of earlier assignments moved here with an unchanged assessment count too.
   const recorded = await all(env, `${ATTEMPT_CHAIN} SELECT id, kind, number, submitted_at AS submittedAt, score, max_score AS maxScore, passed, scoring_rule AS scoringRule, retry_decision AS retryDecision, state, evidence_text AS evidenceText, attachment_id AS attachment, reset_id AS reset, close_reason AS closeReason FROM beam_attempts WHERE assignment_id IN (SELECT id FROM chain) ORDER BY submitted_at`, assignment.id)
   const attempts = recorded.filter(attempt => !attempt.reset), earlier = recorded.filter(attempt => attempt.reset)
   const nextNumber = (kind: string) => recorded.filter(attempt => attempt.kind === kind).length + 1
   const assessment = content.assessment
+  if (refresher && assessment) {
+    const questions = new Set(refresher.questions)
+    assessment.questions = assessment.questions.filter(question => questions.has(question.id))
+  }
   const quizAttempts = attempts.filter(attempt => attempt.kind === 'quiz')
   const allowed = assessment?.max_attempts ? assessment.max_attempts + assignment.extra_attempts : 0
   return {
-    content, done, attempts, earlier, nextNumber,
+    content, lessons, refresher, done, attempts, earlier, nextNumber,
     lessonsComplete: content.lessons.every(lesson => done.has(lesson.id)),
     quizRequired: !!assessment && assessment.questions.length > 0,
     quizPassed: quizAttempts.some(attempt => attempt.passed === 1),
@@ -119,7 +126,8 @@ export async function assignmentView(env: Bindings, actor: Actor, id: string) {
     assignment: { id: assignment.id, course: assignment.course_id, courseTitle: assignment.course_title, revision: assignment.course_revision_id, revisionNumber: state.content.revision.number, status: assignment.status, dueDate: assignment.due_date, dueTime: assignment.due_time, timezone: assignment.timezone, dueAt: assignment.due_at, reason: assignment.reason, learner: assignment.learner_id, assignedBy: assignment.assigned_by, pathRevision: assignment.path_revision_id },
     blocked: !await prerequisiteMet(env, assignment),
     prerequisite: assignment.prerequisite_course_id,
-    lessons: state.content.lessons.map(lesson => launchable ? { ...lesson, completed: state.done.has(lesson.id) } : { id: lesson.id, position: lesson.position, title: lesson.title, completed: state.done.has(lesson.id) }),
+    lessons: state.lessons.map(lesson => launchable ? { ...lesson, completed: state.done.has(lesson.id) } : { id: lesson.id, position: lesson.position, title: lesson.title, completed: state.done.has(lesson.id) }),
+    refresher: state.refresher ? { completion: state.refresher.completion, revision: state.refresher.revision } : null,
     resumeLesson: state.resumeLesson?.id ?? null,
     lessonsComplete: state.lessonsComplete,
     microlearning: !!await revisionSequence(env, assignment.course_revision_id),
@@ -173,15 +181,16 @@ export async function completeLesson(env: Bindings, actor: Actor, input: Input) 
   const lesson = input.text('lesson')
   const saved = await one(env, 'SELECT 1 FROM beam_lesson_progress WHERE assignment_id=? AND lesson_revision_id=?', existing.id, lesson)
   if (saved) {
-    const lessons = (await progress(env, existing)).content.lessons
+    const { lessons } = await progress(env, existing)
     const index = lessons.findIndex(row => row.id === lesson)
+    insist(index >= 0, 'lesson_not_found', 404)
     return { next: lessons[index + 1]?.id ?? null, completion: existing.status === 'open' ? await tryComplete(env, actor, existing.id) : await one(env, 'SELECT * FROM beam_completions WHERE assignment_id=?', existing.id) }
   }
   const assignment = await learnerAssignment(env, actor, input)
-  const { content } = await progress(env, assignment)
-  const index = content.lessons.findIndex(candidate => candidate.id === lesson)
+  const { lessons } = await progress(env, assignment)
+  const index = lessons.findIndex(candidate => candidate.id === lesson)
   insist(index >= 0, 'lesson_not_found', 404)
-  const next = content.lessons[index + 1]?.id ?? null
+  const next = lessons[index + 1]?.id ?? null
   await commit(env, [
     stmt(env, 'INSERT OR IGNORE INTO beam_lesson_progress (assignment_id, lesson_revision_id, completed_at) VALUES (?, ?, ?)', assignment.id, lesson, now()),
     stmt(env, 'UPDATE beam_assignments SET last_lesson_id = ? WHERE id = ?', next, assignment.id),
@@ -419,7 +428,7 @@ export async function tryComplete(env: Bindings, actor: Actor | PortalLearner, a
   const assessment = state.content.assessment
   const quiz = state.attempts.find(attempt => attempt.kind === 'quiz' && attempt.passed === 1)
   const practical = state.attempts.find(attempt => attempt.kind === 'practical' && attempt.state === 'accepted')
-  const evidence = { ...(xapiActivities.length ? { xapiActivities: xapiActivities.map(activity => ({ activity: activity.id, launch: activity.launch, registration: activity.registration, revision: assignment.course_revision_id, rule: activity.rule })) } : {}), ...(packages.length ? { packages: packages.map(pkg => ({ package: pkg.id, revision: assignment.course_revision_id, scos: pkg.scos.map(sco => ({ sco: sco.id, run: sco.run, completed: sco.completed, passed: sco.passed })) })) } : {}), ...(externalTools.length ? { externalTools: externalTools.map(tool => ({ resource: tool.resource, lineitem: tool.lineitem, result: tool.result, revision: assignment.course_revision_id })) } : {}), lessons: state.content.lessons.map(lesson => lesson.id), quizAttempt: quiz?.id ?? null, practicalAttempt: practical?.id ?? null, ...(state.attendance.record ? { attendance: state.attendance.record.id } : {}) }
+  const evidence = { ...(state.refresher ? { refresher: state.refresher } : {}), ...(xapiActivities.length ? { xapiActivities: xapiActivities.map(activity => ({ activity: activity.id, launch: activity.launch, registration: activity.registration, revision: assignment.course_revision_id, rule: activity.rule })) } : {}), ...(packages.length ? { packages: packages.map(pkg => ({ package: pkg.id, revision: assignment.course_revision_id, scos: pkg.scos.map(sco => ({ sco: sco.id, run: sco.run, completed: sco.completed, passed: sco.passed })) })) } : {}), ...(externalTools.length ? { externalTools: externalTools.map(tool => ({ resource: tool.resource, lineitem: tool.lineitem, result: tool.result, revision: assignment.course_revision_id })) } : {}), lessons: state.content.lessons.map(lesson => lesson.id), quizAttempt: quiz?.id ?? null, practicalAttempt: practical?.id ?? null, ...(state.attendance.record ? { attendance: state.attendance.record.id } : {}) }
   return await recordCompletion(env, actor, { assignment: assignment.id, learner: assignment.learner_id, course: assignment.course_id, revision: assignment.course_revision_id, assessmentRevision: assessment?.id ?? null, method: assessment ? 'assessed' : 'lessons', evidence, renewalDays: assignment.renewal_days })
 }
 

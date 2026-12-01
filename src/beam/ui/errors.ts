@@ -69,6 +69,7 @@ const ERRORS: Record<string, string> = {
   not_an_instructor: 'that person has no instructor access for this course. Grant it under Instructors on People first.',
   no_attempts_remaining: 'no attempts remain. Ask your manager for another attempt.',
   named_reviewer_required: 'only the course’s named reviewer can decide this revision.',
+  refresher_unsupported: 'targeted refreshers require an earlier publication and a fixed native quiz without other assessment requirements.',
   named_assessor_required: 'only the named assessor can decide this attempt.',
   reviewed_fingerprint_changed: 'the import changed since it was reviewed. Preview it again.',
   course_not_published: 'publish a revision of this course first.',

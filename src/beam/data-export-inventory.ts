@@ -71,7 +71,7 @@ export const LEARNING_INVENTORY = {
   beam_paths: 'id, name, team_id, current_revision_id, created_at',
   beam_path_revisions: 'id, path_id, number, created_by, created_at',
   beam_path_requirements: 'path_revision_id, position, course_id, prerequisite_course_id, due_days, renewal_days, due_anchor, due_on',
-  beam_assignments: 'id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, extra_attempts, last_lesson_id, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days',
+  beam_assignments: 'id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, extra_attempts, last_lesson_id, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days, refresher_json',
   beam_assignment_moves: 'id, assignment_id, from_assignment, from_revision, to_revision, assessment, carried_lessons, reopened_lessons, voided_attempts, moved_by, moved_at',
   beam_assignment_resets: 'id, assignment_id, reset_by, reason, reset_at, extra_attempts, kind',
   beam_lesson_progress: 'assignment_id, lesson_revision_id, completed_at',

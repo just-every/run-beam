@@ -13,6 +13,7 @@ import type { Bindings } from '../auth.server'
 import type { Actor } from './actor'
 import { all, commit, insist, newId, now, one, stmt, type Row } from './core'
 import { insertAssignments } from './assignments'
+import { normaliseQuestion, type Question } from './question-types'
 
 /** Earlier assignments whose attempts count for this one: back through moves that kept the assessment unchanged. */
 export const ATTEMPT_CHAIN = `WITH RECURSIVE chain(id) AS (SELECT ?1 UNION SELECT m.from_assignment FROM beam_assignment_moves m JOIN chain c ON m.assignment_id = c.id WHERE m.assessment = 'unchanged')`
@@ -43,7 +44,79 @@ async function compare(env: Bindings, from: string, to: string) {
     return { id: lesson.id, title: lesson.title, from: match?.id ?? null }
   })
   const assessment = !oldAssessment && !newAssessment ? 'none' : JSON.stringify(oldAssessment) === JSON.stringify(newAssessment) ? 'unchanged' : 'changed'
-  return { lessons, assessment }
+  return { lessons, assessment, oldAssessment, newAssessment }
+}
+
+export interface Refresher {
+  completion: string
+  revision: string
+  lessons: { id: string; from: string }[]
+  questions: string[]
+}
+
+export function refresherOf(assignment: Row): Refresher | null {
+  return assignment.refresher_json ? JSON.parse(assignment.refresher_json) : null
+}
+
+/** Both revisions must use a fixed native quiz as their only assessment. */
+async function fixedNativeQuiz(env: Bindings, revision: string, assessment: Row | null) {
+  if (!assessment || assessment.draw_count !== null || assessment.practical_instructions || !JSON.parse(assessment.questions_json).length) return false
+  return !!await one(env, `SELECT 1 FROM beam_course_revisions r WHERE r.id=?1 AND r.attendance_percent IS NULL
+    AND NOT EXISTS (SELECT 1 FROM beam_revision_packages WHERE course_revision_id=r.id)
+    AND NOT EXISTS (SELECT 1 FROM beam_revision_xapi WHERE course_revision_id=r.id)
+    AND NOT EXISTS (SELECT 1 FROM beam_revision_sequences WHERE course_revision_id=r.id)
+    AND NOT EXISTS (SELECT 1 FROM beam_lesson_revisions l, json_each(l.blocks_json) b
+      WHERE l.course_revision_id=r.id AND json_extract(b.value,'$.kind')='lti')`, revision)
+}
+
+type Graduate = { learner: string; learnerName: string; completion: string; revision: string; revisionNumber: number; method: string; assignment: string | null; expiresAt: number | null }
+
+/** Compare each graduate's latest completion directly with the revision being reviewed. */
+export async function refresherPreview(env: Bindings, course: string, revision: string, previous: string | null) {
+  const supported = !!previous && await fixedNativeQuiz(env, revision, await one(env, ASSESSMENT, revision))
+  const eligible: { learner: string; learnerName: string; revisionNumber: number; plan: Refresher; lessons: string[]; questions: string[] }[] = []
+  const skipped: { learner: string; learnerName: string; reason: 'no_changes' | 'full_course' }[] = []
+  if (!supported) return { supported, eligible, skipped }
+  const graduates = await all<Graduate>(env, `WITH latest AS (
+      SELECT c.*, ROW_NUMBER() OVER (PARTITION BY c.learner_id ORDER BY c.completed_at DESC, c.rowid DESC) AS rank
+      FROM beam_completions c WHERE c.course_id=?
+    ) SELECT c.id AS completion, c.learner_id AS learner, m.name AS learnerName, c.course_revision_id AS revision,
+      r.number AS revisionNumber, c.method, c.assignment_id AS assignment, c.expires_at AS expiresAt
+    FROM latest c JOIN beam_members m ON m.id=c.learner_id JOIN beam_course_revisions r ON r.id=c.course_revision_id
+    WHERE c.rank=1 AND c.course_revision_id<>? AND m.employment='active'
+      AND NOT EXISTS (SELECT 1 FROM beam_assignments a WHERE a.course_id=c.course_id AND a.learner_id=c.learner_id AND a.status='open')
+    ORDER BY m.name, m.id`, course, revision)
+  const comparisons = new Map<string, { lessons: Awaited<ReturnType<typeof compare>>['lessons']; questions: Question[] } | null>()
+  for (const graduate of graduates) {
+    const { learner, learnerName, revisionNumber } = graduate
+    if (!comparisons.has(graduate.revision)) {
+      const compared = await compare(env, graduate.revision, revision)
+      const before = compared.oldAssessment, after = compared.newAssessment!
+      let difference = null
+      if (await fixedNativeQuiz(env, graduate.revision, before) && before!.pass_percent === after.pass_percent) {
+        const oldQuestions = new Map((JSON.parse(before!.questions_json) as Question[]).map(question => [question.id, JSON.stringify(normaliseQuestion(question))]))
+        const questions = (JSON.parse(after.questions_json) as Question[]).filter(question => oldQuestions.get(question.id) !== JSON.stringify(normaliseQuestion(question)))
+        difference = { lessons: compared.lessons, questions }
+      }
+      comparisons.set(graduate.revision, difference)
+    }
+    const difference = comparisons.get(graduate.revision)
+    if (!difference || graduate.method !== 'assessed' || !graduate.assignment || (graduate.expiresAt !== null && graduate.expiresAt <= now())) {
+      skipped.push({ learner, learnerName, reason: 'full_course' })
+      continue
+    }
+    const done = new Set((await all<{ lesson_revision_id: string }>(env, 'SELECT lesson_revision_id FROM beam_lesson_progress WHERE assignment_id=?', graduate.assignment)).map(row => row.lesson_revision_id))
+    const carried = difference.lessons.flatMap(lesson => lesson.from && done.has(lesson.from) ? [{ id: lesson.id, from: lesson.from }] : [])
+    const carriedIds = new Set(carried.map(lesson => lesson.id))
+    const lessons = difference.lessons.filter(lesson => !carriedIds.has(lesson.id)).map(lesson => lesson.title)
+    if (!lessons.length && !difference.questions.length) {
+      skipped.push({ learner, learnerName, reason: 'no_changes' })
+      continue
+    }
+    eligible.push({ learner, learnerName, revisionNumber, lessons, questions: difference.questions.map(question => question.prompt),
+      plan: { completion: graduate.completion, revision: graduate.revision, lessons: carried, questions: difference.questions.map(question => question.id) } })
+  }
+  return { supported, eligible, skipped }
 }
 
 async function openElsewhere(env: Bindings, course: string, revision: string) {
@@ -52,17 +125,19 @@ async function openElsewhere(env: Bindings, course: string, revision: string) {
 
 /** One open assignment's move: which lessons it keeps or reopens, and which attempts carry over or are voided. */
 async function plan(env: Bindings, assignment: Row, compared: Awaited<ReturnType<typeof compare>>) {
+  // A targeted pass cannot satisfy the full quiz on a subsequent ordinary move.
+  const assessment = assignment.refresher_json ? 'changed' : compared.assessment
   const done = new Set((await all(env, 'SELECT lesson_revision_id FROM beam_lesson_progress WHERE assignment_id = ?', assignment.id)).map(row => row.lesson_revision_id as string))
   const kept = compared.lessons.filter(lesson => lesson.from && done.has(lesson.from))
   const reopened = compared.lessons.filter(lesson => !(lesson.from && done.has(lesson.from)))
   const attempts = await all(env, `${ATTEMPT_CHAIN} SELECT id, kind, state FROM beam_attempts WHERE assignment_id IN (SELECT id FROM chain) AND reset_id IS NULL`, assignment.id)
-  const voided = compared.assessment === 'changed' ? attempts.filter(attempt => attempt.state === 'awaiting_review') : []
-  return { kept, reopened, carried: compared.assessment === 'unchanged' ? attempts : [], voided }
+  const voided = assessment === 'changed' ? attempts.filter(attempt => attempt.state === 'awaiting_review') : []
+  return { kept, reopened, assessment, carried: assessment === 'unchanged' ? attempts : [], voided }
 }
 
 /** The reviewer's preview before publishing: who moves and what each keeps, and who has finished an earlier revision. */
 export async function movePreview(env: Bindings, actor: Actor, revisionId: string) {
-  const revision = await one(env, 'SELECT r.id, r.course_id, c.reviewer_id FROM beam_course_revisions r JOIN beam_courses c ON c.id = r.course_id WHERE r.id = ?', revisionId)
+  const revision = await one(env, 'SELECT r.id, r.course_id, c.reviewer_id, c.published_revision_id FROM beam_course_revisions r JOIN beam_courses c ON c.id = r.course_id WHERE r.id = ?', revisionId)
   insist(revision, 'revision_not_found', 404)
   insist(actor.owner || revision.reviewer_id === actor.id, 'named_reviewer_required', 403)
   const cache = new Map<string, Awaited<ReturnType<typeof compare>>>()
@@ -72,11 +147,12 @@ export async function movePreview(env: Bindings, actor: Actor, revisionId: strin
     if (target === assignment.course_revision_id) continue
     if (!cache.has(key)) cache.set(key, await compare(env, assignment.course_revision_id, target))
     const compared = cache.get(key)!, planned = await plan(env, assignment, compared)
-    moves.push({ assignment: assignment.id, learner: assignment.learner_id, learnerName: assignment.learner_name, fromRevision: assignment.revision_number, kept: planned.kept.map(lesson => lesson.title), reopened: planned.reopened.map(lesson => lesson.title), assessment: compared.assessment, attemptsCarried: planned.carried.length, attemptsVoided: planned.voided.length })
+    moves.push({ assignment: assignment.id, learner: assignment.learner_id, learnerName: assignment.learner_name, fromRevision: assignment.revision_number, kept: planned.kept.map(lesson => lesson.title), reopened: planned.reopened.map(lesson => lesson.title), assessment: planned.assessment, attemptsCarried: planned.carried.length, attemptsVoided: planned.voided.length })
   }
   const finished = await all(env, `SELECT DISTINCT m.id AS learner, m.name AS learnerName FROM beam_completions c JOIN beam_members m ON m.id = c.learner_id WHERE c.course_id = ? AND c.course_revision_id != ?
     AND c.learner_id NOT IN (SELECT learner_id FROM beam_assignments WHERE course_id = ? AND status = 'open') ORDER BY m.name`, revision.course_id, revision.id, revision.course_id)
-  return { moves, finished }
+  const { supported, eligible, skipped } = await refresherPreview(env, revision.course_id, revision.id, revision.published_revision_id)
+  return { moves, finished, refreshers: { supported, eligible: eligible.map(({ learner, learnerName, revisionNumber, lessons, questions }) => ({ learner, learnerName, revisionNumber, lessons, questions })), skipped } }
 }
 
 /** Moves every open assignment of the course on another revision to this one. */
@@ -94,9 +170,9 @@ export async function moveOpenAssignments(env: Bindings, actor: Actor, course: s
     const fresh = await one(env, "SELECT id FROM beam_assignments WHERE learner_id = ? AND course_id = ? AND status = 'open'", old.learner_id, course)
     if (!fresh) continue
     const at = now(), progress = new Map((await all(env, 'SELECT lesson_revision_id, completed_at FROM beam_lesson_progress WHERE assignment_id = ?', old.id)).map(row => [row.lesson_revision_id as string, row.completed_at as number]))
-    const reset = planned.voided.length || compared.assessment === 'changed' ? newId() : null
+    const reset = planned.assessment === 'changed' ? newId() : null
     await commit(env, [
-      stmt(env, 'INSERT INTO beam_assignment_moves (id, assignment_id, from_assignment, from_revision, to_revision, assessment, carried_lessons, reopened_lessons, voided_attempts, moved_by, moved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', newId(), fresh.id, old.id, old.course_revision_id, target, compared.assessment,
+      stmt(env, 'INSERT INTO beam_assignment_moves (id, assignment_id, from_assignment, from_revision, to_revision, assessment, carried_lessons, reopened_lessons, voided_attempts, moved_by, moved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', newId(), fresh.id, old.id, old.course_revision_id, target, planned.assessment,
         JSON.stringify(planned.kept.map(lesson => lesson.id)), JSON.stringify(planned.reopened.map(lesson => lesson.id)), JSON.stringify(planned.voided.map(attempt => attempt.id)), actor.id, at),
       ...planned.kept.map(lesson => stmt(env, 'INSERT OR IGNORE INTO beam_lesson_progress (assignment_id, lesson_revision_id, completed_at) VALUES (?, ?, ?)', fresh.id, lesson.id, progress.get(lesson.from!))),
       ...(reset ? [
@@ -104,7 +180,7 @@ export async function moveOpenAssignments(env: Bindings, actor: Actor, course: s
         stmt(env, "UPDATE beam_attempts SET reset_id = ? WHERE assignment_id = ? AND reset_id IS NULL AND state = 'awaiting_review'", reset, old.id),
         stmt(env, "UPDATE beam_quiz_sessions SET closed_at = ?, close_reason = 'reset' WHERE assignment_id = ? AND closed_at IS NULL", at, old.id),
       ] : []),
-    ], { actor, action: 'assignment.move', subject: fresh.id, detail: { from: old.id, fromRevision: old.course_revision_id, toRevision: target, kept: planned.kept.length, reopened: planned.reopened.length, assessment: compared.assessment, carried: planned.carried.length, voided: planned.voided.map(attempt => attempt.id) } })
+    ], { actor, action: 'assignment.move', subject: fresh.id, detail: { from: old.id, fromRevision: old.course_revision_id, toRevision: target, kept: planned.kept.length, reopened: planned.reopened.length, assessment: planned.assessment, carried: planned.carried.length, voided: planned.voided.map(attempt => attempt.id) } })
     moved++
   }
   return moved
