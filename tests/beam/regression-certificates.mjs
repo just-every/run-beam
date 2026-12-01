@@ -78,11 +78,21 @@ async function certificateValidity({ api, h, cookies, ids, team, course, assign,
   const templatePage = await h.raw('/app/certificate-templates', { cookie: cookies.owner })
   assert.match(await templatePage.text(), /<input[^>]+name="validityDays"/)
   assert.equal((await api('owner', 'certificate.template', { ...design, validityDays: 0 }, 400)).error, 'invalid_validityDays')
-  const saved = await h.submit('certificate.template', cookies.owner, { ...design, validityDays: '7' }, '/app/certificate-templates')
+  const { id: unit } = await api('owner', 'unit.create', { name: 'Equipment operations' })
+  const { id: role } = await api('owner', 'role.save', { name: 'Equipment certificates', permissions: ['certificates'], units: [unit] })
+  await api('owner', 'role.grant', { role, member: ids.manager })
+  const saved = await h.submit('certificate.template', cookies.manager, { ...design, validityDays: '7' }, '/app/certificate-templates')
   assert.equal(saved.searchParams.get('error'), null)
   const template = (await api('owner', 'certificate-templates')).find(item => item.name === design.name)
   assert.equal(template.validityDays, 7)
-  await api('owner', 'course.certificate', { course: c.id, template: template.id })
+  const attachment = { course: c.id, template: template.id }
+  await api('manager', 'course.certificate', attachment, 403)
+  const withoutCourse = await h.raw('/app/certificate-templates', { cookie: cookies.manager })
+  assert.ok(!(await withoutCourse.text()).includes('Equipment refresher'))
+  await api('owner', 'course.unit', { course: c.id, unit })
+  const withCourse = await h.raw('/app/certificate-templates', { cookie: cookies.manager })
+  assert.ok((await withCourse.text()).includes('Equipment refresher'))
+  await api('manager', 'course.certificate', attachment)
 
   const direct = await assign(c)
   await lessons(direct)
@@ -115,6 +125,9 @@ async function certificateValidity({ api, h, cookies, ids, team, course, assign,
   await tick()
   assert.deepEqual(await cycles(), [])
 
+  // Changing the default applies to new enrollments. The completed cycle keeps its interval.
+  const replacement = await api('owner', 'certificate.template', { ...design, name: 'Equipment training updated', validityDays: 30 })
+  await api('owner', 'course.certificate', { course: c.id, template: replacement.id })
   await h.setClock(Date.UTC(2030, 0, 16))
   await tick()
   await tick()
@@ -127,4 +140,7 @@ async function certificateValidity({ api, h, cookies, ids, team, course, assign,
   assert.deepEqual(learned.filter(item => item.status === 'open').map(item => item.id), [renewal.assignment_id])
   assert.equal(learned.length, 2)
   assert.deepEqual(await api('learner', `certificates/${certificate.id}`), certificate)
+  await lessons(renewal.assignment_id)
+  const renewed = (await view(renewal.assignment_id)).completion
+  assert.equal(renewed.expiresAt, renewed.completedAt + 7 * day)
 }

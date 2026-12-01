@@ -11,11 +11,12 @@ import type { Language } from './language'
 // issues a superseding certificate with its own number and the corrected printed name, and keeps the original.
 import type { Bindings } from '../auth.server'
 import type { Actor } from './actor'
-import { all, commit, insist, newId, now, one, sha256Hex, stmt, type Row } from './core'
+import { all, auditVia, commit, insist, newId, now, one, sha256Hex, stmt, type Row } from './core'
 import type { Input } from './input'
 import { certificate } from './records'
 import { requireBusiness } from './people'
 import { certificatePdf, type PdfLine } from './pdf'
+import { IN_SCOPE } from './scope'
 import { formatDate } from './time'
 import branding from '../branding.json'
 
@@ -23,6 +24,20 @@ export const VERIFY_FIELDS = ['learner', 'course', 'completedOn', 'expiresOn', '
 const STANDARD = { heading: 'Certificate of completion', wording: 'has completed', signatoryName: '', signatoryTitle: '', validityDays: null, verifyFields: [...VERIFY_FIELDS] as string[] }
 
 const designs = (actor: Actor) => actor.owner || !!actor.grants.certificates
+
+// A course template affects all learners on that course, so a team or location
+// grant alone cannot set it.
+function templateUnitScope(actor: Actor) {
+  if (actor.owner) return null
+  insist(actor.grants.certificates, 'forbidden', 403)
+  return JSON.stringify(actor.grants.certificates.units)
+}
+
+export async function templateCourses(env: Bindings, actor: Actor) {
+  const units = templateUnitScope(actor)
+  return await all<{ id: string; title: string; template: string | null }>(env,
+    `SELECT id, title, certificate_template_id AS template FROM beam_courses WHERE ${IN_SCOPE('unit_id')} ORDER BY title`, units, units)
+}
 
 export async function templates(env: Bindings) {
   return (await all(env, 'SELECT * FROM beam_certificate_templates ORDER BY name')).map(row => ({ id: row.id, name: row.name, heading: row.heading, wording: row.wording, signatoryName: row.signatory_name, signatoryTitle: row.signatory_title, validityDays: row.validity_days as number | null, verifyFields: JSON.parse(row.verify_fields) as string[] }))
@@ -44,11 +59,18 @@ export async function saveTemplate(env: Bindings, actor: Actor, input: Input) {
 
 /** Names the template a course's future certificates use ('' for Beam's standard wording); issued ones keep theirs. */
 export async function setCourseTemplate(env: Bindings, actor: Actor, input: Input) {
-  insist(designs(actor), 'forbidden', 403)
+  const units = templateUnitScope(actor)
   const course = input.text('course', { max: 100 }), template = input.text('template', { optional: true, max: 100 }) || null
-  insist(await one(env, 'SELECT 1 FROM beam_courses WHERE id = ?', course), 'course_not_found', 404)
+  const scopedCourse = `id = ? AND ${IN_SCOPE('unit_id')}`
+  const code = actor.owner ? 'course_not_found' : 'forbidden', status = actor.owner ? 404 : 403
+  insist(await one(env, `SELECT 1 FROM beam_courses WHERE ${scopedCourse}`, course, units, units), code, status)
   if (template) insist(await one(env, 'SELECT 1 FROM beam_certificate_templates WHERE id = ?', template), 'template_not_found', 404)
-  await commit(env, [stmt(env, 'UPDATE beam_courses SET certificate_template_id = ? WHERE id = ?', template, course)], { actor, action: 'course.certificate', subject: course, detail: { template } })
+  const [result] = await env.DB.batch([
+    stmt(env, `UPDATE beam_courses SET certificate_template_id = ? WHERE ${scopedCourse}`, template, course, units, units),
+    stmt(env, "INSERT INTO beam_audit (at, actor, action, subject, detail, via) SELECT ?, ?, 'course.certificate', ?, ?, ? WHERE changes() = 1",
+      now(), actor.id, course, JSON.stringify({ template }), auditVia(actor)),
+  ])
+  insist(result.meta.changes === 1, code, status)
   return { id: course }
 }
 

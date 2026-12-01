@@ -4,8 +4,8 @@ import { t as translate, localeNumber, message } from '../messages'
 // the public verification page a link opens.
 import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
-import { all, insist } from '../core'
-import { certificateRecord, templates, verification, VERIFY_FIELDS } from '../certificates'
+import { insist } from '../core'
+import { certificateRecord, templateCourses, templates, verification, VERIFY_FIELDS } from '../certificates'
 import { business } from '../people'
 import { formatDate } from '../time'
 import branding from '../../branding.json'
@@ -31,7 +31,7 @@ ${record.canLink ? form('certificate.link', `/app/certificates/${id}?link={id}`,
 
 export async function templatesPage(env: Bindings, actor: Actor, url: URL) {
   insist(actor.owner || actor.grants.certificates, 'forbidden', 403)
-  const [list, courses] = await Promise.all([templates(env), all<{ id: string; title: string; template: string | null }>(env, 'SELECT id, title, certificate_template_id AS template FROM beam_courses ORDER BY title')])
+  const [list, courses] = await Promise.all([templates(env), templateCourses(env, actor)])
   const options = [{ value: '', label: 'Standard wording' }, ...list.map(item => ({ value: item.id, label: item.name }))]
   const body = h`<h1>Certificate templates</h1><p class="muted">A template is fixed once saved; to change one, save a new template and name it on the course. Certificates keep the template they were issued with.</p>
 ${card('Templates', list.length ? rows(list.map(item => ({ title: item.name, meta: `${item.heading} · “${item.wording}” · ${item.signatoryName}, ${item.signatoryTitle} · ${item.validityDays ? `Default validity ${item.validityDays} ${item.validityDays === 1 ? 'day' : 'days'}` : 'No default expiry'} · a verification link shows ${item.verifyFields.map(field => FIELD_LABELS[field].toLowerCase()).join(', ') || 'no fields'}` }))) : h`<p>No templates yet: certificates use Beam’s standard wording.</p>`)}

@@ -360,7 +360,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "b317770a8cc1779396055df09919905dcf3fb6812680278d6d4e44784d3c8294",
+      "sha256": "f94d7a7e216121c7d76986fe4007bc4d0d6506fa49629c5b28c72817679e73cf",
       "executable": false
     },
     "DEMO.md": {
@@ -2356,7 +2356,7 @@
       "executable": false
     },
     "src/beam/certificates.ts": {
-      "sha256": "209b047d1aac4c8ac288e5b7edd3bd41c210376744284424ee7cab7743564131",
+      "sha256": "84ec98780c322d699778243c4ab0bfcd64dee5ccf3cbf0776dfd969af5f59ba3",
       "executable": false
     },
     "src/beam/collab.ts": {
@@ -3128,7 +3128,7 @@
       "executable": false
     },
     "src/beam/ui/certificates.ts": {
-      "sha256": "84b44d50ba8b266c33fa34837d4e789ada4fe324b1df5c4830ccc0cc1f40fefa",
+      "sha256": "9eb43ff82346be01eabd298f3e2f3ea767373541420fdb6979cadee829374e66",
       "executable": false
     },
     "src/beam/ui/collab.ts": {
@@ -6036,7 +6036,7 @@
       "executable": false
     },
     "tests/beam/regression-archive.mjs": {
-      "sha256": "96c78d6fde6288515f69ff00f00c4cd0164d74f3e1ae8d6e661d7affd7b2f816",
+      "sha256": "99f9951db63c382337e6e24490aa1f83dd70e3edd0634007512634112eed1931",
       "executable": false
     },
     "tests/beam/regression-attendance.mjs": {
@@ -6064,7 +6064,7 @@
       "executable": false
     },
     "tests/beam/regression-certificates.mjs": {
-      "sha256": "b670154b5619c2d455c83373018b646360e836194ef73e1a0ac754163b73c766",
+      "sha256": "36b0b8ba24652662f85883784b28bf11ddf6e511e2da4ebf09eff815d3f16c2c",
       "executable": false
     },
     "tests/beam/regression-collab.mjs": {
