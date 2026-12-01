@@ -124,7 +124,7 @@ function decision(view: ComplianceView, link: Link, zone: string, actor: Actor):
   const banner = row.practical?.state === 'awaiting_review' ? ['Waiting on the assessor', `${firstName(row.learnerName)} sent practical evidence. ${detail.assessorName} decides it; nobody can accept their own evidence.`]
     : detail.exhausted ? ['Out of quiz attempts', `${row.quizAttempts} quiz attempts used without a pass.${canManage ? ' You can grant one more attempt below.' : ''}`]
     : detail.blocked ? ['Prerequisite not done', `${detail.prerequisiteTitle} has to be completed first; this course stays locked until then.`]
-    : row.status === 'expiring' && !row.plan ? ['Renewal not assigned', `The certificate expires ${formatWeekday(row.expiresAt, zone)}.`]
+    : row.status === 'expiring' && !row.plan ? ['Renewal not assigned', `The certificate expires ${formatWeekday(row.expiresAt, zone)}.${canManage && view.renewals ? ' Assign all renewals from the expiring queue.' : ''}`]
     : row.plan?.kind === 'reminders' ? ['Waiting on your decision', `${by(row.plan)} drafted ${row.plan.payload.items.length === 1 ? 'this reminder' : `these ${row.plan.payload.items.length} reminders`} at ${when(row.plan.createdAt, zone, view.at)}, and nothing reaches ${firstName(row.learnerName)} until you decide. Beam delivers reminders on My learning only; it sends no email or text.`]
     : row.plan ? ['Waiting on your decision', `${by(row.plan)} prepared ${row.plan.title} at ${when(row.plan.createdAt, zone, view.at)}, and nothing is assigned until you decide.`] : null
   const done = row.status === 'completed' || row.status === 'expiring'

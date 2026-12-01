@@ -52,13 +52,14 @@ checkout. Read `engines.node` and `packageManager` in the target release's
 `package.json` before using this recipe for a different release.
 
 If local setup claims the owner but hangs while stopping its temporary server,
-check whether the container reaps exited child processes. Once the failed
-command has exited, run setup again with the same owner mailbox under a
-child-reaping init (for example `tini -s -- ./node_modules/.bin/rer setup
---owner-email you@example.com --non-interactive` where Tini is installed).
-Keep the existing local state. After dev reports `RER_READY`, the local
-`/setup/state` endpoint confirms whether the owner is claimed. Finish setup
-through the private owner sign-in link.
+check whether the container reaps exited child processes. If the runner still
+reports an exited process as the active local operation, restart the container
+with an init that reaps children and keep the checkout and its local state.
+For a fresh attempt in a shell with Tini installed, run
+`tini -s -- ./node_modules/.bin/rer setup --owner-email you@example.com --non-interactive`.
+Use the same owner mailbox for a retry. After dev reports `RER_READY`, the
+local `/setup/state` endpoint confirms whether the owner is claimed. Finish
+setup through the private owner sign-in link.
 
 ## Local data and recovery
 

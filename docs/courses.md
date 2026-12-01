@@ -15,6 +15,9 @@ Every version is kept unchanged. When the document changes, open it and use **Up
 
 Open **Courses** and use **New course**: give it a **Title**, an optional **Summary**, and the **Reviewer who publishes it**. You land on the course's draft.
 
+After creating the draft, use **Catalog details** on the course page to set
+its **Folder** and **Tags**. You can then use both filters on **Courses**.
+
 ### Lessons
 
 Use **Add a lesson** with a **Lesson title** and **Lesson text**, and tick the source versions it **cites**. Lesson text is plain text with a little structure:
