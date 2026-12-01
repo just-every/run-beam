@@ -148,21 +148,22 @@ function answerParts(body: string, losses: string[]) {
 // Aiken: a question line, options "A." or "A)", then "ANSWER: X". Always single-answer multiple choice.
 export function parseAiken(text: string): Parsed[] {
   const parsed: Parsed[] = []
-  let prompt: string[] = [], options: string[] = [], lines: string[] = []
+  let prompt: string[] = [], options: { letter: string; text: string }[] = [], lines: string[] = []
   for (const raw of text.split('\n')) {
     const line = raw.trim()
     if (!line) continue
     lines.push(raw)
-    const option = line.match(/^([A-Z])[.)]\s+(.*)$/)
+    const option = line.match(/^([A-Z])[.)]\s+(.*)$/i)
     const answer = line.match(/^ANSWER:\s*([A-Z])\s*$/i)
     if (answer) {
-      const number = parsed.length + 1, index = answer[1].toUpperCase().charCodeAt(0) - 65
-      parsed.push(index < options.length && prompt.length
-        ? carry(number, 'multiple choice', { kind: 'choice', prompt: prompt.join(' '), choices: options, correct: [index] }, [], lines.join('\n'))
-        : { number, type: 'multiple choice', question: null, losses: ['not imported: the ANSWER letter names no option'], source: lines.join('\n') })
+      const number = parsed.length + 1, index = options.findIndex(item => item.letter === answer[1].toUpperCase())
+      const unique = new Set(options.map(item => item.letter)).size === options.length
+      parsed.push(index >= 0 && unique && prompt.length
+        ? carry(number, 'multiple choice', { kind: 'choice', prompt: prompt.join(' '), choices: options.map(item => item.text), correct: [index] }, [], lines.join('\n'))
+        : { number, type: 'multiple choice', question: null, losses: [unique ? 'not imported: the ANSWER letter names no option' : 'not imported: option letters must be unique'], source: lines.join('\n') })
       prompt = []; options = []; lines = []
-    } else if (option && prompt.length) options.push(option[2].trim())
-    else if (options.length) options[options.length - 1] += ` ${line}`
+    } else if (option && prompt.length) options.push({ letter: option[1].toUpperCase(), text: option[2].trim() })
+    else if (options.length) options[options.length - 1].text += ` ${line}`
     else prompt.push(line)
   }
   if (lines.length) parsed.push({ number: parsed.length + 1, type: 'multiple choice', question: null, losses: ['not imported: no ANSWER line'], source: lines.join('\n') })

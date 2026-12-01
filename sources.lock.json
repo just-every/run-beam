@@ -2327,7 +2327,7 @@
       "executable": false
     },
     "src/beam/bank-import.ts": {
-      "sha256": "b990a8da80198ed3caf2527341ea4b574a8622cc62f9e133157a443701bf1b06",
+      "sha256": "9f18c8245c0ddc86615567887478a6dbc38a0fc29e1f5cee6f1d94c615b0e3e9",
       "executable": false
     },
     "src/beam/blocks.ts": {
@@ -2395,7 +2395,7 @@
       "executable": false
     },
     "src/beam/courses.ts": {
-      "sha256": "10a5b76e4dfa769a6db6341892af85330b1afe9472a02383d07c6c88516627e3",
+      "sha256": "b99a1066d028658e7c1c9961a2b79ba4ffaade5ca7a8116ad3f1b878d76175e3",
       "executable": false
     },
     "src/beam/coverage.ts": {
@@ -2559,7 +2559,7 @@
       "executable": false
     },
     "src/beam/http.ts": {
-      "sha256": "a9a2039afae476ee1e9cd3f5d4b6fad7c1c0ce18b54898a6712a56b0d20252eb",
+      "sha256": "af8e6693400e3eb240161781ecaed9231ca19625dc779f60902c3ba9597ae67d",
       "executable": false
     },
     "src/beam/ics.ts": {
@@ -3183,7 +3183,7 @@
       "executable": false
     },
     "src/beam/ui/errors.ts": {
-      "sha256": "50ee7e1d8448191eb1f638ed106bdae3107c3d02a318499cc76c5f3323c11b7c",
+      "sha256": "f75bd4972caa950e45f5139533550a4f999e22900772f63e9cb889d9dc7afc3d",
       "executable": false
     },
     "src/beam/ui/evidence.ts": {
@@ -3279,7 +3279,7 @@
       "executable": false
     },
     "src/beam/ui/movein.ts": {
-      "sha256": "a06af088e9e3e2c3a27e130100935d5d32d6854db9adc355fc832efe651755ec",
+      "sha256": "e7cb38e492586b20a7ec7ea8b6d2fc7378470de5a1f3fb9e74d1d1fdec7de203",
       "executable": false
     },
     "src/beam/ui/notifications.ts": {
@@ -5835,7 +5835,7 @@
       "executable": false
     },
     "tests/beam/fixtures.mjs": {
-      "sha256": "12871be8ff911d8f96aa34da7d4395796a01329d5cc12caa42d2ed5e94148c9b",
+      "sha256": "1191d107563fedbabdda1d24009c067cdde26824d50637c0af9b86ada31dc7e8",
       "executable": false
     },
     "tests/beam/fixtures/synthetic-beam-scan.pdf": {
@@ -5847,7 +5847,7 @@
       "executable": false
     },
     "tests/beam/flows.mjs": {
-      "sha256": "887e146e501cd3d8c1c6544e062f00a415cf47b9ab0d31883b0c75a561d8eea9",
+      "sha256": "92af74bab7ba584184e9aea63ba18d529ab6878dfec93c6ee0e0d8709c0dc293",
       "executable": false
     },
     "tests/beam/form-result.mjs": {

@@ -2,14 +2,16 @@
 import type { Bindings } from '../../auth.server'
 import { requireOwner, type Actor } from '../actor'
 import { listCourses } from '../courses'
-import { insist } from '../core'
+import { BeamError, insist } from '../core'
 import type { Input } from '../input'
+import { applyTalentLmsCourse, previewTalentLmsCourse } from '../movein/course'
 import { importJobs, importSettings, legacyUndo } from '../movein/door'
 import { operatorCall } from '../movein/client'
 import { importedHistory } from '../movein/talentlms'
-import { business, memberNames } from '../people'
+import { business, memberNames, membersWithRole } from '../people'
+import { answerText } from '../question-types'
 import { formatDay, usZone } from '../time'
-import { backLink, card, count, field, fileField, form, h, hidden, page, select, when } from './html'
+import { backLink, card, count, describeError, field, fileField, form, h, hidden, page, select, when } from './html'
 
 const JOB_STATES: Record<string, string> = {rolling_back: 'Undoing unfinished import', queued: 'Waiting to apply', applying: 'Applying', completed: 'Applied', failed: 'Stopped before finishing', undoing: 'Undoing', undone: 'Undone', rolled_back: 'Rolled back'}
 const DATE_FORMATS = [{value: 'DMY', label: 'Day/month/year (31/12/2025)'}, {value: 'MDY', label: 'Month/day/year (12/31/2025)'}, {value: 'YMD', label: 'Year-month-day (2025-12-31)'}]
@@ -26,17 +28,56 @@ const reconcileDetails = (result: any) => card('Reconciliation', h`${counts(resu
 
 export async function importPage(env: Bindings, actor: Actor, url: URL) {
   requireOwner(actor)
-  const [jobs, history, names, settings, courses] = await Promise.all([importJobs(env, actor), importedHistory(env, actor), memberNames(env), importSettings(env, actor), listCourses(env)])
+  const [jobs, history, names, settings, courses, reviewers] = await Promise.all([importJobs(env, actor), importedHistory(env, actor), memberNames(env), importSettings(env, actor), listCourses(env), membersWithRole(env, 'reviewer')])
   const uploads = [1, 2, 3].map(slot => h`<fieldset><legend>Course report ${slot} (.xlsx)</legend>${field('TalentLMS course ID', `report${slot}Course`, {required: false})}${fileField('Report file', `report${slot}`, {accept: '.xlsx'})}${select('Beam course that replaces it (optional)', `report${slot}Mapping`, courses.map(course => ({value: course.id, label: course.title})), '', {required: false, blank: 'Not mapped'})}</fieldset>`)
   const zone = actor.business ? (await business(env))!.timezone : 'UTC'
-  const body = h`<h1>Move in from TalentLMS</h1><p class="lede">Bring your course list and course reports across as historical records. Nothing is written until you have reviewed a preview. Imported completions stay labeled as history from TalentLMS; they are not Beam assessments and do not complete current assignments. Course content moves separately: rebuild lessons from your own source documents.</p>
-<section class="card settings"><h2>1. Preview</h2><form method="post" action="/app/import/preview" data-import-upload>${fileField('Course list (.csv)', 'courseList', {required: true, accept: '.csv'})}${uploads}${select('Dates in these files', 'dateFormat', usZone(zone) ? US_FIRST : DATE_FORMATS, usZone(zone) ? 'MDY' : 'DMY')}<label><input type="checkbox" name="catchup" value="true"> Update the previous TalentLMS import with this export</label><button type="submit">Preview import</button><p data-import-progress role="status" aria-live="polite"></p><noscript><p>Enable JavaScript to upload files in bounded parts.</p></noscript></form></section>
+  const body = h`<h1>Move in from TalentLMS</h1><p class="lede">Bring over course content as an editable draft, or import course reports as labeled historical records.</p>
+${courseImportForm(actor, reviewers)}
+<section class="card settings"><h2>Preview historical records</h2><p>Imported completions stay labeled as TalentLMS history and do not complete current Beam assignments.</p><form method="post" action="/app/import/preview" data-import-upload>${fileField('Course list (.csv)', 'courseList', {required: true, accept: '.csv'})}${uploads}${select('Dates in these files', 'dateFormat', usZone(zone) ? US_FIRST : DATE_FORMATS, usZone(zone) ? 'MDY' : 'DMY')}<label><input type="checkbox" name="catchup" value="true"> Update the previous TalentLMS import with this export</label><button type="submit">Preview import</button><p data-import-progress role="status" aria-live="polite"></p><noscript><p>Enable JavaScript to upload files in bounded parts.</p></noscript></form></section>
 ${card('Imports', jobs.length ? h`<ul class="rows">${jobs.map(job => h`<li class="row"><span class="row-text"><span class="row-title">Imported ${when(job.appliedAt, zone)}</span><span class="row-meta">${JOB_STATES[job.state] ?? job.state} · ${count(job.effects)} source records · ${job.caption}${job.failureCode ? h` · ${job.failureCode}` : ''}${job.retained.length ? h` · ${count(job.retained.length)} kept after later review` : ''}</span>${!job.legacy && ['queued', 'applying'].includes(job.state) ? doorForm('apply', planFields(job), 'Continue reviewed import') : ''}${job.legacy ? (!['undone', 'rolled_back'].includes(job.state) ? doorForm('undo', [hidden('legacyJobId', job.id)], ['undoing', 'rolling_back'].includes(job.state) ? 'Continue undo' : 'Undo legacy import') : '') : (['completed', 'failed', 'undoing'].includes(job.state) ? doorForm('undo', [hidden('planId', job.planId)], job.state === 'undoing' ? 'Continue undo' : 'Undo this import') : '')}${!job.legacy && job.state === 'completed' ? doorForm('reconcile', [hidden('planId', job.planId)], 'Check native records') : ''}</span></li>`)}</ul>` : h`<p class="muted">No imports yet.</p>`)}
 ${card('Business imports', h`<p>Business grants are ${settings.enabled ? 'enabled' : 'disabled'}. Your own imports and undo remain available.</p>${form('import.settings', '/app/import', [hidden('enabled', settings.enabled ? 'false' : 'true')], settings.enabled ? 'Disable Business imports' : 'Enable Business imports', {secondary: true})}${form('import.settings', '/app/import', [hidden('enabled', settings.enabled ? 'true' : 'false'), field('Key ID to revoke permanently', 'revokeKey')], 'Revoke key', {secondary: true})}<p class="muted">Revoked keys stay revoked when imports are enabled again.${!settings.configured ? ' A trusted Business key ring has not been configured.' : ''}</p><p>Revoked keys: ${settings.revokedKeys.join(', ') || 'none'}.</p>`)}
 ${card('Imported history', h`<ul class="rows">${history.filter(row => row.kind === 'completion').map(row => h`<li class="row"><span class="row-text"><span class="row-title">${row.name || row.email} — ${row.sourceCourseName}</span><span class="row-meta">completed ${formatDay(row.completedOn)} <span class="tag">${row.source} history</span>${row.member ? '' : h` <span class="tag">no matching person</span>`}${row.accepted ? h` <span class="tag">reviewed by ${names.get(row.accepted.by)}</span>` : ''}</span>${row.accepted ? '' : form('history.accept', '/app/import', [hidden('history', row.id), field('Review note', 'note')], 'Mark reviewed', {secondary: true})}</span></li>`)}</ul>${history.length ? '' : h`<p class="muted">Nothing imported.</p>`}`)}`
   const response = page('Move in', actor, body, {current: '/app/import', url, script: '/app/import/client.js'})
   response.headers.set('Content-Security-Policy', response.headers.get('Content-Security-Policy') + "; connect-src 'self'")
   return response
+}
+
+function courseImportForm(actor: Actor, reviewers: { id: string; name: string }[]) {
+  return card('Import a course and quiz', h`<p>Upload one TalentLMS unit list CSV and the questions for one test. A text unit without lesson content becomes an outline you can fill in before review.</p>
+<details><summary>Prepare your files</summary>
+<p>Export the unit list from the TalentLMS course. The CSV needs a unit name and type. Add a Content column to supply plain lesson text.</p>
+<p>You can preview the printed test PDF for reference. To build a quiz, use the original GIFT or Aiken question file or copy questions and their verified answers into a UTF-8 CSV. TalentLMS’s printed test omits the answer key. <a href="https://help.talentlms.com/hc/en-us/articles/9652304042780-How-to-print-or-export-a-test-in-TalentLMS">TalentLMS test export instructions</a></p>
+<p>Use CSV headers <code>Question,Type,Answers,Correct,Points</code>. In Answers, enter multiple-choice options or ordering items one per line. For fill the gaps, use one line per blank and separate accepted variants with <code>|</code>. For match the pairs, use one <code>left = right</code> pair per line. For free text, enter grading guidance. Quote cells with commas or line breaks. For multiple choice, enter the 1-based correct option numbers in Correct. Points is optional.</p></details>
+<form method="post" action="/app/import/course/preview" enctype="multipart/form-data">
+${field('Course title', 'title')}${select('Reviewer', 'reviewer', reviewers.map(person => ({value: person.id, label: person.name})), actor.id)}
+${fileField('TalentLMS unit list (.csv)', 'units', {required: true, accept: '.csv'})}
+${field('Test unit name', 'testName', {required: false, hint: 'Enter the exact name when the unit list contains more than one test.'})}
+${select('Question file format', 'questionFormat', [{value: 'csv', label: 'CSV with answer key'}, {value: 'gift', label: 'GIFT'}, {value: 'aiken', label: 'Aiken'}, {value: 'pdf', label: 'Printed test PDF (preview only)'}])}
+${fileField('Test question file', 'questions', {required: true, accept: '.csv,.gift,.txt,.pdf'})}
+${field('Pass percentage', 'passPercent', {type: 'number', value: 100})}${field('Maximum attempts', 'maxAttempts', {type: 'number', value: 1})}
+<button type="submit">Preview course and quiz</button></form>`)
+}
+
+export async function courseImportPage(env: Bindings, actor: Actor, input: Input, url: URL, action: string) {
+  const back = backLink('/app/import', 'Move in')
+  try {
+    if (action === 'apply') {
+      const result = await applyTalentLmsCourse(env, actor, input)
+      return new Response(null, {status: 303, headers: {location: `/app/courses/${result.id}`, 'cache-control': 'no-store'}})
+    }
+    const preview = await previewTalentLmsCourse(env, actor, input)
+    const list = (rows: typeof preview.questions) => h`<ul>${rows.map(row => h`<li><strong>${row.label}</strong> — ${row.outcome}${row.reference ? h`<details><summary>Extracted text</summary><p>${row.reference}</p></details>` : ''}</li>`)}</ul>`
+    const approval = preview.issue ? h`<p role="alert">${preview.issue}</p>` : doorForm('course/apply', [hidden('approval', preview.approval)], 'Approve and create draft')
+    const body = h`${back}<h1>Course and quiz import preview</h1><p class="subtitle">Nothing has been saved. Review the draft and the rows that need follow-up.</p>
+${card(preview.draft.title, h`<p>${count(preview.draft.lessons.length)} lessons · ${count(preview.draft.questions.length)} quiz questions · Reviewer: ${preview.reviewer}</p><p>${preview.draft.passPercent}% to pass · ${preview.draft.maxAttempts} maximum attempts</p>${preview.draft.questions.some(question => question.kind === 'text') ? h`<p>Name an assessor for written answers in the course editor before submitting for review.</p>` : ''}`)}
+${card('Unit rows', list(preview.units))}${card('Question rows', list(preview.questions))}
+${card('Draft content', h`${preview.draft.lessons.filter(lesson => lesson.body).map(lesson => h`<details><summary>${lesson.title}</summary><p>${lesson.body}</p></details>`)}${preview.draft.questions.map(question => h`<details><summary>${question.prompt}</summary><pre>${answerText(question)}</pre></details>`)}`)}
+${card('Owner approval', h`<p>Approval creates an editable draft. Submit it for human review when it is ready to publish.</p>${approval}`)}`
+    return page('Course and quiz import preview', actor, body, {current: '/app/import', url})
+  } catch (error) {
+    if (!(error instanceof BeamError) || error.status >= 500) throw error
+    return page('Course import stopped', actor, h`${back}<h1>Course import stopped</h1><p>${describeError(error.code)}</p>`, {status: error.status, current: '/app/import', url})
+  }
 }
 
 export async function previewPage(env: Bindings, actor: Actor, input: Input, url: URL, request: Request) {

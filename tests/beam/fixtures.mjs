@@ -11,6 +11,26 @@ export const courseListCsv = [
   '102,Handling client records,REC-2,Privacy',
 ].join('\r\n') + '\r\n'
 
+export const courseUnitListCsv = [
+  'Unit Name,Type,Content',
+  'Clean equipment,Content,"Rinse the probe, then sanitize it."',
+  'Storage checklist,Text,',
+  'Probe test,Test,',
+  'Private walkthrough,Video,',
+].join('\r\n') + '\r\n'
+
+// The author supplies verified answers alongside the exported prompts.
+export const keyedTestCsv = [
+  'Question,Type,Answers,Correct,Points',
+  'What must you sanitize?,Multiple choice,"The cart\nThe probe",2,2',
+  'Store the probe in its ___.,Fill the gaps,case | sleeve,,1',
+  'Put these steps in order.,Ordering,"Rinse\nSanitize",,1',
+  'Match the tool to its storage.,Match the pairs,"Probe = Case\nGloves = Cabinet",,1',
+  'Why should the probe dry first?,Free text,Explain how drying prevents contamination.,,2',
+  'Choose three from this pool.,Randomized pool,,,',
+  'Which report applies?,Multiple choice,"A\nB",,',
+].join('\r\n') + '\r\n'
+
 const xml = value => String(value).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const column = index => String.fromCharCode(65 + index)
 

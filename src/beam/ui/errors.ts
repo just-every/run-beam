@@ -1,5 +1,13 @@
 // Trusted system error descriptions, shared by learner form alerts and error pages.
 const ERRORS: Record<string, string> = {
+  talentlms_ambiguous_headers: 'keep only one column for each unit or question field and preview the files again.',
+  talentlms_unit_headers_required: 'the unit list CSV needs a unit name column and a type column.',
+  talentlms_question_headers_required: 'the CSV needs Question, Type and Answers columns. Add Correct for multiple choice.',
+  talentlms_course_too_many_rows: 'split the file into a selection of up to 200 rows for this preview.',
+  talentlms_course_preview_too_large: 'reduce the amount of lesson and question text and preview the files again.',
+  talentlms_printed_test_format: 'choose Printed test PDF to preview a PDF. Creating a quiz requires a question file with verified answers.',
+  talentlms_course_preview_required: 'open a fresh course import preview and approve the draft you reviewed.',
+  talentlms_outline_needs_content: 'fill in or remove each empty TalentLMS outline lesson before submitting for review.',
   microsoft_rights_unavailable: 'Microsoft refused this document. Its source is withdrawn. Confirm current access with the tenant administrator before approving a new snapshot.',
   microsoft_source_rights_revoked: 'this Microsoft source is withdrawn. Retrieval and new distribution are stopped; restoring a permission does not reactivate it.',
   microsoft_connection_disabled: 'authorize a Microsoft document library in Settings before selecting a procedure.',

@@ -8,6 +8,7 @@ import { pdf, procedureV1, procedureV2 } from './fixtures.mjs'
 import { file, harness } from './harness.mjs'
 import { agentFlows } from './agent-flows.mjs'
 import { importFlows, importTrust } from './import-flows.mjs'
+import { importCourseFlow } from './import-course-flow.mjs'
 
 const trust = importTrust()
 const h = await harness({bindings: trust.bindings})
@@ -489,6 +490,7 @@ try {
   })
 
   await agentFlows({ h, check, people, ids, publish, trust })
+  await check('MOVE-001', () => importCourseFlow({h, people, ids, publish}))
 } finally {
   await h.close()
 }
