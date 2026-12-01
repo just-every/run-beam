@@ -142,6 +142,14 @@ export async function customRoleCheck(f) {
   const audit = (await h.db.prepare("SELECT action, detail FROM beam_audit WHERE action LIKE 'role.%' AND (subject = ? OR json_extract(detail, '$.role') = ?) ORDER BY id").bind(role.id, role.id).all()).results
   assert.deepEqual(audit.map(row => row.action), ['role.create', 'role.grant', 'role.change'])
   assert.deepEqual(JSON.parse(audit[2].detail).before.permissions, ['enrollment', 'reports'])
+
+  // A reports-only holder can still work the read-only queue and export their scope.
+  await api('owner', 'role.save', { role: role.id, name: 'Site training coordinator', permissions: ['reports'], units: [fresno.unit] })
+  const readOnly = await page('/app/manage?status=open', 'cora')
+  assert.equal(readOnly.status, 200)
+  assert.ok(!/\/app\/do\/(assignment\.create|offline\.record|assignment\.renewals|attempt\.grant)/.test(readOnly.text))
+  assert.equal((await page('/app/reports.csv', 'cora')).status, 200)
+  await api('cora', 'assignment.create', { course: c.id, learners: [ids.fresno], dueDate: '2030-10-01' }, 403)
 }
 
 // ORG-005, auditor half: the owner shares one team's evidence for a period with a time-limited auditor, who reads it

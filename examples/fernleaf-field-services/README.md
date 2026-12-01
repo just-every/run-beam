@@ -44,3 +44,22 @@ North training records or owner settings and should be unable to create an
 assignment. In a recovery drill, re-invite Avery before repeating these
 checks. See [Backup and restore](../../docs/backup.md) and
 [Upgrade an adapted checkout](../../UPGRADING.md).
+
+## Run the same drill with synthetic data
+
+In a disposable, otherwise unconfigured Beam installation, copy the included
+branding file before setup and start dev. Substitute the loopback address
+printed on the `RER_READY` line:
+
+```sh
+node examples/fernleaf-field-services/rehearsal.mjs seed http://127.0.0.1:8787
+```
+
+The script configures this example through the app, signs in as Avery,
+completes the River assignment, and checks the training report boundary,
+the category filter, the learning manifest and its downloadable bytes. After
+a source upgrade, run the same command with `check` in place of `seed`.
+After restoring into an empty checkout with the same source branding, use
+`reconnect` once to issue fresh invitations and repeat the checks. The three
+modes print only a result. The script uses the checkout's private development
+sign-in gate and runs only against local dev.

@@ -387,7 +387,7 @@
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "047e6cad24e9a9ffe4f9c7da7b58717158fce79c97360136361bd4427424cbad",
+      "sha256": "cb7fcb1c47812e1c99fef926ca5a97270576cce67429880d0856db8505a79de3",
       "executable": false
     },
     "docs/courses.md": {
@@ -423,7 +423,7 @@
       "executable": false
     },
     "docs/people.md": {
-      "sha256": "7dc8d81517a0ec3ba38447e42ff8db3d60eca8a0a0bb599e1d273c9c3861ac43",
+      "sha256": "1eab5602a7ac059b1c9f7f563c7f49d6f37147ef4d0034e075e61930a7889616",
       "executable": false
     },
     "docs/reports.md": {
@@ -448,6 +448,14 @@
     },
     "edition.json": {
       "sha256": "320f7afab48f3f571ba9870b7a92c3df8008d54bf63382bf0dbafd0a6d687a41",
+      "executable": false
+    },
+    "examples/fernleaf-field-services/branding.json": {
+      "sha256": "4477b608670da6ce79e1dbb2e12110045a5faa95fb5019bea26f96f7f0d5c284",
+      "executable": false
+    },
+    "examples/fernleaf-field-services/README.md": {
+      "sha256": "5c047ebcb1234edb57ebbb1c95e03dfb43ee63f9dbe5e615337188aa3d54ed27",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -2043,7 +2051,7 @@
       "executable": false
     },
     "scripts/verify-beam.mjs": {
-      "sha256": "2d1797cab4f63031da207df047ccd89f2acd12998d035d1d721350faed3ec9f2",
+      "sha256": "dfec7649d4dbfd5f4c2d59528a03de9456842040bc0f0d69da30efc92041039a",
       "executable": false
     },
     "scripts/verify-ci.mjs": {
@@ -3131,7 +3139,7 @@
       "executable": false
     },
     "src/beam/ui/compliance.ts": {
-      "sha256": "6e9e7eca0c064231813ff151bf68d32dae16be68f7feaf54e4f760990c5d2118",
+      "sha256": "2268d417a4162322a9be0e114e33a902da1d44c230e19252aadb2d73dc7ee39f",
       "executable": false
     },
     "src/beam/ui/course-access.ts": {
@@ -6155,7 +6163,7 @@
       "executable": false
     },
     "tests/beam/regression-managers.mjs": {
-      "sha256": "4562105e41842faeb59cc16223f77b06858d2097076fb33bf3d4b291e5b06bcd",
+      "sha256": "c4495c50f70a0c38847b5cc4774e48f17b3925e16630dd7a71ae9b23e582a6f3",
       "executable": false
     },
     "tests/beam/regression-microsoft.mjs": {
@@ -6348,6 +6356,10 @@
     },
     "tsconfig.json": {
       "sha256": "722b028ab0c49191f72308e69f2079d3a62cd6489d0405de50f97ded2f9a4c08",
+      "executable": false
+    },
+    "UPGRADING.md": {
+      "sha256": "4d15b2a2dc64eec36b297989357157e76029826de7ea1521e73406dd44f9b898",
       "executable": false
     },
     "verification.json": {

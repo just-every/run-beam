@@ -2,7 +2,8 @@
 // status's queue, course coverage and the decision panel for the selected record; then assigning and offline training.
 import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
-import { permits } from '../scope'
+import { isManager } from '../actor'
+import { inScope, permits } from '../scope'
 import { complianceFilters, complianceView, type ComplianceFilters, type ComplianceView, type Queue, type Standing } from '../compliance'
 import { listCourses } from '../courses'
 import { all, insist } from '../core'
@@ -33,8 +34,15 @@ type Link = (changes: Partial<ComplianceFilters>, anchor?: string) => string
 export async function managePage(env: Bindings, actor: Actor, request: Request, url: URL) {
   insist(permits(actor, 'reports'), 'forbidden', 403)
   const filters = complianceFilters(url)
-  const [view, list, courses, attestedRevisions] = await Promise.all([complianceView(env, actor, filters), people(env, request, actor, 'people', 'enrollment', 'reports'), listCourses(env),
-    all(env, "SELECT id, title, number FROM beam_course_revisions WHERE state IN ('published', 'superseded') ORDER BY title, number DESC")])
+  const canAttest = permits(actor, 'live_sessions')
+  const canManage = isManager(actor)
+  const [view, enrollees, attendees, courses, attestedRevisions] = await Promise.all([
+    complianceView(env, actor, filters),
+    permits(actor, 'enrollment') ? people(env, request, actor, 'enrollment') : null,
+    canAttest ? people(env, request, actor, 'live_sessions') : actor.roles.has('assessor') ? people(env, request, actor, 'reports') : null,
+    listCourses(env),
+    canAttest || actor.roles.has('assessor') ? all(env, "SELECT id, title, number FROM beam_course_revisions WHERE state IN ('published', 'superseded') ORDER BY title, number DESC") : [],
+  ])
   const zone = actor.shell!.zone
   const link = (changes: Partial<ComplianceFilters>, anchor = '') => {
     const next = { ...filters, select: '', ...changes }
@@ -47,9 +55,10 @@ export async function managePage(env: Bindings, actor: Actor, request: Request, 
   const head = h`<div class="page-head"><h1>Manage training</h1>${view.teams.length ? h`<ul class="chips" aria-label="Teams">${view.teams.map(team => h`<li><a href="${link({ team: team.id === filters.team ? '' : team.id })}"${team.id === filters.team ? raw(' aria-current="true"') : ''}>${team.name}<b>${count(team.people)}</b></a></li>`)}</ul>` : ''}</div>`
   const cards = h`<ul class="counts" aria-label="Training records by status">${CARDS.map(item => h`<li><a class="count-card tone-${item.tone}" href="${link({ status: item.status })}"${item.status === filters.status ? raw(' aria-current="true"') : ''}><strong>${count(view.counts[item.status])}</strong><span>${label(item, view.window.days)}</span><i class="disc">${raw(icon(item.icon, { size: 22 }))}</i></a></li>`)}</ul>`
   const courseList = courses.filter(course => course.publishedRevision).map(course => ({ id: course.id, title: course.title }))
-  const body = h`<div class="manage">${head}${cards}${agentStrip(view, zone)}${queue(view, link, zone, courseList)}${decision(view, link, zone)}
+  const canRetry = canManage && !!view.selected && inScope(actor, view.selected.learner)
+  const body = h`<div class="manage">${head}${cards}${agentStrip(view, zone)}${queue(view, link, zone, courseList, canManage)}${decision(view, link, zone, canRetry)}
 ${coverage(view)}${manageExceptions(view, zone)}
-<div class="manage-forms">${assignCard(courses, list, zone)}${offlineCard(courses, list, attestedRevisions, zone)}</div></div>`
+${enrollees || attendees ? h`<div class="manage-forms">${enrollees ? assignCard(courses, enrollees, zone) : ''}${attendees ? offlineCard(courses, attendees, attestedRevisions, zone) : ''}</div>` : ''}</div>`
   return page('Manage', actor, body, { current: '/app/manage', url, tools, wide: true })
 }
 
@@ -93,24 +102,24 @@ function filterMenu(view: ComplianceView, link: Link, courses: { id: string; tit
 <p class="pop-foot"><a href="${report}">Open these records in the report</a></p></div></details>`
 }
 
-function queue(view: ComplianceView, link: Link, zone: string, courses: { id: string; title: string }[]): Html {
+function queue(view: ComplianceView, link: Link, zone: string, courses: { id: string; title: string }[], canManage: boolean): Html {
   const status = view.filters.status, cols = columns(status, zone, view.at)
   const search = h`<form class="search" method="get" action="/app/manage" role="search">${view.filters.team ? hidden('team', view.filters.team) : ''}${view.filters.course ? hidden('course', view.filters.course) : ''}${status === 'overdue' ? '' : hidden('status', status)}<label class="visually-hidden" for="queue-search">Search people, courses or teams</label>${raw(icon('search', { size: 18 }))}<input id="queue-search" type="search" name="q" value="${view.filters.q}" placeholder="Search people, courses or teams…"></form>`
-  const renew = status === 'expiring' && view.renewals ? form('assignment.renewals', link({ status: 'expiring' }), [], 'Assign all renewals', { className: 'inline-form' }) : ''
+  const renew = canManage && status === 'expiring' && view.renewals ? form('assignment.renewals', link({ status: 'expiring' }), [], 'Assign all renewals', { className: 'inline-form' }) : ''
   const aside = h`${search}${renew}${filterMenu(view, link, courses)}`
   const rowsHtml = view.queue.length ? view.queue.map(row => h`<tr${row.key === view.selected?.key ? raw(' class="selected" aria-current="true"') : ''}><th scope="row"><a href="${link({ status, select: row.key }, '#decision')}">${row.learnerName}</a></th>${cols.map(col => h`<td${col.className ? h` class="${col.className}"` : ''}>${cellLabel(col.head.replace(' ↓', ''))}${col.cell(row)}</td>`)}</tr>`)
     : h`<tr><td colspan="${cols.length + 1}" class="muted">${view.filters.q ? 'Nothing matches that search.' : EMPTY(view.window.days)[status]}</td></tr>`
   return card(`${TITLES(view.window.days)[status]} (${count(view.queue.length)})`, h`<div class="table-wrap"><table class="queue-table stacked"><thead><tr><th scope="col">Name</th>${cols.map(col => h`<th scope="col">${col.head}</th>`)}</tr></thead><tbody>${rowsHtml}</tbody></table></div>`, { id: 'queue-title', className: 'queue', aside })
 }
 
-function decision(view: ComplianceView, link: Link, zone: string): Html {
+function decision(view: ComplianceView, link: Link, zone: string, canRetry: boolean): Html {
   const row: any = view.selected, detail: any = view.detail
   if (!row) return h`<aside class="card decision empty-panel" id="decision"><h2 class="card-title">Nothing selected</h2><p class="muted">Choose a record in the queue to see what it is waiting on.</p></aside>`
   const allowed = detail.maxAttempts ? detail.maxAttempts + detail.extra : null
   const quizUsed = row.quizAttempts ? `${allowed ? `${row.quizAttempts} of ${allowed}` : row.quizAttempts} ${(allowed ?? row.quizAttempts) === 1 ? 'attempt' : 'attempts'} used, ${row.quizPassed === 1 ? 'passed' : 'not passed'}` : allowed ? 'Not taken' : '—'
   const practical = row.practical ? (row.practical.state === 'awaiting_review' ? `Waiting for ${detail.assessorName}` : `${row.practical.state === 'accepted' ? 'Accepted' : 'Returned'} by ${row.practical.assessor}`) : detail.assessor ? `Not submitted (${detail.assessorName} assesses)` : '—'
   const banner = row.practical?.state === 'awaiting_review' ? ['Waiting on the assessor', `${firstName(row.learnerName)} sent practical evidence. ${detail.assessorName} decides it; nobody can accept their own evidence.`]
-    : detail.exhausted ? ['Out of quiz attempts', `${row.quizAttempts} quiz attempts used without a pass. A manager can grant one more attempt below.`]
+    : detail.exhausted ? ['Out of quiz attempts', `${row.quizAttempts} quiz attempts used without a pass.${canRetry ? ' You can grant one more attempt below.' : ''}`]
     : detail.blocked ? ['Prerequisite not done', `${detail.prerequisiteTitle} has to be completed first; this course stays locked until then.`]
     : row.status === 'expiring' && !row.plan ? ['Renewal not assigned', `The certificate expires ${formatWeekday(row.expiresAt, zone)}. Assign all renewals from the expiring queue.`]
     : row.plan?.kind === 'reminders' ? ['Waiting on your decision', `${by(row.plan)} drafted ${row.plan.payload.items.length === 1 ? 'this reminder' : `these ${row.plan.payload.items.length} reminders`} at ${when(row.plan.createdAt, zone, view.at)}, and nothing reaches ${firstName(row.learnerName)} until you decide. Beam delivers reminders on My learning only; it sends no email or text.`]
@@ -139,7 +148,7 @@ function decision(view: ComplianceView, link: Link, zone: string): Html {
 <label class="choice"><input type="radio" name="decision" value="decline"><span><strong>Decline the plan</strong><span>Nothing is sent or assigned</span></span></label></fieldset>
 <div class="decision-actions"><button type="submit">Record decision</button><a class="button secondary" href="${link({ status: view.filters.status, select: row.key }, '#decision')}">Keep as is</a></div></form>`
     : h`<div class="resolution"><h3>Choose a resolution</h3><p class="muted">No plan is waiting for this record. Reminders and plans that the agent prepares appear here and at <a href="/app/agent">Agent work</a>.</p></div>`
-  const grant = detail.exhausted ? form('attempt.grant', link({ status: view.filters.status, select: row.key }, '#decision'), [hidden('assignment', row.assignment), field('Reason for another attempt', 'reason')], 'Grant one more attempt', { secondary: true, className: 'grant' }) : ''
+  const grant = canRetry && detail.exhausted ? form('attempt.grant', link({ status: view.filters.status, select: row.key }, '#decision'), [hidden('assignment', row.assignment), field('Reason for another attempt', 'reason')], 'Grant one more attempt', { secondary: true, className: 'grant' }) : ''
   return h`<aside class="card decision" id="decision" aria-labelledby="decision-name">
 <div class="decision-head"><h2 id="decision-name">${row.learnerName}</h2><p class="meta"><span class="meta-items">${row.team ? h`<span>${row.team}</span>` : ''}<span>${detail.email}</span></span></p>
 <details class="pop more"><summary data-tooltip="Learner actions" aria-label="More for ${row.learnerName}">${raw(icon('dots', { size: 22 }))}</summary><ul><li><a href="/app/records/${row.learner}">Learner record</a></li>${row.assignment ? h`<li><a href="/app/learn/${row.assignment}">Assignment</a></li>` : ''}</ul></details></div>

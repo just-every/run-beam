@@ -9,12 +9,12 @@ Each person has one or more roles. The owner holds every role.
 | Learner | Completes the courses assigned to them. |
 | Author | Uploads sources and builds courses. |
 | Reviewer | Publishes or returns the revisions of the courses they review. |
-| Manager | Assigns training, works the queues, records offline training and reads everyone's records. |
+| Manager | Assigns training, works the queues, records offline training and reads records for the teams they manage. |
 | Assessor | Decides practical evidence sent to them by name. |
 
 ## Invite a staff member
 
-Open **People** and use **Invite a staff member**: enter their **Name** and **Email**, tick their **Roles** and any **Teams**, and press **Send invitation**. The invitation is an ordinary sign-in email. While you run Beam on your own computer, nothing is sent: the invitation answers as sent and the person signs in once Beam is hosted.
+Open **People** and use **Invite a staff member**: enter their **Name** and **Email**, tick their **Roles** and any **Teams**, and press **Send invitation**. The invitation is an ordinary sign-in email. In local dev, Beam sends no mail. Open your private dev sign-in link in a separate browser profile, open `/signin` there, then choose **Sign in as** for the invited staff member. Hosted staff use their own invitation.
 
 To change someone's roles later, open their roles in the **People** table, tick the ones they need and press **Save roles**.
 
@@ -47,7 +47,17 @@ Under **Grant administration**, choose a person and a unit to make them that uni
 
 ## Custom roles
 
-Under **Custom roles** on **People**, the owner makes a role such as a site training coordinator: name it, tick its **Permissions** (courses, people, enrollment, reports, live sessions, certificates, integrations, notifications) and limit it to chosen teams or business units. Owner settings, sign-in providers and named reviewer or assessor decisions are never part of a role. Give it to someone with **Grant role**; saving the role again changes it for every holder on their next page, and **Revoke** takes it away.
+Under **Custom roles** on **People**, the owner makes a role such as a site training coordinator: name it, tick its **Permissions** (courses, people, enrollment, reports, live sessions, certificates, integrations, notifications) and limit it to chosen teams, business units or directory locations. Owner settings, sign-in providers and named reviewer or assessor decisions are never part of a role. Give it to someone with **Grant role**; saving the role again changes it for every holder on their next page, and **Revoke** takes it away.
+
+For a second person who only reads one crew's training, invite them as a
+**Learner**, then grant a custom role with just **Reports** and that crew
+under **Limited to teams**. Use their own sign-in to open **Reports** and
+download CSV or XLSX. Check that another crew's records and the owner's
+**Settings → Data export** are unavailable. **Manage** also shows the
+reporting queue. Assignment and offline training controls require their
+respective permissions. A custom grant adds to the person's existing access,
+so check their other roles and team manager assignments before handing it over.
+
 
 ## View as a learner
 

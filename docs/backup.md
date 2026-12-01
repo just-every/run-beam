@@ -41,13 +41,15 @@ while you verify the restore.
 rer install
 rer import --input /private/backups/beam-before-upgrade.rer --yes
 rer export --output exports/beam-restore-check.rer
+rer archive diff /private/backups/beam-before-upgrade.rer exports/beam-restore-check.rer
 rer setup --owner-email owner@example.com
 rer dev
 ```
 
-Compare the portable record and file inventories in the two export receipts
-and review differences against the exclusions and restore policy. Archive
-metadata and restored access state can differ. Finish first-run confirmation,
+Read the archive diff for changed rows, file objects and schema. An empty
+diff for those categories confirms the backed-up data survived. The command
+prints differences without failing, so review them against the restore policy,
+including disabled grants. Finish first-run confirmation,
 then open a few known records and download a source or evidence file. Compare
 its SHA-256 with the original. Check your business settings, course
 categories, rule revisions and scoped reports. Reinvite a staff member and

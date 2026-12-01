@@ -1,0 +1,6 @@
+Fernleaf Field Services — River Properties controller handoff
+
+Open the site work order. Note the controller label, last run date and any
+zones the client asked us to leave off. Compare the schedule with the site's
+approved watering window. Record any discrepancy in the work order and send
+it to dispatch before changing the schedule.
