@@ -375,7 +375,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3c5cbc3c64b7e18857538676c96b983992ce44a44a871e6e06a0f4a803fcf05e",
+      "sha256": "2f7316529d2d2e1ba2239719421ae3ce54939bd8505b054374da88f6cb3f86e4",
       "executable": false
     },
     "DEMO.md": {
@@ -2155,7 +2155,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "bd225bff47a7c220956d9710e9f75aa950a3a14bd4270d035bbedd9769e1335b",
+      "sha256": "7d58ff3041b851fd256b1f0ab24ab8821a9116deaae154185a15f6f9cdab61fc",
       "executable": false
     },
     "src/base/contract-filter.ts": {
@@ -2683,7 +2683,7 @@
       "executable": false
     },
     "src/beam/language.ts": {
-      "sha256": "ce1a0ec28c7158dadd246dd817ae8af4cadbb34ef68043c99f59e178f21fb52a",
+      "sha256": "9f866983f537d03eab34c32f04b896c8ca2b67564932214b18cb0d458058cdf2",
       "executable": false
     },
     "src/beam/learning.ts": {
@@ -2731,7 +2731,7 @@
       "executable": false
     },
     "src/beam/messages.ts": {
-      "sha256": "e69037b2b12c45c17f8b79f1e04d711ecf5593312aaa901774acf33dbc783c85",
+      "sha256": "6d5854c9a63a51919cab3169a5d9127a57198050c2b245490e4a97150030bac4",
       "executable": false
     },
     "src/beam/microlearning.ts": {
@@ -3084,6 +3084,10 @@
     },
     "src/beam/shared-tablets.ts": {
       "sha256": "0b697170e24f6245bc3b7e7804627c699bbb6b06b5d4d1c0285d319f4b3592f8",
+      "executable": false
+    },
+    "src/beam/signin.ts": {
+      "sha256": "38765718c40e85e3b54b2055e417f8d6bded60f22aba443ec1ce92fb55b05227",
       "executable": false
     },
     "src/beam/skills.ts": {
@@ -6547,7 +6551,7 @@
       "executable": false
     },
     "tests/email-link.mjs": {
-      "sha256": "d20c37e79bdab673b57258e6d640f818a93825696b743110665facd3f27b3a68",
+      "sha256": "6dd08ed813f79ef42301989eb93f716db2a46f7c6223dc3f10b646fef47a8d7e",
       "executable": false
     },
     "tests/runtime.mjs": {

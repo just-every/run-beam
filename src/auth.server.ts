@@ -3,6 +3,8 @@ import { entraProviderConfig } from './beam/entra/oidc'
 import { frontlineResponse } from './beam/frontline-auth'
 import { hasTabletSession, tabletSession } from './beam/shared-tablets'
 import { sharedTabletResponse } from './beam/tablet-auth'
+import { supportedLanguage } from './beam/language'
+import { signInDocument, signInMail } from './beam/signin'
 import { createDependencies } from './modules/dependencies/index.mjs'
 import { createIdpOwnerClaimHandler, createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
 import { firstRunResponse } from './base/setup'
@@ -100,9 +102,9 @@ export function businessSettings(env: Bindings) {
  return createBusinessSettings({ db: env.DB, trust: env.RER_BUSINESS_TRUST, business: businessManifest, team })
 }
 
-export function operatorAuth(env: Bindings, scheduledPolicies?: () => ScheduledPolicy[], scheduledGuard?: RolePolicy) {
+export function operatorAuth(env: Bindings, scheduledPolicies?: () => ScheduledPolicy[], scheduledGuard?: RolePolicy, mailSender = operatorMail(env)) {
  const settings = businessSettings(env)
- const createAuth = (config: AuthConfig) => createOperatorAuth({ db: env.DB, config, businessSettings: settings, mailSender: operatorMail(env), scheduledPolicies, hooks: { beforeMagicLink: async ({ operator }) => !await env.DB.prepare('SELECT 1 FROM beam_members m JOIN beam_frontline_credentials c ON c.member_id=m.id WHERE m.operator_id=? AND m.email IS NULL').bind(operator.id).first() && !operator.email.endsWith('@frontline.invalid') }, rolePolicy: async input => await rolePolicy(env)(input) && (!scheduledGuard || await scheduledGuard(input)), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
+ const createAuth = (config: AuthConfig) => createOperatorAuth({ db: env.DB, config, businessSettings: settings, mailSender, scheduledPolicies, hooks: { beforeMagicLink: async ({ operator }) => !await env.DB.prepare('SELECT 1 FROM beam_members m JOIN beam_frontline_credentials c ON c.member_id=m.id WHERE m.operator_id=? AND m.email IS NULL').bind(operator.id).first() && !operator.email.endsWith('@frontline.invalid') }, rolePolicy: async input => await rolePolicy(env)(input) && (!scheduledGuard || await scheduledGuard(input)), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
  const auth = createAuth(authConfig(env))
  // Resolve registration at each settings operation so disconnected or unready
  // Entra cannot enable sign-in. Only the controls use this Base instance:
@@ -161,7 +163,7 @@ async function configuredAuthResponse(request: Request, original: Bindings): Pro
  // The shared server-rendered sign-in page: plain forms that work before any script.
  if (url.pathname === '/signin') {
   const page = await createSignInHandler(await entraAuth(env, operatorAuth(env)), { defaultReturnTo: '/setup' })(request)
-  if (page) return fontDocumentResponse(page)
+  if (page) return fontDocumentResponse(await signInDocument(page, url, supportedLanguage(url.searchParams.get('lang')) ?? 'en-US'))
  }
  // Base's own invitation door stays the owner's: everyone else invites through Beam's People form.
  if (url.pathname === '/auth/invite') {
@@ -172,10 +174,41 @@ async function configuredAuthResponse(request: Request, original: Bindings): Pro
   const { inactivityAuth } = await import('./beam/inactivity-scheduled')
   return createAuthHandler(await inactivityAuth(env))(request)
  }
- if (url.pathname.startsWith('/auth/')) return fontDocumentResponse(await createAuthHandler(operatorAuth(env))(request))
+ if (url.pathname.startsWith('/auth/')) return fontDocumentResponse(await authRoute(request, env, url))
  if (url.pathname === '/setup' || url.pathname === '/app' || url.pathname.startsWith('/app/')) {
   const setup = await firstRunResponse(request, env, operatorAuth(env), { theme })
   if (setup) return setup
  }
  return null
+}
+
+async function authRoute(request: Request, env: Bindings, url: URL) {
+ const language = supportedLanguage(url.searchParams.get('lang'))
+ const requestingLink = url.pathname === '/auth/magic-link' && request.method === 'POST'
+ const sender = language && requestingLink ? signInMail(operatorMail(env), env.AUTH_ORIGIN, language) : undefined
+ const auth = operatorAuth(env, undefined, undefined, sender)
+ const handle = createAuthHandler(auth)
+ const response = await handle(request)
+ if (!response) return response
+ if (requestingLink && language && response.status === 303) {
+  const location = response.headers.get('location')
+  if (location) {
+   const target = new URL(location, url.origin)
+   if (target.origin === url.origin && target.pathname === auth.presentation.signInPath) {
+    const headers = new Headers(response.headers)
+    target.searchParams.set('lang', language)
+    headers.set('location', target.pathname + target.search)
+    return new Response(null, { status: response.status, headers })
+   }
+  }
+ }
+ if (url.pathname !== '/auth/confirm') return response
+ if (request.method !== 'POST') return signInDocument(response, url, language ?? 'en-US')
+ // A page opened before expiry can still be submitted afterward. Use the same
+ // shared recovery document as an expired GET, leaving API errors as JSON.
+ const form = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() === 'application/x-www-form-urlencoded'
+ if (!language || !form || response.status !== 400 || (await response.clone().json<{ error?: string }>()).error !== 'invalid_or_expired') return response
+ const host = request.headers.get('host')
+ const recovery = await handle(new Request(new URL(url.pathname, url.origin), { headers: host ? { host } : {} }))
+ return recovery ? signInDocument(recovery, url, language) : response
 }

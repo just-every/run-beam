@@ -9,6 +9,7 @@ export function supportedLanguage(value: string | null | undefined): Language | 
   if (/^en(?:-US)?$/i.test(value ?? '')) return 'en-US'
   return null
 }
+export const LANGUAGE_LABELS: Record<Language, string> = { 'en-US': 'English (US)', 'es-US': 'Español (EE. UU.)' }
 /** Unsupported HRIS/directory preferences fall through without losing their original stored value.
  * Conflicting team defaults use the lowest stable team id; location takes precedence over every team. */
 export async function languagePreference(env: Bindings, member: string) {
