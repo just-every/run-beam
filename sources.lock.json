@@ -454,8 +454,16 @@
       "sha256": "4477b608670da6ce79e1dbb2e12110045a5faa95fb5019bea26f96f7f0d5c284",
       "executable": false
     },
+    "examples/fernleaf-field-services/controller-handoff.txt": {
+      "sha256": "7d62e66b9b6bd62489ab12e95cc82167cceccd04c1cea45c5ce8b069c28510b6",
+      "executable": false
+    },
     "examples/fernleaf-field-services/README.md": {
-      "sha256": "5c047ebcb1234edb57ebbb1c95e03dfb43ee63f9dbe5e615337188aa3d54ed27",
+      "sha256": "be29ef353849e0358c0f34e74dee85476452e91a405474d90a4b5686aa1afe05",
+      "executable": false
+    },
+    "examples/fernleaf-field-services/rehearsal.mjs": {
+      "sha256": "6415ed6aae705380a39d0796ec32330ad05f32c92b710baf43a2e4040226b330",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -3139,7 +3147,7 @@
       "executable": false
     },
     "src/beam/ui/compliance.ts": {
-      "sha256": "2268d417a4162322a9be0e114e33a902da1d44c230e19252aadb2d73dc7ee39f",
+      "sha256": "5b93b926b016dbd530e9739179206aa6cb42b7f9d2cce4a3ac9b64447ba33a5f",
       "executable": false
     },
     "src/beam/ui/course-access.ts": {
@@ -6359,7 +6367,7 @@
       "executable": false
     },
     "UPGRADING.md": {
-      "sha256": "4d15b2a2dc64eec36b297989357157e76029826de7ea1521e73406dd44f9b898",
+      "sha256": "7d9cc5f174b8b1d5f4fd05068701eb52ccc9c355f1d93ab852696376c6ea43e1",
       "executable": false
     },
     "verification.json": {

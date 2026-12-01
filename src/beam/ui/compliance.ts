@@ -1,8 +1,7 @@
 // Manage training (/app/manage), the manager's main screen: team chips, the four count cards, the agent strip, one
 // status's queue, course coverage and the decision panel for the selected record; then assigning and offline training.
 import type { Bindings } from '../../auth.server'
-import type { Actor } from '../actor'
-import { isManager } from '../actor'
+import { isManager, type Actor } from '../actor'
 import { inScope, permits } from '../scope'
 import { complianceFilters, complianceView, type ComplianceFilters, type ComplianceView, type Queue, type Standing } from '../compliance'
 import { listCourses } from '../courses'
@@ -34,14 +33,16 @@ type Link = (changes: Partial<ComplianceFilters>, anchor?: string) => string
 export async function managePage(env: Bindings, actor: Actor, request: Request, url: URL) {
   insist(permits(actor, 'reports'), 'forbidden', 403)
   const filters = complianceFilters(url)
+  const assessor = actor.roles.has('assessor')
   const canAttest = permits(actor, 'live_sessions')
   const canManage = isManager(actor)
   const [view, enrollees, attendees, courses, attestedRevisions] = await Promise.all([
     complianceView(env, actor, filters),
     permits(actor, 'enrollment') ? people(env, request, actor, 'enrollment') : null,
-    canAttest ? people(env, request, actor, 'live_sessions') : actor.roles.has('assessor') ? people(env, request, actor, 'reports') : null,
+    assessor ? people(env, request, actor, 'people', 'enrollment', 'reports', 'live_sessions')
+      : canAttest ? people(env, request, actor, 'live_sessions') : null,
     listCourses(env),
-    canAttest || actor.roles.has('assessor') ? all(env, "SELECT id, title, number FROM beam_course_revisions WHERE state IN ('published', 'superseded') ORDER BY title, number DESC") : [],
+    canAttest || assessor ? all(env, "SELECT id, title, number FROM beam_course_revisions WHERE state IN ('published', 'superseded') ORDER BY title, number DESC") : [],
   ])
   const zone = actor.shell!.zone
   const link = (changes: Partial<ComplianceFilters>, anchor = '') => {

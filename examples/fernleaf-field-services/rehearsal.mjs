@@ -39,7 +39,7 @@ async function request(cookie, path, body, status = 200) {
   const headers = { cookie }
   if (body !== undefined) {
     headers.origin = origin.origin
-    if (!(body instanceof FormData)) {
+    if (!(body instanceof FormData || body instanceof URLSearchParams)) {
       headers['content-type'] = 'application/json'
       body = JSON.stringify(body)
     }
@@ -95,7 +95,10 @@ if (mode === 'seed') {
     body: procedure.toString('utf8'), sources: [versionId],
   })
   const revision = await json('course.submit', { course: course.id, draftVersion: lesson.draftVersion })
-  await json('revision.decide', { revision: revision.id, decision: 'publish', reassignment: 'keep' })
+  const published = await request(owner, '/app/do/revision.decide', new URLSearchParams({
+    revision: revision.id, decision: 'publish', reassignment: 'none', returnTo: `/app/revisions/${revision.id}`,
+  }), 303)
+  assert.equal(new URL(published.headers.get('location'), origin).searchParams.get('error'), null)
 
   const path = await json('path.create', { name: pathName, team: teams.get(staff[0].crew) })
   await json('path.revise', { path: path.id, courses: [course.id], dueDays: ['7'], renewalDays: ['365'] })
