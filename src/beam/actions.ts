@@ -66,7 +66,7 @@ import { approvePolicy, revokePolicy } from './inactivity-scheduled'
 import { previewPolicy, runPolicy, savePolicy, setPolicyEnabled } from './inactivity'
 import { cancelSession, rescheduleSession, scheduleSession, setSeats, updateSession } from './live'
 import { acceptOffer, leave, register } from './registrations'
-import { amendAttendance, recordAttendance } from './attendance'
+import { amendAttendance, rebookAttendance, recordAttendance } from './attendance'
 import { addComment, resolveConflict, resolveThread } from './collab'
 import { closeFeedback, sendFeedback } from './feedback'
 import { grantInstructor, revokeInstructor } from './instructors'
@@ -210,6 +210,7 @@ export const actions: Record<string, Handler> = {
   'session.accept': (env, actor, input) => acceptOffer(env, actor, input),
   'attendance.record': (env, actor, input) => recordAttendance(env, actor, input),
   'attendance.amend': (env, actor, input) => amendAttendance(env, actor, input),
+  'attendance.rebook': (env, actor, input) => rebookAttendance(env, actor, input),
   'conflict.resolve': (env, actor, input) => resolveConflict(env, actor, input),
   'course.comment': (env, actor, input) => addComment(env, actor, input),
   'course.thread.resolve': (env, actor, input) => resolveThread(env, actor, input),

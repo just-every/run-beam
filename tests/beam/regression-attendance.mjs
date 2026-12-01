@@ -5,7 +5,8 @@ import { file } from './harness.mjs'
 // its roster once it has begun: one learner attends with evidence, one is absent, one partly attends (below the
 // policy); a mistake is amended with a reason and the timeline keeps both records. Attendance and lessons stay separate
 // requirements: the classroom course completes only when both are met, on its exact revision, and the blended path's
-// self-paced course stays outstanding. Only the instructor and schedulers keep the roster.
+// self-paced course stays outstanding. Only the instructor and schedulers keep the roster. Only a scheduler can
+// rebook its absent and partial learners, and the original attendance survives both booking and waitlisting.
 export async function attendanceCheck(f) {
   const { api, h, cookies, ids, course, publish } = f
   const page = async (path, role) => (await h.raw(path, { cookie: cookies[role] })).text()
@@ -73,6 +74,41 @@ export async function attendanceCheck(f) {
   await api('reviewer', `assignments/${practical}`, undefined, 404)
   assert.equal((await h.raw(`/app/files/attachment/${evidence}`, { cookie: cookies.reviewer })).status, 404)
   await api('owner', 'team.managers', { team: crew, members: [] })
+
+  const makeup = (await api('owner', 'session.schedule', { course: c.id, title: 'Scaffold makeup', format: 'classroom', location: 'Yard C', date: '2030-12-17', time: '08:00', minutes: 60, timezone: 'America/Phoenix', capacity: 1 })).id
+  const originalRoster = `/app/sessions/${session}/roster`
+  const original = ['assessor', 'author'].map(name => ({ learner: ids[name], assignment: person(name).assignment, attendance: person(name).current.id, status: person(name).current.status }))
+  const rebooking = attendance => ({ attendance, session: makeup, waitlist: true })
+  const schedulerPage = await page(originalRoster, 'owner')
+  assert.equal([...schedulerPage.matchAll(/action="\/app\/do\/attendance.rebook"/g)].length, 2)
+  assert.ok(schedulerPage.includes(`value="${makeup}"`))
+  assert.ok(!(await page(originalRoster, 'other')).includes('/app/do/attendance.rebook'))
+  await api('other', 'attendance.rebook', rebooking(original[0].attendance), 403)
+  await api('learner', 'attendance.rebook', rebooking(original[0].attendance), 404)
+  await api('owner', 'attendance.rebook', rebooking(attended.id), 409)
+
+  // Submit one booking through the roster form and race it against the other learner's JSON action.
+  const [returned] = await Promise.all([
+    h.submit('attendance.rebook', cookies.owner, { ...rebooking(original[0].attendance), waitlist: 'yes' }, originalRoster),
+    api('owner', 'attendance.rebook', rebooking(original[1].attendance)),
+  ])
+  assert.equal(returned.searchParams.get('error'), null)
+  const destination = (await api('owner', 'sessions')).managed.find(row => row.id === makeup)
+  assert.deepEqual([destination.registered, destination.waiting, destination.offered], [1, 1, 0])
+  const targetRoster = await api('owner', `sessions/${makeup}/roster`)
+  const booked = original.find(item => item.learner === targetRoster.learners[0].learner)
+  assert.equal(targetRoster.learners[0].assignment, booked.assignment)
+  roster = await api('other', `sessions/${session}/roster`)
+  for (const item of original) {
+    const row = roster.learners.find(learner => learner.learner === item.learner)
+    assert.deepEqual([row.current.id, row.current.status, row.timeline[0].id], [item.attendance, item.status, item.attendance])
+    assert.equal(row.registrationState, item === booked ? 'cancelled' : 'registered')
+  }
+  const waiting = ['assessor', 'author'].find(name => ids[name] !== booked.learner)
+  assert.ok((await api(waiting, 'sessions')).waits.some(row => row.session === makeup && row.state === 'waiting'))
+  assert.ok((await page(originalRoster, 'owner')).includes(`/app/sessions/${makeup}/roster`))
+  const rebookAudit = (await api('owner', 'audit?q=attendance')).events.filter(event => event.action === 'attendance.rebook')
+  assert.deepEqual(rebookAudit.map(event => event.detail.outcome).sort(), ['registered', 'waitlisted'])
 
   // Amend a mistake with a reason: the partial record is superseded and stays in the timeline.
   await api('other', 'attendance.amend', { attendance: person('author').current.id, status: 'attended', decision: 'complete' }, 400)

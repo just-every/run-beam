@@ -16,6 +16,7 @@ import { store } from './files'
 import type { Input } from './input'
 import { attendanceState, tryComplete } from './learning'
 import { requireScheduler } from './live'
+import { laterSessions, rebook } from './registrations'
 
 export const STATUSES = ['attended', 'partial', 'absent'] as const
 
@@ -23,10 +24,9 @@ async function rosterSession(env: Bindings, actor: Actor, id: string) {
   const session = await one(env, 'SELECT s.*, c.title AS courseTitle, s.minutes * s.meetings AS scheduled, (SELECT MIN(starts_at) FROM beam_session_meetings m WHERE m.session_id = s.id) AS first FROM beam_sessions s JOIN beam_courses c ON c.id = s.course_id WHERE s.id = ?', id)
   insist(session, 'not_found', 404)
   // ORG-005: the named instructor keeps the roster only while an instructor grant covering the course lasts.
-  if (!(session.instructor_id === actor.id && await instructs(env, actor.id, session.course_id))) {
-    try { await requireScheduler(env, actor, session.course_id) } catch { insist(false, 'not_found', 404) }
-  }
-  return session
+  const scheduler = await requireScheduler(env, actor, session.course_id).then(() => true, () => false)
+  insist(scheduler || (session.instructor_id === actor.id && await instructs(env, actor.id, session.course_id)), 'not_found', 404)
+  return { ...session, scheduler } as Row
 }
 
 /** Whether this person keeps the session's roster (its instructor or a scheduler); used for evidence downloads. */
@@ -78,20 +78,46 @@ export async function amendAttendance(env: Bindings, actor: Actor, input: Input)
   return await write(env, actor, session, registration, await readRecord(env, input, session), current, reason)
 }
 
-/** The roster: each registered learner with their current record, every earlier record, and what their assignment still
+export async function rebookAttendance(env: Bindings, actor: Actor, input: Input) {
+  const current = await one(env, 'SELECT * FROM beam_attendance WHERE id = ?', input.text('attendance'))
+  insist(current, 'not_found', 404)
+  const source = await rosterSession(env, actor, current.session_id)
+  insist(source.scheduler, 'forbidden', 403)
+  insist(current.superseded_at === null, 'attendance_not_current', 409)
+  insist(source.first <= now() && (current.status === 'absent' || current.status === 'partial'), 'rebooking_unavailable', 409)
+  return await rebook(env, actor, source, current, input.text('session'), input.flag('waitlist'))
+}
+
+/** The roster: registered learners and learners with attendance history, with every record and what the assignment still
  * needs (lessons, assessment, attendance) or its completion. */
 export async function roster(env: Bindings, actor: Actor, id: string) {
   const session = await rosterSession(env, actor, id)
-  const people = await all(env, `SELECT r.id AS registration, r.learner_id AS learner, m.name AS learnerName, r.assignment_id AS assignment, a.status AS assignmentStatus, cr.number AS revisionNumber, cr.attendance_percent AS attendancePercent,
+  const people = await all(env, `SELECT r.id AS registration, r.state AS registrationState, r.learner_id AS learner, m.name AS learnerName, r.assignment_id AS assignment, a.status AS assignmentStatus, cr.number AS revisionNumber, cr.attendance_percent AS attendancePercent,
+      (m.employment <> 'terminated' AND m.erasure_pending = 0 AND m.erased_at IS NULL) AS active,
       (SELECT COUNT(*) FROM beam_lesson_progress p WHERE p.assignment_id = a.id) AS lessonsDone, (SELECT COUNT(*) FROM beam_lesson_revisions l WHERE l.course_revision_id = a.course_revision_id) AS lessonsTotal,
       (SELECT k.id FROM beam_completions k WHERE k.assignment_id = a.id) AS completion
     FROM beam_session_registrations r JOIN beam_members m ON m.id = r.learner_id JOIN beam_assignments a ON a.id = r.assignment_id JOIN beam_course_revisions cr ON cr.id = a.course_revision_id
-    WHERE r.session_id = ? AND r.state = 'registered' ORDER BY m.name`, id)
+    WHERE r.session_id = ? AND r.id = (
+      SELECT prev.id FROM beam_session_registrations prev WHERE prev.session_id = r.session_id AND prev.learner_id = r.learner_id
+        AND (prev.state = 'registered' OR EXISTS (SELECT 1 FROM beam_attendance t WHERE t.registration_id = prev.id))
+      ORDER BY (prev.state = 'registered') DESC, prev.registered_at DESC, prev.rowid DESC LIMIT 1
+    ) ORDER BY m.name`, id)
   const timeline = await all(env, `SELECT t.id, t.learner_id AS learner, t.status, t.minutes, t.decision, t.note, t.attachment_id AS attachment, t.recorded_at AS recordedAt, b.name AS recordedByName, t.amends_id AS amends, t.amend_reason AS reason, t.superseded_at AS supersededAt
     FROM beam_attendance t JOIN beam_members b ON b.id = t.recorded_by WHERE t.session_id = ? ORDER BY t.recorded_at, t.rowid`, id)
-  const learners = await Promise.all(people.map(async person => ({ ...person, attendance: await attendanceState(env, person.assignment, person.attendancePercent),
-    current: timeline.find(item => item.learner === person.learner && item.supersededAt === null) ?? null, timeline: timeline.filter(item => item.learner === person.learner) }) as Row))
-  return { session: { id: session.id, title: session.title, courseTitle: session.courseTitle, scheduled: session.scheduled, started: session.first <= now(), timezone: session.timezone, first: session.first }, learners }
+  const started = session.first <= now()
+  const learners = await Promise.all(people.map(async ({ active, ...person }) => {
+    const history = timeline.filter(item => item.learner === person.learner)
+    const current = history.find(item => item.supersededAt === null) ?? null
+    const missed = current && (current.status === 'absent' || current.status === 'partial')
+    const canRebook = !!(session.scheduler && started && missed && active && person.registrationState === 'registered' && person.assignmentStatus === 'open')
+    const rebookings = session.scheduler && current ? await all(env, `SELECT s.id, s.title, r.state FROM beam_session_registrations r
+      JOIN beam_sessions s ON s.id = r.session_id WHERE r.assignment_id = ?1 AND s.id <> ?2 AND s.state = 'scheduled' AND r.state = 'registered'
+      UNION ALL SELECT s.id, s.title, w.state FROM beam_session_waitlist w JOIN beam_sessions s ON s.id = w.session_id
+      WHERE w.assignment_id = ?1 AND s.id <> ?2 AND s.state = 'scheduled' AND w.state IN ('waiting', 'offered') ORDER BY title`, person.assignment, id) : []
+    return { ...person, attendance: await attendanceState(env, person.assignment, person.attendancePercent), current, timeline: history, canRebook, rebookings } as Row
+  }))
+  const options = learners.some(person => person.canRebook) ? await laterSessions(env, session) : []
+  return { session: { id: session.id, title: session.title, courseTitle: session.courseTitle, scheduled: session.scheduled, started, timezone: session.timezone, first: session.first }, learners, laterSessions: options }
 }
 
 /** Every attendance record of an assignment, amendments included, for the learner and their managers (learning.ts). */

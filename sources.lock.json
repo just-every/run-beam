@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "600103dc1bdf7b223ba387d03129ef2cc493a583e3590bb9c47815c9b52632fb",
+      "sha256": "d0ea504354ab9819676f68bfe5fb3d16cb8c1d85ff739ff6689171147ce016ab",
       "executable": false
     },
     "DEMO.md": {
@@ -2199,7 +2199,7 @@
       "executable": false
     },
     "src/beam/actions.ts": {
-      "sha256": "282d80670c29fd921607b01ae17536c97e9d2e6912d760687d2906cdce3da559",
+      "sha256": "443d8260385d1f470078ef0ecc32707f8ca76372ca0a55cb552dd1c09442f543",
       "executable": false
     },
     "src/beam/actor.ts": {
@@ -2295,7 +2295,7 @@
       "executable": false
     },
     "src/beam/attendance.ts": {
-      "sha256": "7f59c77ed167c330267ea6f3282a87caca5542e69cfddd1b7dbf2ec6b4c9a68f",
+      "sha256": "7f4924abc84f13a64db9b19eacb8ced77fff6e75a0a92109c051ebe14066513b",
       "executable": false
     },
     "src/beam/audiences.ts": {
@@ -2927,7 +2927,7 @@
       "executable": false
     },
     "src/beam/registrations.ts": {
-      "sha256": "8e7f57d0a661436ed66fe4b609d7ea0b68714715c98e7e000144b022e70be3ac",
+      "sha256": "8bda98ba8af801f59e69a3e268c91866cb4e32d5c1630b20b7e4e283a6b832f7",
       "executable": false
     },
     "src/beam/renewal-notice-content.ts": {
@@ -3087,7 +3087,7 @@
       "executable": false
     },
     "src/beam/ui/attendance.ts": {
-      "sha256": "637c20bdc7e5480ae38c15e7e4659d006c8f56b7851807ce5a8b13e7be721dbe",
+      "sha256": "e8f2ed8f1a01cb87af0fa8523871b677a73a42cb4cce8ea2d38ae0cd40fd0211",
       "executable": false
     },
     "src/beam/ui/audiences.ts": {
@@ -3183,7 +3183,7 @@
       "executable": false
     },
     "src/beam/ui/errors.ts": {
-      "sha256": "50ee7e1d8448191eb1f638ed106bdae3107c3d02a318499cc76c5f3323c11b7c",
+      "sha256": "9470fdfc855fb83f27ba37652b27c7b544fdac23df30acefe83206d7c5bb90f6",
       "executable": false
     },
     "src/beam/ui/evidence.ts": {
@@ -6035,7 +6035,7 @@
       "executable": false
     },
     "tests/beam/regression-attendance.mjs": {
-      "sha256": "462d0cfc9f517fef98cf325626788f7f28b3b5e09338b6d398180bb70fcdf958",
+      "sha256": "1b919a1378d0a16e9efd3f03c5491b0cafe832d5039c5dcfea0bcb967a8448bf",
       "executable": false
     },
     "tests/beam/regression-audiences.mjs": {
