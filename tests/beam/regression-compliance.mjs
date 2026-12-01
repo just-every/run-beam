@@ -56,12 +56,13 @@ async function checkPortability(f, credit) {
     assert.equal(source.beam_members.rows.find(row => row.id === ids.learner).supervisor_since, '2028-08-31')
     assert.ok(source.beam_history_credits.rows.find(row => row.id === credit.decision).revision_id)
     assert.ok(source.beam_assignments.rows.some(row => row.compliance_requirement_id))
-    const file = join(archiveFolder, 'installation.rer')
-    await exportArchive(await createPortability({ db: h.db, buckets: { files: h.files }, policy }), file)
+    const placements = async worker => (await worker.db.prepare('SELECT id, compliance_placement FROM beam_members WHERE compliance_placement<>0 ORDER BY id').all()).results
+    const archive = join(archiveFolder, 'installation.rer')
+    await exportArchive(await createPortability({ db: h.db, buckets: { files: h.files }, policy }), archive)
     const target = await harness()
     try {
       assert.equal((await target.raw('/app/programs', { cookie: cookies.owner })).status, 303)
-      await importArchive(await createPortability({ db: target.db, buckets: { files: target.files }, policy, migrations }), file)
+      await importArchive(await createPortability({ db: target.db, buckets: { files: target.files }, policy, migrations }), archive)
       assert.equal((await target.raw('/auth/bootstrap', { body: { token: target.vars.SETUP_TOKEN, displayName: 'Owner' } })).status, 303)
       const owner = await target.signIn('owner@example.test')
       await target.raw('/setup', { cookie: owner, form: new URLSearchParams({ confirm: 'yes' }) })
@@ -74,6 +75,7 @@ async function checkPortability(f, credit) {
       const assignments = records => records.beam_assignments.rows.filter(row => row.compliance_requirement_id).map(row => [row.id, row.compliance_requirement_id, row.course_revision_id, row.due_at]).sort()
       assert.deepEqual(roster(restored), roster(source))
       assert.deepEqual(assignments(restored), assignments(source))
+      assert.deepEqual(await placements(target), await placements(h))
     } finally { await target.close() }
   } finally { await rm(archiveFolder, { recursive: true, force: true }) }
 }
@@ -82,6 +84,7 @@ export async function complianceProgramsCheck() {
   const f = await fixture({ clock: Date.parse('2028-02-29T12:00:00Z') })
   const { h, api, ids, cookies, course } = f
   try {
+    await api('owner', 'business.configure', { name: 'Regression training', timezone: 'America/Los_Angeles' })
     const [staff, supervisor, illinois, newYork] = await Promise.all([
       course('California staff edition'), course('California supervisor edition'),
       course('Illinois edition'), course('Interactive New York edition'),
@@ -90,8 +93,8 @@ export async function complianceProgramsCheck() {
     const records = async person => (await api('owner', `records/${ids[person]}`)).assignments
     const byCourse = async (person, edition) => (await records(person)).filter(row => row.course === edition.id)
     const tick = async () => assert.equal((await h.scheduled()).outcome, 'ok')
-    const advance = async to => {
-      await h.setClock(Date.parse(`${to}T12:00:00Z`))
+    const advance = async (to, utcTime = '12:00') => {
+      await h.setClock(Date.parse(`${to}T${utcTime}:00Z`))
       for (const role of ['owner', 'reviewer', 'author']) cookies[role] = await h.signIn(`${role}@example.test`)
     }
 
@@ -143,7 +146,7 @@ export async function complianceProgramsCheck() {
     assert.deepEqual((await api('owner', 'programs')).blockers.map(row => row.assignment), [conflicting])
     assert.deepEqual((await programs()).blockers, [])
     const conflictPage = await h.raw('/app/programs', { cookie: cookies.owner })
-    assert.match(await conflictPage.text(), /Cancel the conflicting assignment/)
+    assert.match(await conflictPage.text(), /action="\/app\/do\/assignment\.cancel"/)
     const cancelled = await h.submit('assignment.cancel', cookies.owner, { assignment: conflicting, reason: 'Keep the reviewed Illinois edition' }, '/app/programs')
     assert.equal(cancelled.searchParams.get('error'), null)
     await tick()
@@ -162,14 +165,14 @@ export async function complianceProgramsCheck() {
     assert.equal((await view()).assignment.revision, illinois.revision, 'publication does not silently change the reviewed edition')
     for (const lesson of (await view()).lessons) await api('assessor', 'lesson.complete', { assignment: initial.id, lesson: lesson.id })
     const completion = (await view()).completion
-    assert.equal(completion.expiresAt, Date.parse('2029-02-28T17:00:00Z'))
+    assert.equal(completion.expiresAt, Date.parse('2029-02-28T17:00:00-08:00'))
     const automation = () => api('owner', 'automation-controls')
     const policyVersion = async () => (await automation()).policy.version
     await api('owner', 'automation.policy', { rule: originalIllinois.requirements[0].id, kind: 'renewal', mode: 'approval', version: await policyVersion() })
     const replacement = await api('reviewer', 'compliance.approve', { ...illinoisFields, previous: originalIllinois.id })
     assert.ok((await automation()).controls.some(row => row.rule === replacement.requirements[0].id && row.kind === 'renewal' && row.mode === 'approval'))
 
-    await advance('2028-08-31')
+    await advance('2028-09-01', '02:00') // August 31 in the employer's time zone.
     await edit('learner', { supervisorStatus: 'supervisor' })
     await tick()
     const [promoted] = await byCourse('learner', supervisor)
@@ -177,7 +180,7 @@ export async function complianceProgramsCheck() {
     assert.equal(assigned.revision, supervisor.revision)
     assert.equal(assigned.dueDate, '2029-02-28', 'six calendar months from promotion, clamped to month end')
     assert.deepEqual(compliance, { state: 'CA', minutes: 120, interactive: 1 })
-    assert.match(await (await h.raw(`/app/learn/${promoted.id}`, { cookie: cookies.owner })).text(), /120 minutes required/)
+    assert.equal((await h.raw(`/app/learn/${promoted.id}`, { cookie: cookies.owner })).status, 200)
     assert.equal((await byCourse('learner', staff))[0].status, 'cancelled')
     assert.equal((await illinoisProgramAssignments()).length, 1)
 

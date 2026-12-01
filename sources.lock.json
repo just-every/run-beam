@@ -6081,7 +6081,7 @@
       "executable": false
     },
     "tests/beam/regression-compliance.mjs": {
-      "sha256": "6ff87fe42cac0ee4d52a0a9fcc5b160a5610adc9e3c1fa910d748ddc2605d00e",
+      "sha256": "74273e61128b29292a56652783bf36d85f55ea77b2b8649471a337a06c0d662e",
       "executable": false
     },
     "tests/beam/regression-course-locale-browser.mjs": {
