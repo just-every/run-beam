@@ -6528,7 +6528,7 @@
       "executable": false
     },
     "tests/beam/restore.mjs": {
-      "sha256": "3229baabd2cf0420730d6d986c01be3d3a58ab0940c3bcc3cc9468752458cc2c",
+      "sha256": "aecdc460dcced631e9d57a654e118eaee32a7880e309f491fb59b760bab3bb02",
       "executable": false
     },
     "tests/beam/scorm-alternative-browser.mjs": {

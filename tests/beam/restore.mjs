@@ -19,7 +19,9 @@ const items = records => records.filter(record => record.kind === 'part').flatMa
 
 const execute = promisify(execFile)
 async function backup(root, args, refusal) {
-  const command = execute(process.execPath, ['scripts/installer/backup.mjs', ...args], { cwd: root, timeout: 180_000 })
+  // Backup and restore start their own local runtime. A cold clone can spend
+  // several minutes applying migrations and copying the archive on a busy runner.
+  const command = execute(process.execPath, ['scripts/installer/backup.mjs', ...args], { cwd: root, timeout: 600_000 })
   if (refusal) return assert.rejects(command, { stderr: refusal })
   return (await command).stdout.trim()
 }
