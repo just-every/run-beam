@@ -5,10 +5,10 @@ import type { Bindings } from '../../auth.server'
 import { BeamError, insist } from '../core'
 import { beamImportDoor, importNamespace } from './door'
 
-export async function operatorCall(env: Bindings, request: Request, action: string, body: unknown): Promise<any> {
+export async function operatorCall(env: Bindings, request: Request, action: string, body: unknown, source = importNamespace): Promise<any> {
   const headers = new Headers(request.headers)
   headers.set('Content-Type', 'application/json')
-  headers.set('X-Import-Source', importNamespace)
+  headers.set('X-Import-Source', source)
   headers.delete('Content-Length')
   const response = await beamImportDoor(new Request(new URL(`/api/operator/import/${action}`, env.AUTH_ORIGIN), {
     method: 'POST', headers, body: JSON.stringify(body),

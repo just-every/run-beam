@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "600103dc1bdf7b223ba387d03129ef2cc493a583e3590bb9c47815c9b52632fb",
+      "sha256": "bc2fb7d4b6fadb23a788156d0ef60d2fb49eb3d0cfd9a288a65008b8102df9f7",
       "executable": false
     },
     "DEMO.md": {
@@ -419,7 +419,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "6a00cd080845bc8253a84c515fd46a68882048bdaff6aa85c8870d4f390d3641",
+      "sha256": "02708967a365ccd72620b91525ec83741c1d878c7ea2b1264ef5cc7b2b03f5f1",
       "executable": false
     },
     "docs/people.md": {
@@ -1251,7 +1251,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "9c53d954854fe20a697b2bca890534740e1c8816ed1c62470e6bec5d68d7b308",
+      "sha256": "afd0b41f5726a1be745fb50c255d7c8dcd2ba44b262623cb3588f5a655e834d3",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -2699,15 +2699,19 @@
       "executable": false
     },
     "src/beam/movein/browser.ts": {
-      "sha256": "ce58c2470f0988fc472417acee162a0a1762166e0fccd6f0ae18eddc980e74ae",
+      "sha256": "c7e2005ee1fed15f66954d251406b0bf771d1e21d8ba0c4aba686c538f559962",
       "executable": false
     },
     "src/beam/movein/client.ts": {
-      "sha256": "4c46f7dd76a1f9551fe887760820d78f8556a1c6bbe2ef00c447248569465d54",
+      "sha256": "d86e4dd9ecdf6a270b9e077ef03155ef5a4be1e62e66dd291a507d2d922d5765",
       "executable": false
     },
     "src/beam/movein/door.ts": {
-      "sha256": "0694e741916560dcf79b8a0cb2cc3e5831107cf2e629eb83e90591468c256d66",
+      "sha256": "429a1ceebcc710f5ab3ce936aba5fb5d34084ff1fac8d29b99ce8d43447b4475",
+      "executable": false
+    },
+    "src/beam/movein/identity.ts": {
+      "sha256": "9fff66f3542fc8d473c653aef114a3b29533a038297b7710eaad3662dacdce95",
       "executable": false
     },
     "src/beam/movein/legacy.ts": {
@@ -2719,19 +2723,23 @@
       "executable": false
     },
     "src/beam/movein/source.ts": {
-      "sha256": "9864e7654ecf1fd1daffa101a9296981d9e654a768bbd519597da19c02c09e1e",
+      "sha256": "d1aa26c005f2bbd1e32bbf4ddb7cfcbb6984648aeec800c21bdba940899d1942",
       "executable": false
     },
     "src/beam/movein/tables.ts": {
-      "sha256": "4d18e103a926085902ec36852852b075a49ce39d6ebef3e0374ccf5916b7decf",
+      "sha256": "ada9575248098b7a820ce153d84a89dcf318f66c7884cc345e73a5dcc9165754",
       "executable": false
     },
     "src/beam/movein/talentlms.ts": {
-      "sha256": "50a2142dfda31b3aee217f5a50f9a428fba99b2df4b6d96488d2be55c55a73db",
+      "sha256": "941f0cdecb368528dc12152a48ee99863808a0897059e3ef157914feeba0f75a",
       "executable": false
     },
     "src/beam/movein/target.ts": {
       "sha256": "afc0acce2c370f7af129aef89409cb67dfed0cc432bffb6d634898f37e17e43d",
+      "executable": false
+    },
+    "src/beam/movein/trainual.ts": {
+      "sha256": "6cbe1f9bb604af78931c3aa7f16d49efef59d1788830837e09d4805524fc03fa",
       "executable": false
     },
     "src/beam/moves.ts": {
@@ -3283,7 +3291,7 @@
       "executable": false
     },
     "src/beam/ui/movein.ts": {
-      "sha256": "a06af088e9e3e2c3a27e130100935d5d32d6854db9adc355fc832efe651755ec",
+      "sha256": "32fc8f34fd31b746b316ee41105f30064df090744b2c53e7ca5411a14fc9a751",
       "executable": false
     },
     "src/beam/ui/notifications.ts": {
@@ -5763,7 +5771,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "3a8a0e6f5a8ac9ec1e27f114096a262452498c33350889c615257c9a1007b1dc",
+      "sha256": "f2e768292d808998d100bb448051c5d172bb70030847a13a77d1ca9fc41e6ac5",
       "executable": false
     },
     "tests/beam/access-browser.mjs": {
@@ -5854,8 +5862,12 @@
       "sha256": "44f4762ee23146dcd8820800ebd6185d2ee4e8490ab303cdd31613c6dc58e9f7",
       "executable": false
     },
+    "tests/beam/fixtures/trainual-content-by-user.csv": {
+      "sha256": "5c15199d6dbda8b113630376178dd075c7b0ffbc3bf56ae5216e830cbab121d4",
+      "executable": false
+    },
     "tests/beam/flows.mjs": {
-      "sha256": "887e146e501cd3d8c1c6544e062f00a415cf47b9ab0d31883b0c75a561d8eea9",
+      "sha256": "ceedbc369ffbbdacf67a4a8d4cdbd68349e689db45e3f384107c75e57ac19d9a",
       "executable": false
     },
     "tests/beam/form-result.mjs": {
@@ -6304,6 +6316,10 @@
     },
     "tests/beam/source-pdf-fixtures.mjs": {
       "sha256": "89eaae7ae47ccd1b129deeff745ffe3a4ebcb75bc8735d1869c5c84503d92597",
+      "executable": false
+    },
+    "tests/beam/trainual-import.mjs": {
+      "sha256": "14ddecfd46c6866cb37bc77553a2ade45efa23be06e4f3907656666c0e2baca2",
       "executable": false
     },
     "tests/beam/tutor-adversarial.mjs": {
