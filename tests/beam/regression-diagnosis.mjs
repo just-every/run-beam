@@ -7,6 +7,104 @@ import { file } from './harness.mjs'
 export async function diagnosisCheck() {
  const f = await fixture()
  try { await diagnosis(f) } finally { await f.h.close() }
+ const quiz = await fixture({ clock: Date.parse('2030-01-30T20:00:00Z') })
+ try { await diagnosisQuizEvidence(quiz) } finally { await quiz.h.close() }
+}
+
+async function diagnosisQuizEvidence({ api, h, ids, cookies, course, publish, nextRevision, request }) {
+ await api('owner', 'business.configure', { name: 'Packing operations', timezone: 'America/Chicago' })
+ const c = await course('Dock check procedure')
+ const edit = async (action, fields) => api('author', action, {
+  course: c.id, draftVersion: (await api('author', `courses/${c.id}`)).draftVersion, ...fields,
+ })
+ await edit('course.question', { prompt: 'Check the dock light?', choices: 'Check\nSkip', correct: '1' })
+ await edit('course.question', { kind: 'text', prompt: 'Describe the dock check.', points: 3 })
+ await edit('course.assessment', { passPercent: 100, maxAttempts: 4, assessor: ids.assessor })
+ await publish(await nextRevision(c))
+
+ const members = [], sessions = []
+ for (let i = 0; i < 5; i++) {
+  const email = `dock-operator-${i}@example.test`
+  const { id } = await api('owner', 'person.invite', { email, name: `Dock operator ${i}`, roles: ['learner'] })
+  members.push(id)
+  sessions.push(await h.signIn(email, { requested: true }))
+  await api('owner', 'person.directory', { member: id, employeeId: `DOCK-${i}`, jobRole: 'Dock operator' })
+ }
+ await api('owner', 'team.members', { team: ids.team, members })
+ const assign = async i => {
+  const cookie = sessions[i]
+  const [assignment] = (await api('manager', 'assignment.create', { course: c.id, learners: [members[i]], dueDate: '2030-04-01' })).created
+  const view = await h.api(`assignments/${assignment}`, cookie)
+  for (const lesson of view.lessons) await h.api('lesson.complete', cookie, { assignment, lesson: lesson.id })
+  const written = view.quiz.questions.find(q => q.kind === 'text').id
+  const choice = view.quiz.questions.find(q => q.kind !== 'text').id
+  return async () => {
+   const pending = await h.api('quiz.submit', cookie, { assignment, [`q_${choice}`]: ['1'], [`q_${written}`]: 'PRIVATE DOCK QUIZ ANSWER' })
+   return { id: pending.id, grade: points => api('assessor', 'quiz.grade', { attempt: pending.id, [`points_${written}`]: points, note: 'Reviewed dock-check response.' }) }
+  }
+ }
+ const old = await (await assign(4))()
+ await old.grade(3)
+ const revision = await nextRevision(c)
+ await publish(revision)
+ const submit = await Promise.all([0, 1, 2, 3].map(assign))
+ await (await submit[0]()).grade(0)
+ const first = await submit[1]()
+ await first.grade(3)
+ await h.setClock(Date.parse('2030-02-01T05:59:59Z'))
+ const retry = await submit[0]()
+ await retry.grade(2)
+ const second = await submit[2]()
+ await second.grade(1)
+ const pending = await submit[3]()
+ // Midnight in Chicago is 06:00 UTC. Neither a submission nor a grading at that instant is prior evidence.
+ await h.setClock(Date.parse('2030-02-01T06:00:00Z'))
+ await pending.grade(3)
+ const late = await submit[0]()
+ await late.grade(3)
+
+ const importWindow = async (day, jobRole = 'Dock operator') => (await api('manager', 'outcome.import', {
+  purpose: 'diagnosis', course: c.id, jobRole, metric: 'Dock errors', unit: 'errors', from: day, to: day,
+  csv: 'Employee ID,Date,Value\n' + members.map((_, i) => `DOCK-${i},${day},2`).join('\n'),
+ })).id
+ const read = id => api('reviewer', `diagnosis-imports/${id}`)
+ const quizValues = ({ quizEvidence: q }) => [q.signal, q.learners, q.meanPercent]
+ const page = async id => {
+  const response = await h.raw(`/app/diagnoses?import=${id}`, { cookie: cookies.reviewer })
+  assert.equal(response.status, 200)
+  return response.text()
+ }
+ const earlier = await importWindow('2030-01-31')
+ assert.deepEqual(quizValues(await read(earlier)), ['privacy_bound', null, null], 'two scores in a larger cohort are still private')
+ await h.setClock(Date.parse('2030-02-01T06:01:00Z'))
+ const incident = await importWindow('2030-02-01')
+ const comparison = await read(incident)
+ assert.equal(comparison.basis.revision, revision)
+ assert.deepEqual(quizValues(comparison), ['available', 3, 50], 'each learner contributes their latest finalized score before the window')
+ assert.ok(comparison.attemptEvidence.citations.some(a => a.id === retry.id))
+ assert.ok(!comparison.attemptEvidence.citations.some(a => a.id === old.id || a.id === late.id))
+ assert.ok(!JSON.stringify(comparison).includes('PRIVATE DOCK QUIZ ANSWER'))
+ const html = await page(incident)
+ assert.match(html, /50%/)
+ assert.ok(html.includes(comparison.procedure[0].body) && html.includes(comparison.records[0].id))
+
+ const { token } = await api('manager', 'agent.issue', { expiresInSeconds: 900 })
+ const agentRead = async id => {
+  const result = await request(`/api/beam/diagnosis-imports/${id}`, { token })
+  assert.equal(result.status, 200)
+  return result.data
+ }
+ assert.deepEqual(quizValues(await agentRead(incident)), quizValues(comparison))
+ assert.deepEqual(quizValues(await agentRead(earlier)), ['privacy_bound', null, null])
+
+ // A second window changes only two people's scores. Publishing both means would expose their combined change.
+ await h.setClock(Date.parse('2030-02-01T06:02:00Z'))
+ const nearby = await importWindow('2030-02-02')
+ assert.deepEqual(quizValues(await read(nearby)), ['privacy_bound', null, null])
+ for (const member of members.slice(0, 2)) await api('owner', 'person.directory', { member, jobRole: 'Small dock cohort' })
+ const small = await importWindow('2030-02-01', 'Small dock cohort')
+ assert.deepEqual(quizValues(await read(small)), ['privacy_bound', null, null])
+ assert.doesNotMatch(await page(small), /(?:50|62\.5)%/)
 }
 async function diagnosis({ api, h, ids, cookies, course, publish }) {
  const c = await course('Cold-chain label procedure'), members = [], sessions = []

@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "600103dc1bdf7b223ba387d03129ef2cc493a583e3590bb9c47815c9b52632fb",
+      "sha256": "16f51a14a7e99f63f6a3675e6ccb3ac2a4c8035ee490e4ad69bf9cfdd3fc2bc3",
       "executable": false
     },
     "DEMO.md": {
@@ -2423,7 +2423,7 @@
       "executable": false
     },
     "src/beam/diagnosis-comparison.ts": {
-      "sha256": "59fd80b6dfe7fe5b53ba5f3dc70ccf53a5903907bbfc49ee463d31b8668d9d02",
+      "sha256": "c18f7607436f166391e0b5489ecf7d7d87c12cd3bdad6c1f6d115a7f0432871b",
       "executable": false
     },
     "src/beam/diagnosis-evidence.ts": {
@@ -3151,7 +3151,7 @@
       "executable": false
     },
     "src/beam/ui/diagnoses.ts": {
-      "sha256": "4b75485bb6b58378067481f85cd0891776ddaae1dfa927d905f6878678ff3dce",
+      "sha256": "78036025ef7238baa6f5fa8b62a7301975d4155f44e92158a88a5ccd6031459a",
       "executable": false
     },
     "src/beam/ui/directory.ts": {
@@ -6087,7 +6087,7 @@
       "executable": false
     },
     "tests/beam/regression-diagnosis.mjs": {
-      "sha256": "576983f78e62c94978d30022010450b20d0d943e3e2c3ec29ac9320b82176366",
+      "sha256": "f5f1552bcc7de55bce17761694aa765231a78bfa5a22635c79fe79fed1fd8ad1",
       "executable": false
     },
     "tests/beam/regression-directory.mjs": {
