@@ -35,6 +35,11 @@ receipt and acceptance times, LRS storage time and any recorded failure. Origina
 JSON is preserved without adding an authority. These records are not an
 authorization database and cannot sign anyone in.
 
+Paid-work confirmations in `beam_recovery_windows` keep their assignment, team,
+start and end instants, time zone, confirming manager and confirmation time.
+Approved bookings use `beam_session_registrations`. To restore these records
+in Beam, use the installation archive from `rer export` with `rer import`.
+
 `files` lists each source version and evidence attachment with its stable record
 ID, original filename, media type, byte size, SHA-256 and `href`. Download each
 href using the same signed-in owner session; bytes are verified against the

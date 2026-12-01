@@ -438,9 +438,17 @@ Prepare overdue work with `agent.propose`, `kind: process_change`, and
 `payload: { recovery: { assignment, team, substitute, expiresOn } }`.
 Only the owner or a current direct manager approves the exact proposal. Approval
 grants existing temporary coverage and runs that assignment's existing controlled
-escalation. It retains original dates and assessment evidence. A full calendar or
-unknown return date remains visible for the substitute to resolve during paid
-work. No automatic slot, exception, completion or backdated evidence is created.
+escalation. It retains original dates and assessment evidence. When the learner
+is available, the current manager or cover confirms paid time in **Agent work**
+or posts `recovery.window` with `assignment`, `team`, `startDate`, `startTime`,
+`endDate`, `endTime` and `timezone`. Use `agent.propose` with
+`kind: process_change` and `payload: { recovery: { window } }`, where `window`
+is the confirmation id. Beam selects the earliest available future session led
+by the assignment revision’s named assessor with all meetings inside the window.
+The current manager or cover approves the exact proposal in Agent work. The
+seat and approval commit together. If the seat is taken or the session changes,
+prepare a fresh proposal for an available session. The learner’s Sessions agenda shows the booking and the original
+due date and assessment evidence stay intact.
 
 ## Frontline web credentials (ORG-011, partial)
 

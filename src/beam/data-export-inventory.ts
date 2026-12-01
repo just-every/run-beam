@@ -95,6 +95,7 @@ export const LEARNING_INVENTORY = {
   beam_sessions: 'id, course_id, title, format, location, join_url, instructor_id, materials, timezone, start_date, start_time, minutes, repeat, meetings, sequence, state, cancel_reason, created_by, created_at, updated_at, capacity, registration_closes_at, waitlist_policy, waitlist_order, offer_hours',
   beam_session_meetings: 'session_id, position, local_date, starts_at, ends_at',
   beam_session_registrations: 'id, session_id, course_id, learner_id, assignment_id, state, registered_at, ended_at, end_reason',
+  beam_recovery_windows: 'id, assignment_id, team_id, starts_at, ends_at, timezone, confirmed_by, confirmed_at',
   beam_attendance: 'id, session_id, registration_id, learner_id, assignment_id, status, minutes, decision, note, attachment_id, recorded_by, recorded_at, amends_id, amend_reason, superseded_at',
   beam_units: 'id, name, created_by, created_at',
   beam_team_managers: 'id, team_id, member_id, kind, reason, expires_at, granted_by, granted_at, revoked_by, revoked_at',

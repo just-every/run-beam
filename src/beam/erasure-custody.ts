@@ -40,6 +40,7 @@ add('personal', {
   notification_events: `completion_id IN (${completions})`, renewal_notices: 'learner_id=?1 OR recipient_id=?1',
   renewal_cycles: `completion_id IN (${completions}) OR assignment_id IN (${assignments})`, credit_renewal_cycles: 'member_id=?1',
   recovery_delivery: `message IN (SELECT id FROM beam_escalation_messages WHERE recipient_id=?1 OR assignment_id IN (${assignments}))`,
+  recovery_windows: `confirmed_by=?1 OR assignment_id IN (${assignments})`,
   reminder_messages: `learner_id=?1 OR assignment_id IN (${assignments})`, escalation_messages: `recipient_id=?1 OR assignment_id IN (${assignments})`,
   escalation_resolutions: `assignment_id IN (${assignments})`, upkeep_messages: 'recipient_id=?1',
   announcement_replies: 'learner_id=?1', announcement_recipients: 'learner_id=?1',

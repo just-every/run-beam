@@ -18,12 +18,60 @@ import { zonedInstant } from './time'
 export const FIRST = '(SELECT MIN(starts_at) FROM beam_session_meetings m WHERE m.session_id = s.id)'
 export const POLICIES = ['offer', 'assign'] as const
 export const ORDERS = ['joined', 'due'] as const
-/** True while the session bound as ?1 has a free seat (no capacity means unlimited). */
-const SEAT_FREE = `(SELECT s.capacity IS NULL OR s.capacity > (SELECT COUNT(*) FROM beam_session_registrations r WHERE r.session_id = s.id AND r.state = 'registered')
-  + (SELECT COUNT(*) FROM beam_session_waitlist w WHERE w.session_id = s.id AND w.state = 'offered') FROM beam_sessions s WHERE s.id = ?1)`
+/** Registered learners and held offers occupy seats. A null capacity means unlimited. */
+const freeCapacity = (session: string, at?: string) => `(${session}.capacity IS NULL OR ${session}.capacity >
+  (SELECT COUNT(*) FROM beam_session_registrations r WHERE r.session_id = ${session}.id AND r.state = 'registered')
+  + (SELECT COUNT(*) FROM beam_session_waitlist q WHERE q.session_id = ${session}.id AND q.state = 'offered'${at ? ` AND q.offer_expires_at > ${at}` : ''}))`
+const SEAT_FREE = `(SELECT ${freeCapacity('s')} FROM beam_sessions s WHERE s.id = ?1)`
 
 const event = (env: Bindings, session: string, learner: string, kind: string, detail: unknown = {}, when = '1', ...params: unknown[]) =>
   stmt(env, `INSERT INTO beam_session_events (id, session_id, learner_id, at, kind, detail) SELECT ?, ?, ?, ?, ?, ? WHERE ${when}`, newId(), session, learner, now(), kind, JSON.stringify(detail), ...params)
+
+export interface RecoverySession {
+  id: string
+  title: string
+  timezone: string
+  sequence: number
+  startsAt: number
+  endsAt: number
+  meetings: number
+  format: string
+  location: string
+  schedule: { startsAt: number; endsAt: number }[]
+}
+
+/** Join eligible paid windows to bookable native sessions. These checks also run inside the approval write. */
+export function recoverySessionQuery(windows: string) {
+  return `SELECT s.id, s.title, s.timezone, s.sequence, s.meetings, s.format, s.location,
+      MIN(d.starts_at) AS startsAt, MAX(d.ends_at) AS endsAt,
+      json_group_array(json_object('startsAt', d.starts_at, 'endsAt', d.ends_at) ORDER BY d.position) AS scheduleJson,
+      w.assignment, w.learner, w.course, w.dueAt
+    FROM (${windows}) w
+    JOIN beam_sessions s ON s.course_id = w.course AND s.instructor_id = w.assessor
+    JOIN beam_session_meetings d ON d.session_id = s.id
+    WHERE s.state = 'scheduled' AND (s.registration_closes_at IS NULL OR s.registration_closes_at > w.at)
+      AND ${freeCapacity('s', 'w.at')}
+      AND NOT EXISTS (SELECT 1 FROM beam_session_waitlist q JOIN beam_assignments a ON a.id = q.assignment_id
+        WHERE q.session_id = s.id AND ((q.state = 'waiting' AND (q.learner_id = w.learner OR (s.capacity IS NOT NULL AND a.status = 'open')))
+          OR (q.learner_id = w.learner AND q.state = 'offered' AND q.offer_expires_at > w.at)))
+    GROUP BY w.assignment, s.id
+    HAVING MIN(d.starts_at) > w.at AND MIN(d.starts_at) >= w.startsAt AND MAX(d.ends_at) <= w.endsAt`
+}
+
+/** Reserve the reviewed seat without changing an existing booking or joining a waitlist. */
+export function recoverySeat(env: Bindings, { sql, params }: { sql: string; params: unknown[] }, session: RecoverySession,
+  learner: string, proposal: string, at: number) {
+  const registration = newId()
+  const created = `EXISTS (SELECT 1 FROM beam_session_registrations WHERE id = '${registration}')`
+  return { registration, created, statements: [
+    stmt(env, `INSERT INTO beam_session_registrations (id, session_id, course_id, learner_id, assignment_id, state, registered_at)
+      SELECT ?, s.id, s.course, s.learner, s.assignment, 'registered', ? FROM (${sql}) s
+      WHERE s.id = ? AND s.sequence = ? AND s.startsAt = ? AND s.endsAt = ? AND s.learner = ?
+        AND EXISTS (SELECT 1 FROM beam_agent_proposals p WHERE p.id = ? AND p.state = 'waiting' AND p.withdrawn_at IS NULL)`,
+    registration, at, ...params, session.id, session.sequence, session.startsAt, session.endsAt, learner, proposal),
+    event(env, session.id, learner, 'registered', { proposal }, created),
+  ] }
+}
 
 /** Seat settings: capacity (blank for unlimited), an optional registration deadline in the session's zone that is not
  * after its first meeting, what happens when a seat opens, how long an offer lasts and the waitlist order. */
