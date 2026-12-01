@@ -22,8 +22,10 @@ export async function automationControlsCard(env: Bindings, actor: Actor, zone: 
   return h`${card('Assignment reminders', h`<p>Due-soon reminders start three calendar days before the deadline. Overdue reminders start the next calendar day. Beam sends between 9 a.m. and 5 p.m. in the learner’s time zone and respects the automation policy below.</p>
 ${form('assignment-reminders.policy', '/app/automation', [hidden('version', policy.version), checks('Reminder email', 'enabled', [{ value: 'on', label: 'Enable due-soon and overdue email' }], policy.enabled ? ['on'] : []), field('Estimated cost per email (USD cents)', 'costCents', { type: 'number', value: policy.cost_cents })], 'Save reminder settings')}
 ${rows(reminders.map(reminder => ({
-    title: `${reminder.title} · ${reminder.kind === 'due_soon' ? 'Due soon' : 'Overdue'}`,
-    meta: h`${REMINDER_STATE[reminder.state]} · ${when(reminder.queued_at, zone)}${reminder.state === 'pending' && reminder.outcome ? h` · ${reminder.outcome.replaceAll('_', ' ')}` : ''}
+    title: `${reminder.learner_name} · ${reminder.title} · ${reminder.kind === 'due_soon' ? 'Due soon' : 'Overdue'}`,
+    meta: h`${REMINDER_STATE[reminder.state]} · Deadline ${when(reminder.due_at, reminder.zone)}
+${reminder.state === 'uncertain' ? h`<p>Check the provider’s records for this message before contacting the learner.</p>` : ''}
+${['pending', 'rejected'].includes(reminder.state) && reminder.failure ? h`<p>${reminder.failure}</p>` : ''}
 ${policy.enabled && ['pending', 'rejected'].includes(reminder.state) ? form('assignment-reminders.replay', '/app/automation', [hidden('reminder', reminder.id)], 'Replay reminder', { secondary: true }) : ''}`,
   })))}`, { id: 'assignment-reminders' })}
 ${card('Automation policy', h`<p>Policy version ${p.version}. Each reserved attempt counts as one action. Paid provider work also reserves its configured USD estimate before the call. Quiet hours use ${zone}, start inclusive and end exclusive; equal hours disable them. Held work waits for explicit replay or synchronization.</p>

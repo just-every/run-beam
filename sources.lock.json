@@ -359,7 +359,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "378524d556cadb7ab2e4739e2f12051f8ba2c6193d0b6293d4f6d11795a25ee7",
+      "sha256": "3d62f5124fb1e207df8128b5dabd7f6d493ee6ee42537bc56aceaed772581f55",
       "executable": false
     },
     "DEMO.md": {
@@ -2299,7 +2299,7 @@
       "executable": false
     },
     "src/beam/assignment-reminder-mail.ts": {
-      "sha256": "23bb422291ad3ae8d17d6d3913de9ad7647d09159f11b79a3cbd6462af6e4115",
+      "sha256": "d60fea32f9f34007d8a7cfdf2248d8173f965a320244153fd1dead85567b461e",
       "executable": false
     },
     "src/beam/assignment-reminders.ts": {
@@ -2331,7 +2331,7 @@
       "executable": false
     },
     "src/beam/automation-execution.ts": {
-      "sha256": "5626df37f83aba402bd9e519082c283151571eff2f343844303778acb0204b33",
+      "sha256": "5acc293140d3f5a17880387a8def40398c682647a254f5ea9d581ecf3120cad2",
       "executable": false
     },
     "src/beam/automation-policy.ts": {
@@ -3119,7 +3119,7 @@
       "executable": false
     },
     "src/beam/ui/automation-controls.ts": {
-      "sha256": "07f37d699a2fea3d632b19a44f66a91eaefcaca8fd9b32e61214e10c95a019ea",
+      "sha256": "59520561c253b1b40e409e0b0d99b7e104697591e256a8d1d333bd0875fbdcb2",
       "executable": false
     },
     "src/beam/ui/automation.ts": {
@@ -5871,7 +5871,7 @@
       "executable": false
     },
     "tests/beam/harness.mjs": {
-      "sha256": "5f5d200188803acb77a439f5c3aa74f1881d1f3214acbf08cd09a70e179eab8d",
+      "sha256": "fe2676f548dd77100064183b54ee9b794e0ec9a31c9d10d1962ba0e3986d1945",
       "executable": false
     },
     "tests/beam/import-flows.mjs": {
@@ -6047,11 +6047,11 @@
       "executable": false
     },
     "tests/beam/regression-archive.mjs": {
-      "sha256": "96c78d6fde6288515f69ff00f00c4cd0164d74f3e1ae8d6e661d7affd7b2f816",
+      "sha256": "ea4e7a3563b5f443286b308a2cd561e94f3a19049f4143c110c3cfc78ff8c950",
       "executable": false
     },
     "tests/beam/regression-assignment-reminders.mjs": {
-      "sha256": "3f4a0f434533eb49466493367ce8884e559512e20ca66a7f83965d3266ccb70e",
+      "sha256": "ac9f5e562e46bf30df712c495fa1555890be60dd44452c0796cb8070dc358758",
       "executable": false
     },
     "tests/beam/regression-attendance.mjs": {

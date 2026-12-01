@@ -217,6 +217,30 @@ export async function integrationArchiveCheck(f, expected) {
   } finally { await target.close(); await rm(directory, { recursive: true, force: true }) }
 }
 
+// NOTICE-001: restore every reminder field and disable provider submission until the owner authorizes it again.
+export async function assignmentReminderArchiveCheck(source, owner, clock) {
+  const scratch = await mkdtemp(join(tmpdir(), 'beam-assignment-reminder-archive-'))
+  try {
+    const archive = join(scratch, 'reminders.rer')
+    const before = await source.api('assignment-reminders', owner)
+    await exportArchive(await createPortability({ db: source.db, buckets: { files: source.files }, policy }), archive)
+    const target = await harness({ clock })
+    try {
+      await importArchive(await createPortability({ db: target.db, buckets: { files: target.files }, policy, migrations }), archive)
+      assert.equal((await target.raw('/auth/bootstrap', { body: { token: target.vars.SETUP_TOKEN, displayName: 'Owner' } })).status, 303)
+      const restoredOwner = await target.signIn('owner@example.test')
+      await target.raw('/setup', { cookie: restoredOwner, form: new URLSearchParams({ confirm: 'yes' }) })
+      const restored = await target.api('assignment-reminders', restoredOwner)
+      const byId = rows => rows.toSorted((a, b) => a.id.localeCompare(b.id))
+      assert.deepEqual(byId(restored.reminders), byId(before.reminders))
+      assert.deepEqual(restored.policy, { ...before.policy, enabled: 0, version: before.policy.version + 1 })
+      const attempted = target.edge.attempts.length
+      assert.equal((await target.scheduled('*/15 * * * *')).outcome, 'ok')
+      assert.equal(target.edge.attempts.length, attempted, 'existing reminders do not inherit send authority on restore')
+    } finally { await target.close() }
+  } finally { await rm(scratch, { recursive: true, force: true }) }
+}
+
 // AUTO-004: the real portability archive retains notices but never restores permission to send them.
 export async function renewalNoticeArchiveCheck(f, rule) {
   const scratch = await mkdtemp(join(tmpdir(), 'beam-renewal-archive-'))

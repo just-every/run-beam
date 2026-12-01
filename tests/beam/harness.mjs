@@ -31,13 +31,14 @@ export async function harness(options) {
   }
 
   /** Signs in through the ordinary emailed link (captured at the Resend edge). */
-  async function signIn(email, { requested = false } = {}) {
+  async function signIn(email, { requested = false, returnTo } = {}) {
     const sent = mails.length
-    if (!requested) assert.equal((await raw('/auth/magic-link', { body: { email, returnTo: '/app' } })).status, 202)
+    if (!requested) assert.equal((await raw('/auth/magic-link', { body: { email, returnTo: returnTo ?? '/app' } })).status, 202)
     const link = linkFor(email)
     assert.ok(link && (requested || mails.length > sent), `no sign-in message for ${email}`)
     const confirmed = await raw('/auth/confirm', { body: { token: link.searchParams.get('token') } })
     assert.equal(confirmed.status, 303, 'ordinary link confirmation')
+    if (returnTo) assert.equal(new URL(confirmed.headers.get('location'), origin).pathname, returnTo)
     return confirmed.headers.getSetCookie().map(line => line.split(';')[0]).join('; ')
   }
 

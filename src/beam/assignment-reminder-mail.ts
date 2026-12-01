@@ -4,7 +4,7 @@ import { createD1DevelopmentOutbox } from '../modules/mail/src/development/index
 import { requireOwner, type Actor } from './actor'
 import { ASSIGNMENT_REMINDER_RULE, queueAssignmentReminders, REMINDER_ELIGIBLE, REMINDER_SOURCE, reminderStartsAt, suppressObsoleteReminders } from './assignment-reminders'
 import { controlledExecution } from './automation-execution'
-import { all, insist, now, one, stmt } from './core'
+import { all, insist, now, one, sha256Hex, stmt } from './core'
 import type { Input } from './input'
 import { languagePreference } from './language'
 import { message } from './messages'
@@ -67,11 +67,13 @@ async function deliver(env: Bindings, config: Policy, item: Pending, manual: boo
   const open = message(language, 'Open assignment')
   const local = env.AUTH_LOCAL === 'true' || env.RER_DEMO === '1'
   const externalSpendCents = local ? 0 : config.cost_cents
+  // Bind an approval to the current work address without retaining it in audit input.
+  const recipientDigest = await sha256Hex(new TextEncoder().encode(`${item.id}\0${item.email}`))
   return controlledExecution(env, {
     kind: 'notification', rule: ASSIGNMENT_REMINDER_RULE, event: item.id, learner: item.learner,
     authority: config.updated_by!, unit: null, manual,
     input: { assignment: item.assignment_id, revision: item.revision, kind: item.kind, dueAt: item.due_at,
-      zone: item.zone, deliveryPolicyVersion: config.version, externalSpendCents },
+      zone: item.zone, language, recipientDigest, deliveryPolicyVersion: config.version, externalSpendCents },
   }, async artifact => {
     const sender = operatorMail(env)
     const from = env.MAIL_FROM || (local ? 'Beam <training@localhost.invalid>' : undefined)
@@ -108,8 +110,8 @@ async function deliver(env: Bindings, config: Policy, item: Pending, manual: boo
       // Validation fails before transport. An unclear provider outcome cannot be replayed safely.
       if (error instanceof Error && error.name === 'MailValidationError') state = 'rejected'
     }
-    await stmt(env, "UPDATE beam_assignment_reminders SET state=?,provider_message_id=? WHERE id=? AND state='sending'",
-      state, receipt, item.id).run()
+    await stmt(env, `UPDATE beam_assignment_reminders SET state=?,provider_message_id=?
+      WHERE id=? AND started_at=? AND state IN ('sending','uncertain')`, state, receipt, item.id, at).run()
     insist(state === 'accepted' || state === 'development', `mail_${state}`, 502)
     return `mail_${state}`
   })
@@ -117,14 +119,17 @@ async function deliver(env: Bindings, config: Policy, item: Pending, manual: boo
 
 export async function runAssignmentReminders(env: Bindings) {
   await queueAssignmentReminders(env)
-  await stmt(env, "UPDATE beam_assignment_reminders SET state='uncertain' WHERE state='sending' AND started_at<=?",
-    now() - SEND_LEASE_MS).run()
+  await stmt(env, `UPDATE beam_assignment_reminders AS n SET state='uncertain'
+    WHERE n.state IN ('pending','rejected','sending') AND EXISTS(
+      SELECT 1 FROM beam_automation_executions x WHERE x.kind='notification' AND x.rule_id=? AND x.event_key=n.id
+        AND x.state='running' AND (CASE WHEN n.state='sending' THEN n.started_at ELSE x.updated_at END)<=?)`,
+  ASSIGNMENT_REMINDER_RULE, now() - SEND_LEASE_MS).run()
   const config = await policy(env)
   if (!config?.enabled || !config.updated_by) return
   const at = now()
   const pending = await all<Pending>(env, `${PENDING} AND n.state='pending' AND NOT EXISTS(
     SELECT 1 FROM beam_automation_executions x WHERE x.kind='notification' AND x.rule_id=?2 AND x.event_key=n.id)
-    ORDER BY n.queued_at,n.id`, at, ASSIGNMENT_REMINDER_RULE)
+    ORDER BY n.kind,n.due_at,n.queued_at,n.id`, at, ASSIGNMENT_REMINDER_RULE)
   for (const item of pending.filter(row => canSendNow(at, row)).slice(0, 25)) await deliver(env, config, item, false)
 }
 
@@ -144,8 +149,10 @@ export async function replayAssignmentReminder(env: Bindings, actor: Actor, inpu
 export async function assignmentReminderView(env: Bindings, actor: Actor) {
   requireHumanOwner(actor)
   const reminders = await all<{ id: string; assignment_id: string; kind: string; due_at: number; queued_at: number;
-    state: string; title: string; outcome: string | null }>(env, `SELECT n.*,r.title,x.outcome
+    state: string; title: string; learner_name: string; zone: string; outcome: string | null; failure: string | null }>(env,
+    `SELECT n.*,r.title,m.name AS learner_name,COALESCE(m.time_zone,a.timezone) AS zone,x.outcome,x.failure
     FROM beam_assignment_reminders n JOIN beam_assignments a ON a.id=n.assignment_id
+    JOIN beam_members m ON m.id=a.learner_id
     JOIN beam_course_revisions r ON r.id=a.course_revision_id
     LEFT JOIN beam_automation_executions x ON x.kind='notification' AND x.rule_id=? AND x.event_key=n.id
     ORDER BY n.queued_at DESC,n.rowid DESC LIMIT 100`, ASSIGNMENT_REMINDER_RULE)

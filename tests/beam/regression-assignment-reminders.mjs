@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { fixture } from './regression-fixture.mjs'
+import { assignmentReminderArchiveCheck } from './regression-archive.mjs'
 
 export async function assignmentReminderCheck() {
   const clock = (day, hour, minute = 0) => Date.UTC(2030, 2, day, hour, minute)
@@ -50,7 +51,8 @@ export async function assignmentReminderCheck() {
     assert.ok(notices()[0].html.includes(`href="${link}"`))
     const signedOut = await h.raw(link)
     assert.equal(new URL(signedOut.headers.get('location')).searchParams.get('returnTo'), path)
-    const learnerPage = await h.raw(link, { cookie: cookies.learner })
+    const signedIn = await h.signIn('learner@example.test', { returnTo: path })
+    const learnerPage = await h.raw(link, { cookie: signedIn })
     assert.equal(learnerPage.status, 200)
     assert.match(await learnerPage.text(), /Open work/)
     assert.equal((await h.raw(link, { cookie: cookies.assessor })).status, 404)
@@ -74,27 +76,46 @@ export async function assignmentReminderCheck() {
     assert.equal((await executions()).outcome, 'approval_required')
     assert.equal(attempted().length, 1)
     await api('owner', 'automation.approve', { execution: (await executions()).id, version: (await controls()).policy.version })
+    await api('owner', 'person.directory', { member: ids.learner, email: 'learner-new@example.test' })
+    const replay = () => api('owner', 'assignment-reminders.replay', { reminder: overdue.id })
+    assert.equal((await replay()).outcome, 'approval_required')
+    assert.equal(attempted().length, 1, 'approval cannot carry over to a changed work email')
+    await api('owner', 'automation.approve', { execution: (await executions()).id, version: (await controls()).policy.version })
     h.edge.refuse = true
-    await api('owner', 'assignment-reminders.replay', { reminder: overdue.id })
+    await replay()
     assert.equal((await queued(open))[1].state, 'rejected')
     assert.match((await executions()).failure, /^mail_rejected:/)
     h.edge.refuse = false
     await tick()
     assert.equal(attempted().length, 2, 'the scheduler does not retry a provider rejection')
-    const replayed = await api('owner', 'assignment-reminders.replay', { reminder: overdue.id })
+    await api('owner', 'person.directory', { member: ids.learner, email: 'learner@example.test' })
+    assert.equal((await replay()).outcome, 'approval_required')
+    assert.equal(attempted().length, 2, 'a rejected attempt cannot carry approval over either')
+    await api('owner', 'automation.approve', { execution: (await executions()).id, version: (await controls()).policy.version })
+    const replayed = await replay()
     assert.equal(replayed.outcome, 'mail_accepted')
     await tick()
     assert.equal(attempted().length, 3)
     assert.deepEqual(notices().map(mail => mail.subject), ['Training due soon', 'Training overdue'])
+    assert.deepEqual(notices()[1].to, ['learner@example.test'])
     assert.ok(notices()[1].html.includes(`href="${link}"`))
     const settingsPage = await h.raw('/app/automation', { cookie: cookies.owner })
     assert.match(await settingsPage.text(), /id="assignment-reminders".*action="\/app\/do\/assignment-reminders\.policy"/s)
     for (const assignment of [done, cancelled]) assert.equal((await queued(assignment)).length, 1)
 
-    const local = await assigned('Local work', '2030-03-16')
     await api('owner', 'automation.policy', {
       version: (await controls()).policy.version, kind: 'notification', rule: 'assignment-reminders', mode: 'automatic',
     })
+    await api('owner', 'automation.policy', {
+      version: (await controls()).policy.version, quietStart: 0, quietEnd: 0, dailyLimit: 100, dailySpendLimitCents: 0,
+    })
+    const overBudget = await assigned('Budget held work', '2030-03-16')
+    await tick()
+    assert.equal((await queued(overBudget))[0].outcome, 'spend_limited')
+    assert.equal(attempted().length, 3, 'the shared USD ceiling stops a positive-cost provider call')
+    await assignmentReminderArchiveCheck(h, cookies.owner, clock(13, 16))
+
+    const local = await assigned('Local work', '2030-03-16')
     h.vars.AUTH_LOCAL = 'true'
     delete h.vars.MAIL_FROM
     await h.setClock(clock(13, 16))
