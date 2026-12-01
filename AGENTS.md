@@ -107,8 +107,9 @@ Lander-Regenerate: node scripts/beam/agent-contract-docs.mjs write
 
 ## State compliance programs (LIB-002, partial)
 
-Programs (`/app/programs`) lets a human owner or reviewer approve CA, NY and IL
-templates against exact published course revisions. The reviewer confirms their
+Programs (`/app/programs`) lets the human owner or the named reviewer for all
+selected courses approve CA, NY and IL templates against exact published course
+revisions. The reviewer confirms their
 qualification and records the applicable language, addenda and evidence in a
 review note. Give each state its own set of directory location names and
 courses. Set California supervisor status in People. A non-supervisor promoted
@@ -119,12 +120,18 @@ directory date is present.
 
 The daily job checks the active roster and creates native assignments. On an
 applicability change, it withdraws only affected open program assignments and
-retains completions. Renewals open 30 days before expiry by default. Native
-training renews from its exact-edition completion, and an approved history
-credit for the selected course renews from the credited expiry. The owner can
-explicitly replay through Programs or `POST /api/beam/compliance.run`. Programs
-is also readable at `GET /api/beam/programs`. Licensed-provider receipt and
-measurement of the required seat time and interaction remain open.
+retains completions. Existing assignments for another edition of the same
+course appear in the owner's Programs page for review and cancellation. The
+ordinary renewal rules still run outside the applicable cohort. Existing
+program assignments keep their reviewed renewal interval. Renewals open 30 days
+before expiry by default, using the exact-edition native completion or
+approved history-credit expiry. Legacy credit applies only when the edition
+at approval can be determined from publication history. Owners set enrollment,
+renewal and withdrawal approval modes under Automation. Replacing a program
+preserves those modes. The owner can explicitly replay through Programs or
+`POST /api/beam/compliance.run`. Programs is also readable at
+`GET /api/beam/programs`. Licensed-provider receipt and measurement of the
+required seat time and interaction remain open.
 
 ## Agents operating Beam
 

@@ -17,18 +17,22 @@ import { manages, permits } from './scope'
 /** Only a human owner, or a learning administrator of the course's unit, decides credit. */
 async function approver(env: Bindings, actor: Actor, course: string) {
   insist(!actor.agent && !actor.viewAs, 'human_session_required', 403)
-  const row = await one(env, 'SELECT id, title, unit_id FROM beam_courses WHERE id = ?', course)
+  const row = await one(env, `SELECT c.unit_id,c.published_revision_id,r.revision_id AS program_revision
+    FROM beam_courses c LEFT JOIN beam_compliance_requirements r ON r.course_id=c.id
+      AND r.program_id IN (SELECT program_id FROM beam_compliance_active)
+    WHERE c.id=?`, course)
   insist(row, 'course_not_found', 404)
   insist(actor.owner || (row.unit_id && actor.adminUnits.includes(row.unit_id)), 'credit_approver_required', 403)
   return row
 }
 
-async function plan(env: Bindings, course: string, intervalDays: number) {
+async function plan(env: Bindings, course: string, intervalDays: number, revision: string | null) {
   const at = now(), zone = (await requireBusiness(env)).timezone
   const imported = (await all(env, "SELECT id, payload FROM beam_imported_history WHERE kind = 'completion'"))
     .map(row => ({ id: row.id as string, ...JSON.parse(row.payload) })).filter(row => row.mappedCourse === course && row.completedOn)
-  const credited = new Set((await liveCredits(env)).filter(row => row.course === course && row.expiresAt > at).map(row => row.member))
-  const current = new Set((await all(env, 'SELECT learner_id FROM beam_completions WHERE course_id = ? AND (expires_at IS NULL OR expires_at > ?)', course, at)).map(row => row.learner_id))
+  const credited = new Set((await liveCredits(env)).filter(row => row.course === course && (!revision || row.revision === revision) && row.expiresAt > at).map(row => row.member))
+  const current = new Set((await all(env, `SELECT learner_id FROM beam_completions WHERE course_id=?1
+    AND (expires_at IS NULL OR expires_at>?2) AND (?3 IS NULL OR course_revision_id=?3)`, course, at, revision)).map(row => row.learner_id))
   const names = new Map((await all(env, 'SELECT id, name FROM beam_members')).map(row => [row.id, row.name]))
   const latest = new Map<string, Row>()
   for (const row of imported) if (row.member && names.has(row.member) && (!latest.has(row.member) || row.completedOn > latest.get(row.member)!.completedOn)) latest.set(row.member, row)
@@ -48,21 +52,22 @@ const decision = (input: Input) => ({ course: input.text('course'), intervalDays
 
 export async function previewCredit(env: Bindings, actor: Actor, input: Input) {
   const { course, intervalDays } = decision(input)
-  await approver(env, actor, course)
-  return await plan(env, course, intervalDays)
+  const { program_revision, published_revision_id } = await approver(env, actor, course)
+  return { ...await plan(env, course, intervalDays, program_revision), revision: program_revision ?? published_revision_id }
 }
 
 export async function approveCredit(env: Bindings, actor: Actor, input: Input) {
   const { course, intervalDays } = decision(input), reason = input.text('reason', { max: 1000 })
-  await approver(env, actor, course)
-  const preview = await plan(env, course, intervalDays)
+  const { program_revision, published_revision_id } = await approver(env, actor, course)
+  const revision = program_revision ?? published_revision_id
+  const preview = await plan(env, course, intervalDays, program_revision)
   insist(preview.credit.length > 0, 'nothing_to_credit', 409)
   const id = newId(), at = now()
   await commit(env, [
-    stmt(env, 'INSERT INTO beam_history_credits (id, course_id, interval_days, reason, approved_by, approved_at) VALUES (?, ?, ?, ?, ?, ?)', id, course, intervalDays, reason, actor.id, at),
+    stmt(env, 'INSERT INTO beam_history_credits (id, course_id, interval_days, reason, approved_by, approved_at, revision_id) VALUES (?, ?, ?, ?, ?, ?, ?)', id, course, intervalDays, reason, actor.id, at, revision),
     ...preview.credit.map(item => stmt(env, 'INSERT INTO beam_history_credit_people (credit_id, member_id, history_id, source, completed_on, expires_at) VALUES (?, ?, ?, ?, ?, ?)', id, item.member, item.history, item.source, item.completedOn, item.expiresAt)),
-  ], { actor, action: 'credit.approve', subject: id, detail: { course, intervalDays, reason, credited: preview.credit.map(item => ({ member: item.member, history: item.history })), excluded: preview.excluded.map(item => ({ history: item.history, reason: item.reason })) } })
-  return { id, ...preview }
+  ], { actor, action: 'credit.approve', subject: id, detail: { course, revision, intervalDays, reason, credited: preview.credit.map(item => ({ member: item.member, history: item.history })), excluded: preview.excluded.map(item => ({ history: item.history, reason: item.reason })) } })
+  return { id, ...preview, revision }
 }
 
 export async function undoCredit(env: Bindings, actor: Actor, input: Input) {
@@ -78,7 +83,7 @@ export async function undoCredit(env: Bindings, actor: Actor, input: Input) {
 
 /** Every person a live (not undone) decision credits, with the decision behind it. */
 export async function liveCredits(env: Bindings) {
-  return await all(env, `SELECT p.member_id AS member, k.course_id AS course, p.source, p.completed_on AS completedOn, p.expires_at AS expiresAt, p.history_id AS history,
+  return await all(env, `SELECT p.member_id AS member, k.course_id AS course, k.revision_id AS revision, p.source, p.completed_on AS completedOn, p.expires_at AS expiresAt, p.history_id AS history,
       k.id AS credit, k.reason, k.interval_days AS intervalDays, k.approved_at AS approvedAt, m.name AS approvedByName
     FROM beam_history_credit_people p JOIN beam_history_credits k ON k.id = p.credit_id JOIN beam_members m ON m.id = k.approved_by
     WHERE k.undone_at IS NULL ORDER BY p.expires_at DESC`)

@@ -20,7 +20,13 @@ attempt, answer and assessor decision (including reset attempts); signature and
 acknowledgment intent, signer, document digest, time and sign-in method; native
 and external completions/certificates, certificate templates and corrections;
 live attendance, native renewal rules and cycle-to-completion/assignment lineage, and labelled imported history. Imported history is separate
-from native completions and creates no Beam certificate. SCORM package records
+from native completions and creates no Beam certificate. State programs retain
+their approved versions, active pointers, review notes and requirement settings.
+Directory rows carry supervisor status and the effective date. Assignments join
+to their approved requirement through `compliance_requirement_id`, and credit
+decisions retain their bound `revision_id` when known. The whole-installation
+archive also carries the internal roster placement counter used by the job.
+SCORM package records
 retain their immutable manifests, exact source-version citations, rights and
 original ZIP identity. Revision links join packages to the exact course revision;
 runtime runs join an assignment, package and SCO to stored state and total time.

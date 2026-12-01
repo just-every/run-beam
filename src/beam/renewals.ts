@@ -35,8 +35,6 @@ export async function saveRenewal(env: Bindings, actor: Actor, input: Input) {
  * Audit order breaks tied offline native dates, as in BEAM-12. */
 async function candidates(env: Bindings, rule: Row): Promise<Row[]> {
   const settings = await requireBusiness(env), today = localDate(now(), settings.timezone)
-  // Reviewed programs own scheduling for their selected editions.
-  if (await one(env, `SELECT 1 FROM beam_compliance_requirements r JOIN beam_compliance_active p ON p.program_id=r.program_id WHERE r.course_id=?`, rule.course_id)) return []
   const creditItems = await creditRenewalCandidates(env, rule, settings.timezone)
   const covered = new Set(creditItems.filter(row => row.expiresAt > now() && !row.renewedAssignment && !row.nativeCurrent && !row.nativeSuperseded).map(row => row.learner))
   const records = await all(env, `SELECT c.id AS completion,c.learner_id AS learner,m.name AS learnerName,c.completed_at,c.expires_at,
@@ -47,7 +45,10 @@ async function candidates(env: Bindings, rule: Row): Promise<Row[]> {
     FROM beam_completions c JOIN beam_members m ON m.id=c.learner_id JOIN oa_operators o ON o.id=m.operator_id
       JOIN beam_courses co ON co.id=c.course_id LEFT JOIN beam_assignments a ON a.id=c.assignment_id
       LEFT JOIN beam_renewal_cycles cy ON cy.completion_id=c.id
-    WHERE c.course_id=? AND o.status='active' AND m.employment<>'terminated' AND a.compliance_requirement_id IS NULL AND c.id=(
+    WHERE c.course_id=? AND o.status='active' AND m.employment<>'terminated' AND a.compliance_requirement_id IS NULL
+      AND NOT EXISTS(SELECT 1 FROM beam_compliance_placements p JOIN beam_compliance_requirements r ON r.id=p.requirement_id
+        WHERE p.member_id=c.learner_id AND r.course_id=c.course_id)
+      AND c.id=(
       SELECT latest.id FROM beam_completions latest LEFT JOIN beam_audit recorded ON recorded.action='completion.record' AND recorded.subject=latest.id
       WHERE latest.learner_id=c.learner_id AND latest.course_id=c.course_id
       ORDER BY latest.completed_at DESC,recorded.id DESC,latest.id DESC LIMIT 1) ORDER BY m.name,c.id`, rule.course_id)
@@ -139,10 +140,13 @@ function programCycle(row: Placement, at: number, businessZone: string) {
   return today < anchor ? null : { source, dueDate: addMonths(anchor, row.initialMonths), timezone }
 }
 
-function programAuthority(env: Bindings, reviewer: string) {
-  return one(env, `SELECT 1 FROM beam_members m JOIN oa_operators o ON o.id=m.operator_id
-    WHERE m.id=? AND m.employment<>'terminated' AND m.erasure_pending=0 AND o.status='active'
-      AND (o.role='owner' OR EXISTS(SELECT 1 FROM beam_member_roles r WHERE r.member_id=m.id AND r.role='reviewer'))`, reviewer)
+function programAuthority(env: Bindings, program: string) {
+  return one(env, `SELECT 1 FROM beam_compliance_active active JOIN beam_compliance_programs p ON p.id=active.program_id
+    JOIN beam_members m ON m.id=p.approved_by JOIN oa_operators o ON o.id=m.operator_id
+    WHERE p.id=? AND m.employment<>'terminated' AND m.erasure_pending=0 AND o.status='active'
+      AND (o.role='owner' OR (EXISTS(SELECT 1 FROM beam_member_roles role WHERE role.member_id=m.id AND role.role='reviewer')
+      AND NOT EXISTS(SELECT 1 FROM beam_compliance_requirements r JOIN beam_courses c ON c.id=r.course_id
+        WHERE r.program_id=p.id AND c.reviewer_id<>m.id)))`, program)
 }
 
 export async function runCompliancePrograms(env: Bindings, manual = false) {
@@ -163,7 +167,7 @@ export async function runCompliancePrograms(env: Bindings, manual = false) {
   for (const row of withdrawals) {
     const outcome = await controlledExecution(env, { kind: 'audience', rule: row.program, event: `withdraw:${row.id}:${row.placement}`,
       learner: row.member, authority: row.authority, unit: null, manual, input: { assignment: row.id, requirement: row.requirement },
-      authorized: async () => !!await programAuthority(env, row.authority) }, async () => {
+      authorized: async () => !!await programAuthority(env, row.program) }, async () => {
       const [changed] = await env.DB.batch([
         stmt(env, `UPDATE beam_assignments AS a SET status='cancelled' WHERE a.id=? AND a.status='open' AND EXISTS(
           SELECT 1 FROM beam_compliance_requirements r JOIN beam_compliance_programs previous ON previous.id=r.program_id
@@ -183,7 +187,7 @@ export async function runCompliancePrograms(env: Bindings, manual = false) {
     const outcome = await controlledExecution(env, { kind: initial ? 'audience' : 'renewal', rule: row.requirement,
       event: `${row.member}:${row.placement}:${cycle.source}`, learner: row.member, authority: row.authority, unit: null, manual,
       input: { course: row.course, revision: row.revision, ...cycle },
-      authorized: async () => !!await programAuthority(env, row.authority) }, async artifact => {
+      authorized: async () => !!await programAuthority(env, row.program) }, async artifact => {
       if (await one(env, 'SELECT 1 FROM beam_assignments WHERE id=?', artifact)) return 'assigned'
       const live = (await complianceAudience(env, row.member)).find(item => item.requirement === row.requirement && item.placement === row.placement)
       const current = live && programCycle(live, at, timezone)

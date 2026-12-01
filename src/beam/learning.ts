@@ -112,11 +112,15 @@ export async function assignmentView(env: Bindings, actor: Actor, id: string) {
   const session = timed?.session ? await openSession(env, assignment.id) : null
   const asked = !state.quizRequired ? [] : session ? sessionQuestions(session, assessment!.questions) : nextQuestions(assignment, assessment!, state.nextNumber('quiz'))
   const completion = await one(env, 'SELECT c.*, k.id AS certificate FROM beam_completions c LEFT JOIN beam_certificates k ON k.completion_id = c.id WHERE c.assignment_id = ?', id)
+  const compliance = assignment.compliance_requirement_id ? await one<{ state: string; minutes: number; interactive: number }>(env,
+    `SELECT p.state,r.minutes,r.interactive FROM beam_compliance_requirements r JOIN beam_compliance_programs p ON p.id=r.program_id
+     WHERE r.id=?`, assignment.compliance_requirement_id) : null
   // Outside the access window (AUTO-009) the lesson text and quiz questions are not served; records stay readable.
   const access = await accessView(env, assignment), launchable = access.state === 'open'
   return {
     access,
     assignment: { id: assignment.id, course: assignment.course_id, courseTitle: assignment.course_title, revision: assignment.course_revision_id, revisionNumber: state.content.revision.number, status: assignment.status, dueDate: assignment.due_date, dueTime: assignment.due_time, timezone: assignment.timezone, dueAt: assignment.due_at, reason: assignment.reason, learner: assignment.learner_id, assignedBy: assignment.assigned_by, pathRevision: assignment.path_revision_id },
+    compliance,
     blocked: !await prerequisiteMet(env, assignment),
     prerequisite: assignment.prerequisite_course_id,
     lessons: state.content.lessons.map(lesson => launchable ? { ...lesson, completed: state.done.has(lesson.id) } : { id: lesson.id, position: lesson.position, title: lesson.title, completed: state.done.has(lesson.id) }),

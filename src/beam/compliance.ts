@@ -123,21 +123,33 @@ export function canReviewPrograms(actor: Actor) {
 
 export async function programsView(env: Bindings, actor: Actor) {
   insist(canReviewPrograms(actor), 'forbidden', 403)
-  const [approved, editions, requirements] = await Promise.all([
+  const [approved, editions, requirements, blockers] = await Promise.all([
     all<{ id: string; state: string; locations: string; note: string; approvedAt: number; reviewer: string }>(env,
       `SELECT p.id,p.state,p.locations_json AS locations,p.review_note AS note,p.approved_at AS approvedAt,m.name AS reviewer
-       FROM beam_compliance_active a JOIN beam_compliance_programs p ON p.id=a.program_id JOIN beam_members m ON m.id=p.approved_by`),
+       FROM beam_compliance_active a JOIN beam_compliance_programs p ON p.id=a.program_id JOIN beam_members m ON m.id=p.approved_by
+       WHERE ?1=1 OR NOT EXISTS(SELECT 1 FROM beam_compliance_requirements r JOIN beam_courses c ON c.id=r.course_id
+         WHERE r.program_id=p.id AND c.reviewer_id<>?2)`, Number(actor.owner), actor.id),
     all<{ id: string; course: string; title: string; number: number; durationMinutes: number | null; language: string }>(env,
       `SELECT r.id,r.course_id AS course,r.title,r.number,c.duration_minutes AS durationMinutes,c.language
-       FROM beam_course_revisions r JOIN beam_courses c ON c.published_revision_id=r.id
-       WHERE c.retired_at IS NULL AND c.archived_at IS NULL ORDER BY r.title,r.number`),
+       FROM beam_course_revisions r JOIN beam_courses c ON c.id=r.course_id
+       WHERE c.retired_at IS NULL AND c.archived_at IS NULL AND (?1=1 OR c.reviewer_id=?2)
+         AND (c.published_revision_id=r.id OR EXISTS(SELECT 1 FROM beam_compliance_requirements req
+           JOIN beam_compliance_active active ON active.program_id=req.program_id WHERE req.revision_id=r.id))
+       ORDER BY r.title,r.number`, Number(actor.owner), actor.id),
     all<{ id: string; program: string; audience: string; course: string; revision: string; title: string; number: number; minutes: number; interactive: number; initialMonths: number; renewalMonths: number; leadDays: number }>(env,
       `SELECT r.id,r.program_id AS program,r.audience,r.course_id AS course,r.revision_id AS revision,v.title,v.number,r.minutes,r.interactive,
         r.initial_months AS initialMonths,r.renewal_months AS renewalMonths,r.lead_days AS leadDays
        FROM beam_compliance_requirements r JOIN beam_compliance_active a ON a.program_id=r.program_id
        JOIN beam_course_revisions v ON v.id=r.revision_id`),
+    actor.owner ? all<{ state: string; member: string; name: string; assignment: string; title: string }>(env,
+      `SELECT p.state,p.member_id AS member,m.name,a.id AS assignment,c.title
+       FROM beam_compliance_placements p JOIN beam_compliance_requirements r ON r.id=p.requirement_id
+       JOIN beam_members m ON m.id=p.member_id JOIN beam_courses c ON c.id=r.course_id
+       JOIN beam_assignments a ON a.learner_id=p.member_id AND a.course_id=r.course_id
+       WHERE p.employment='active' AND a.status='open' AND a.course_revision_id<>p.revision_id
+         AND a.compliance_requirement_id IS NULL ORDER BY p.state,m.name,a.id`) : [],
   ])
-  return { templates: STATE_PROGRAMS, editions, approved: approved.map(program => ({
+  return { templates: STATE_PROGRAMS, editions, blockers, approved: approved.map(program => ({
     ...program, locations: JSON.parse(program.locations) as string[], requirements: requirements.filter(row => row.program === program.id),
   })) }
 }
@@ -158,9 +170,13 @@ export async function approveProgram(env: Bindings, actor: Actor, input: Input) 
   const requirements = await Promise.all(template.requirements.map(async defaults => {
     const key = defaults.audience
     const revision = input.text(`revision_${key}`)
-    const edition = await one<{ course: string }>(env, `SELECT c.id AS course FROM beam_courses c
-      WHERE c.published_revision_id=? AND c.retired_at IS NULL AND c.archived_at IS NULL`, revision)
+    const edition = await one<{ course: string; reviewer: string }>(env, `SELECT c.id AS course,c.reviewer_id AS reviewer
+      FROM beam_course_revisions v JOIN beam_courses c ON c.id=v.course_id
+      WHERE v.id=?1 AND c.retired_at IS NULL AND c.archived_at IS NULL
+      AND (c.published_revision_id=v.id OR EXISTS(SELECT 1 FROM beam_compliance_requirements r
+        WHERE r.program_id=?2 AND r.revision_id=v.id))`, revision, previous)
     insist(edition, 'program_edition_unavailable', 409)
+    insist(actor.owner || edition.reviewer === actor.id, 'named_reviewer_required', 403)
     const renewalMonths = input.integer(`renewalMonths_${key}`, { min: 1, max: defaults.renewalMonths, optional: true }) ?? defaults.renewalMonths
     const maxLead = Math.min(90, 28 * renewalMonths - 1)
     return { id: newId(), audience: key, course: edition.course, revision,
@@ -171,7 +187,7 @@ export async function approveProgram(env: Bindings, actor: Actor, input: Input) 
       leadDays: input.integer(`leadDays_${key}`, { max: maxLead, optional: true }) ?? Math.min(30, maxLead) }
   }))
   insist(new Set(requirements.map(row => row.course)).size === requirements.length, 'program_editions_must_differ')
-  const id = newId(), at = now(), locationJson = JSON.stringify(locations), courses = JSON.stringify(requirements.map(row => row.course))
+  const id = newId(), at = now(), locationJson = JSON.stringify(locations), rules = JSON.stringify(requirements)
   // Fence concurrent reviews and prevent a location or course from belonging to two states.
   const [saved] = await env.DB.batch([
     stmt(env, `INSERT INTO beam_compliance_programs(id,state,locations_json,review_note,approved_by,approved_at)
@@ -179,8 +195,13 @@ export async function approveProgram(env: Bindings, actor: Actor, input: Input) 
         AND NOT EXISTS(SELECT 1 FROM beam_compliance_active a JOIN beam_compliance_programs p ON p.id=a.program_id
           JOIN json_each(p.locations_json) l WHERE a.state<>?2 AND l.value IN (SELECT value FROM json_each(?3)))
         AND NOT EXISTS(SELECT 1 FROM beam_compliance_active a JOIN beam_compliance_requirements r ON r.program_id=a.program_id
-          WHERE a.state<>?2 AND r.course_id IN (SELECT value FROM json_each(?8)))`,
-      id, state, locationJson, note, actor.id, at, previous, courses),
+          WHERE a.state<>?2 AND r.course_id IN (SELECT json_extract(value,'$.course') FROM json_each(?8)))
+        AND NOT EXISTS(SELECT 1 FROM json_each(?8) rule JOIN beam_courses c ON c.id=json_extract(rule.value,'$.course')
+          WHERE c.retired_at IS NOT NULL OR c.archived_at IS NOT NULL
+          OR (?9=0 AND c.reviewer_id<>?5)
+          OR (c.published_revision_id IS NOT json_extract(rule.value,'$.revision') AND NOT EXISTS(
+            SELECT 1 FROM beam_compliance_requirements r WHERE r.program_id=?7 AND r.revision_id=json_extract(rule.value,'$.revision'))))`,
+      id, state, locationJson, note, actor.id, at, previous, rules, Number(actor.owner)),
     ...requirements.map(rule => stmt(env, `INSERT INTO beam_compliance_requirements
       (id,program_id,audience,course_id,revision_id,minutes,interactive,initial_months,renewal_months,lead_days)
       SELECT ?,?,?,?,?,?,?,?,?,? FROM beam_compliance_programs WHERE id=?`,
@@ -189,6 +210,14 @@ export async function approveProgram(env: Bindings, actor: Actor, input: Input) 
       ON CONFLICT(state) DO UPDATE SET program_id=excluded.program_id`, id),
     stmt(env, `INSERT INTO beam_audit(at,actor,action,subject,detail) SELECT ?,?,'compliance.approve',?,? WHERE changes()=1`,
       at, actor.id, id, JSON.stringify({ state, locations, requirements, note, previous })),
+    stmt(env, `INSERT INTO beam_automation_controls(kind,rule_id,mode)
+      SELECT control.kind,replacement.id,control.mode FROM beam_compliance_requirements replacement
+      JOIN beam_compliance_requirements old ON old.program_id=?1 AND old.audience=replacement.audience
+      JOIN beam_automation_controls control ON control.rule_id=old.id AND control.kind IN ('audience','renewal')
+      WHERE replacement.program_id=?2
+      UNION ALL
+      SELECT 'audience',p.id,control.mode FROM beam_compliance_programs p
+      JOIN beam_automation_controls control ON control.kind='audience' AND control.rule_id=?1 WHERE p.id=?2`, previous, id),
   ])
   insist(saved.meta.changes === 1, 'program_approval_conflict', 409)
   return { id, state, requirements }

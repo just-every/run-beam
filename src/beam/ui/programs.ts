@@ -5,7 +5,7 @@ import { formatDate } from '../time'
 import { area, card, field, form, h, hidden, page, select } from './html'
 
 export async function programsPage(env: Bindings, actor: Actor, url: URL) {
-  const { templates, editions, approved } = await programsView(env, actor)
+  const { templates, editions, approved, blockers } = await programsView(env, actor)
   const options = editions.map(edition => ({
     value: edition.id,
     label: [edition.title, `revision ${edition.number}`, edition.language, edition.durationMinutes && `${edition.durationMinutes} min expected`].filter(Boolean).join(' · '),
@@ -22,6 +22,11 @@ export async function programsPage(env: Bindings, actor: Actor, url: URL) {
           <ul>${live.requirements.map(rule => h`<li><a href="/app/revisions/${rule.revision}">${rule.title} · revision ${rule.number}</a>
           · ${rule.minutes ? `${rule.minutes} minutes` : 'Duration set by the reviewer'}${rule.interactive ? ' · interactive' : ''} · renews every ${rule.renewalMonths} months</li>`)}</ul>
           <p>${live.note}</p>` : h`<p>Awaiting qualified review.</p>`}
+        ${blockers.filter(blocker => blocker.state === state).map(blocker => h`<details>
+          <summary>${blocker.name} has an assignment on a different edition</summary>
+          <p><a href="/app/learn/${blocker.assignment}">Review the open assignment for ${blocker.title}</a>. Cancelling it allows Beam to assign the reviewed edition.</p>
+          ${form('assignment.cancel', path, [hidden('assignment', blocker.assignment), field('Cancellation reason', 'reason')], 'Cancel the conflicting assignment', { secondary: true })}
+        </details>`)}
         ${editions.length ? form('compliance.approve', path, [
           hidden('state', state), hidden('previous', live?.id ?? ''),
           h`<p class="muted">Enter one exact directory work location per line.</p>${area('Work locations', 'locations', live?.locations.join('\n') ?? state)}`,

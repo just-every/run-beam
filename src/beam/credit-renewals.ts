@@ -27,6 +27,8 @@ export async function creditRenewalCandidates(env: Bindings, rule: Row, timezone
       JOIN beam_courses co ON co.id=k.course_id
       LEFT JOIN beam_credit_renewal_cycles cy ON cy.credit_id=p.credit_id AND cy.member_id=p.member_id
     WHERE k.course_id=?1 AND k.undone_at IS NULL AND o.status='active' AND m.employment<>'terminated'
+      AND NOT EXISTS(SELECT 1 FROM beam_compliance_placements placement JOIN beam_compliance_requirements requirement ON requirement.id=placement.requirement_id
+        WHERE placement.member_id=p.member_id AND requirement.course_id=k.course_id)
       AND p.credit_id=(SELECT newer.credit_id FROM beam_history_credit_people newer
         JOIN beam_history_credits decision ON decision.id=newer.credit_id
         WHERE newer.member_id=p.member_id AND decision.course_id=k.course_id AND decision.undone_at IS NULL
@@ -67,6 +69,8 @@ export async function assignCreditRenewal(env: Bindings, rule: Row, item: Row, a
       WHERE p.credit_id=?2 AND p.member_id=?3 AND p.expires_at=?6 AND k.undone_at IS NULL
         AND r.id=?4 AND r.state='active' AND r.enabled_by=?5 AND co.retired_at IS NULL
         AND co.published_revision_id=?15 AND o.status='active' AND m.employment<>'terminated'
+        AND NOT EXISTS(SELECT 1 FROM beam_compliance_placements placement JOIN beam_compliance_requirements requirement ON requirement.id=placement.requirement_id
+          WHERE placement.member_id=p.member_id AND requirement.course_id=k.course_id)
         AND (SELECT timezone FROM beam_business WHERE singleton=1)=?8
         AND NOT EXISTS(SELECT 1 FROM beam_credit_renewal_cycles used WHERE used.credit_id=p.credit_id AND used.member_id=p.member_id)
         AND p.credit_id=(SELECT newer.credit_id FROM beam_history_credit_people newer
