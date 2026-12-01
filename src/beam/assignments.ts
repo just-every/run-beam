@@ -26,6 +26,7 @@ export interface NewAssignment {
   reason: string
   pathRevision?: string | null
   prerequisite?: string | null
+  /** Undefined uses the course default. Null carries forward an assignment's lack of expiry. */
   renewalDays?: number | null
   /** A moved assignment keeps its window; otherwise the path's or course's rule sets it at enrolment (AUTO-009). */
   access?: Window
@@ -39,7 +40,8 @@ export interface NewAssignment {
 export async function insertAssignments(env: Bindings, actor: Actor, items: NewAssignment[], action: string, depth = 0) {
   const created: string[] = [], kept: string[] = []
   for (const item of items) {
-    const course = await one<{ published_revision_id: string | null; retired_at: number | null; title: string }>(env, 'SELECT published_revision_id, retired_at, title FROM beam_courses WHERE id = ?', item.course)
+    const course = await one<{ published_revision_id: string | null; retired_at: number | null; title: string; validity_days: number | null }>(env, `SELECT c.published_revision_id, c.retired_at, c.title, t.validity_days
+      FROM beam_courses c LEFT JOIN beam_certificate_templates t ON t.id = c.certificate_template_id WHERE c.id = ?`, item.course)
     insist(course, 'course_not_found', 404)
     insist(course.published_revision_id, 'course_not_published', 409)
     // AUTHOR-005: a retired course is never newly assigned, by any door (person, team, path or renewal).
@@ -49,9 +51,11 @@ export async function insertAssignments(env: Bindings, actor: Actor, items: NewA
     const dueAt = zonedInstant(item.dueDate, item.dueTime, item.timezone)
     const id = item.id ?? newId(), at = now()
     const window = item.access ?? await enrolmentWindow(env, item.course, item.pathRevision, at)
+    // Keep the assigned interval for completion and renewal. A path or prior cycle can supply its own interval.
+    const renewalDays = item.renewalDays === undefined ? course.validity_days : item.renewalDays
     const [result] = await env.DB.batch([
-      stmt(env, "INSERT OR IGNORE INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", id, item.learner, item.course, revision, item.pathRevision ?? null, item.prerequisite ?? null, item.renewalDays ?? null, item.dueDate, item.dueTime, item.timezone, dueAt, item.reason, actor.id, at, window.opensAt, window.closesAt, window.rule, item.dueAnchor ?? null, item.dueDays ?? null),
-      stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, action, id, JSON.stringify(item)),
+      stmt(env, "INSERT OR IGNORE INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", id, item.learner, item.course, revision, item.pathRevision ?? null, item.prerequisite ?? null, renewalDays, item.dueDate, item.dueTime, item.timezone, dueAt, item.reason, actor.id, at, window.opensAt, window.closesAt, window.rule, item.dueAnchor ?? null, item.dueDays ?? null),
+      stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, action, id, JSON.stringify({ ...item, renewalDays })),
     ])
     ;(result.results.length === 1 ? created : kept).push(result.results.length === 1 ? id : `${item.learner}:${item.course}`)
   }
@@ -147,7 +151,7 @@ export async function assignPath(env: Bindings, actor: Actor, input: Input) {
   const { path, requirements, dues } = await pathDues(env, actor, input)
   const items = dues.filter(due => due.dueDate).map(due => {
     const requirement = requirements.find(item => item.course_id === due.course)!
-    return { learner: due.learner, course: due.course, dueDate: due.dueDate!, dueTime: DUE_TIME, timezone: due.timezone, reason: 'path', pathRevision: path.current_revision_id, prerequisite: requirement.prerequisite_course_id, renewalDays: requirement.renewal_days, dueAnchor: requirement.due_anchor, dueDays: requirement.due_days }
+    return { learner: due.learner, course: due.course, dueDate: due.dueDate!, dueTime: DUE_TIME, timezone: due.timezone, reason: 'path', pathRevision: path.current_revision_id, prerequisite: requirement.prerequisite_course_id, renewalDays: requirement.renewal_days ?? undefined, dueAnchor: requirement.due_anchor, dueDays: requirement.due_days }
   })
   return { ...await insertAssignments(env, actor, items, 'assignment.path'), skipped: dues.filter(due => due.skipped).map(due => ({ learner: due.learner, course: due.course, reason: due.skipped })) }
 }

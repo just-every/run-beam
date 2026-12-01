@@ -772,6 +772,12 @@
       "name": "0127_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0128_beam_certificate_validity.sql",
+      "sha256": "f6920f36b032a7be6429c47d1a14cf1b4ca4ebd029a584de31c0d6db53fa2bfe",
+      "sql": "-- LEARN-002: a course's template can set the default validity for new assignments.\nALTER TABLE beam_certificate_templates ADD COLUMN validity_days INTEGER\n  CHECK (validity_days IS NULL OR (typeof(validity_days) = 'integer' AND validity_days BETWEEN 1 AND 9999));\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

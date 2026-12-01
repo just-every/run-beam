@@ -86,7 +86,7 @@ export const LEARNING_INVENTORY = {
   beam_completions: 'id, assignment_id, learner_id, course_id, course_revision_id, assessment_revision_id, method, evidence_json, completed_at, expires_at, recorded_by',
   beam_offline_sessions: 'id, course_id, course_revision_id, held_on, instructor, location, attested_by, attestation, attachment_id, recorded_at',
   beam_certificates: 'id, completion_id, number, issuer, issued_at, expires_at, template_id',
-  beam_certificate_templates: 'id, name, heading, wording, signatory_name, signatory_title, verify_fields, created_by, created_at',
+  beam_certificate_templates: 'id, name, heading, wording, signatory_name, signatory_title, verify_fields, created_by, created_at, validity_days',
   beam_certificate_corrections: 'id, certificate_id, number, learner_name, reason, issued_by, issued_at',
   beam_attachments: 'id, filename, media_type, size, sha256, uploaded_by, uploaded_at',
   beam_external_requirements: 'id, name, teams, reviewer_kind, reviewer_id, reminder_days, expires, created_by, created_at, audiences',

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { fixture } from './regression-fixture.mjs'
 
 // LEARN-002: the owner designs a template (heading, approved wording, signatory, and the fields a verification link may
 // show) and names it on a course; a completion issues a certificate on it, downloadable as a tagged PDF. The learner
@@ -16,6 +17,7 @@ export async function certificatesCheck(f) {
   const id = (await api('learner', 'records/me')).completions.find(row => row.course === c.id).certificate
   const issued = await api('learner', `certificates/${id}`)
   assert.deepEqual([issued.template.name, issued.current.number, issued.corrections], ['Food safety', issued.number, []])
+  assert.equal(issued.expiresAt, null)
 
   // The PDF: tagged, in English, titled, with the template's heading, wording and signatory.
   const pdf = async role => { const res = await h.raw(`/app/certificates/${id}.pdf`, { cookie: cookies[role] }); return { status: res.status, type: res.headers.get('content-type'), text: Buffer.from(await res.arrayBuffer()).toString('latin1') } }
@@ -64,4 +66,65 @@ export async function certificatesCheck(f) {
   await lessons(later)
   const next = (await api('learner', 'records/me')).completions.find(row => row.course === c.id && row.certificate !== id).certificate
   assert.equal((await api('learner', `certificates/${next}`)).template.name, 'Food safety 2027')
+
+  const isolated = await fixture({ clock: Date.UTC(2030, 0, 15, 23, 30) })
+  try { await certificateValidity(isolated) } finally { await isolated.h.close() }
+}
+
+async function certificateValidity({ api, h, cookies, ids, team, course, assign, view, lessons }) {
+  const day = 86_400_000
+  const c = await course('Equipment refresher')
+  const design = { name: 'Equipment training', heading: 'Certificate of equipment training', wording: 'has completed', signatoryName: 'Dana Ruiz', signatoryTitle: 'Training lead', verifyFields: ['expiresOn'] }
+  const templatePage = await h.raw('/app/certificate-templates', { cookie: cookies.owner })
+  assert.match(await templatePage.text(), /<input[^>]+name="validityDays"/)
+  assert.equal((await api('owner', 'certificate.template', { ...design, validityDays: 0 }, 400)).error, 'invalid_validityDays')
+  const saved = await h.submit('certificate.template', cookies.owner, { ...design, validityDays: '7' }, '/app/certificate-templates')
+  assert.equal(saved.searchParams.get('error'), null)
+  const template = (await api('owner', 'certificate-templates')).find(item => item.name === design.name)
+  assert.equal(template.validityDays, 7)
+  await api('owner', 'course.certificate', { course: c.id, template: template.id })
+
+  const direct = await assign(c)
+  await lessons(direct)
+  const completion = (await view(direct)).completion
+  const certificate = await api('learner', `certificates/${completion.certificate}`)
+  assert.equal(certificate.expiresAt, certificate.completedAt + 7 * day)
+  assert.equal(completion.expiresAt, certificate.expiresAt)
+  const certificatePage = await h.raw(`/app/certificates/${certificate.id}`, { cookie: cookies.learner })
+  const expiryDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(certificate.expiresAt)
+  assert.ok((await certificatePage.text()).includes(expiryDate))
+
+  // A second learner takes the same course through a path with its own interval.
+  const pathTeam = await team('Equipment leads', [ids.assessor])
+  const { id: path } = await api('owner', 'path.create', { name: 'Equipment lead path', team: pathTeam })
+  await api('owner', 'path.revise', { path, courses: [c.id], dueDays: ['14'], renewalDays: ['21'] })
+  const { created: [onPath] } = await api('owner', 'path.assign', { path })
+  const { lessons: pathLessons } = await api('assessor', `assignments/${onPath}`)
+  for (const lesson of pathLessons) await api('assessor', 'lesson.complete', { assignment: onPath, lesson: lesson.id })
+  const pathCompletion = (await api('assessor', `assignments/${onPath}`)).completion
+  const pathCertificate = await api('assessor', `certificates/${pathCompletion.certificate}`)
+  assert.equal(pathCertificate.expiresAt, pathCertificate.completedAt + 21 * day)
+  assert.equal(pathCompletion.expiresAt, pathCertificate.expiresAt)
+
+  const { id: rule } = await api('owner', 'renewal.save', { course: c.id, basis: 'expiry', leadDays: 6, graceDays: 0 })
+  const preview = await api('owner', 'renewal.preview', { rule })
+  assert.deepEqual(preview.items.map(item => item.outcome), ['not_due', 'not_due'])
+  await api('owner', 'renewal.state', { rule, state: 'active' })
+  const tick = async () => assert.equal((await h.scheduled()).outcome, 'ok')
+  const cycles = async () => (await api('owner', 'renewals')).cycles.filter(item => item.rule_id === rule)
+  await tick()
+  assert.deepEqual(await cycles(), [])
+
+  await h.setClock(Date.UTC(2030, 0, 16))
+  await tick()
+  await tick()
+  await api('owner', 'renewal.replay', { rule })
+  const history = await cycles()
+  assert.equal(history.length, 1)
+  const [renewal] = history
+  assert.deepEqual([renewal.completion_id, renewal.expires_at, renewal.due_date], [completion.id, certificate.expiresAt, '2030-01-22'])
+  const learned = (await api('learner', 'records/me')).assignments.filter(item => item.course === c.id)
+  assert.deepEqual(learned.filter(item => item.status === 'open').map(item => item.id), [renewal.assignment_id])
+  assert.equal(learned.length, 2)
+  assert.deepEqual(await api('learner', `certificates/${certificate.id}`), certificate)
 }

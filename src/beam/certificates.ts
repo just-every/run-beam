@@ -4,7 +4,7 @@ import { portalTheme } from './portal-theme'
 import { message } from './messages'
 import type { Language } from './language'
 // LEARN-002: certificate templates, PDFs, verification links and corrections. The owner (or a custom role with the
-// certificates permission) saves immutable templates (heading, approved wording, signatory, and the fields a
+// certificates permission) saves immutable templates (heading, approved wording, signatory, validity, and the fields a
 // verification link may reveal) and names a course's template; each certificate keeps the template it was issued with
 // (none: Beam's standard wording, and a link reveals every verifiable field). The learner creates a revocable link for
 // their own certificate; the learner, the owner and the person's managers revoke it. A correction
@@ -20,12 +20,12 @@ import { formatDate } from './time'
 import branding from '../branding.json'
 
 export const VERIFY_FIELDS = ['learner', 'course', 'completedOn', 'expiresOn', 'number', 'issuer'] as const
-const STANDARD = { heading: 'Certificate of completion', wording: 'has completed', signatoryName: '', signatoryTitle: '', verifyFields: [...VERIFY_FIELDS] as string[] }
+const STANDARD = { heading: 'Certificate of completion', wording: 'has completed', signatoryName: '', signatoryTitle: '', validityDays: null, verifyFields: [...VERIFY_FIELDS] as string[] }
 
 const designs = (actor: Actor) => actor.owner || !!actor.grants.certificates
 
 export async function templates(env: Bindings) {
-  return (await all(env, 'SELECT * FROM beam_certificate_templates ORDER BY name')).map(row => ({ id: row.id, name: row.name, heading: row.heading, wording: row.wording, signatoryName: row.signatory_name, signatoryTitle: row.signatory_title, verifyFields: JSON.parse(row.verify_fields) as string[] }))
+  return (await all(env, 'SELECT * FROM beam_certificate_templates ORDER BY name')).map(row => ({ id: row.id, name: row.name, heading: row.heading, wording: row.wording, signatoryName: row.signatory_name, signatoryTitle: row.signatory_title, validityDays: row.validity_days as number | null, verifyFields: JSON.parse(row.verify_fields) as string[] }))
 }
 
 export async function saveTemplate(env: Bindings, actor: Actor, input: Input) {
@@ -34,10 +34,11 @@ export async function saveTemplate(env: Bindings, actor: Actor, input: Input) {
   insist(!await one(env, 'SELECT 1 FROM beam_certificate_templates WHERE name = ?', name), 'template_exists', 409)
   const verifyFields = [...new Set(input.list('verifyFields'))]
   insist(verifyFields.every(field => (VERIFY_FIELDS as readonly string[]).includes(field)), 'invalid_verify_fields')
+  const validityDays = input.integer('validityDays', { min: 1, max: 9999, optional: true })
   const template = { heading: input.text('heading', { max: 120 }), wording: input.text('wording', { max: 600 }), signatoryName: input.text('signatoryName', { max: 120 }), signatoryTitle: input.text('signatoryTitle', { max: 120 }) }
   const id = newId()
-  await commit(env, [stmt(env, 'INSERT INTO beam_certificate_templates (id, name, heading, wording, signatory_name, signatory_title, verify_fields, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    id, name, template.heading, template.wording, template.signatoryName, template.signatoryTitle, JSON.stringify(verifyFields), actor.id, now())], { actor, action: 'certificate.template', subject: id, detail: { name, ...template, verifyFields } })
+  await commit(env, [stmt(env, 'INSERT INTO beam_certificate_templates (id, name, heading, wording, signatory_name, signatory_title, verify_fields, created_by, created_at, validity_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    id, name, template.heading, template.wording, template.signatoryName, template.signatoryTitle, JSON.stringify(verifyFields), actor.id, now(), validityDays)], { actor, action: 'certificate.template', subject: id, detail: { name, ...template, verifyFields, validityDays } })
   return { id }
 }
 
