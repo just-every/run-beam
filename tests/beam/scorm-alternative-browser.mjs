@@ -20,6 +20,7 @@ export async function scormAlternativeBrowserCheck(f, as, width) {
   const c = await preparePackage(f, '1.2', { title: `Accessible cold chain ${width}` })
   const sco = c.manifest.scos[0].id
   const title = 'Check and record the cold-room temperature'
+  const followUp = 'Respond to an out-of-range reading'
   const barrier = 'The package has a visual temperature check with no keyboard equivalent.'
   let draftVersion = c.draftVersion
   const edit = async (action, fields) => {
@@ -28,6 +29,7 @@ export async function scormAlternativeBrowserCheck(f, as, width) {
     return result
   }
   await edit('course.lesson', { title, body: 'Read the thermometer. Keep vaccines between 2 and 8 degrees and record the reading.', sources: [] })
+  await edit('course.lesson', { title: followUp, body: 'Hold the stock and tell the supervisor if the reading is outside the required range.', sources: [] })
   const author = await as('author')
   const coursePath = `/app/courses/${c.id}`
   await author.goto(h.origin + coursePath)
@@ -40,6 +42,7 @@ export async function scormAlternativeBrowserCheck(f, as, width) {
   assert.equal((await submit(400)).error, 'scorm_alternative_lessons_required')
   await author.getByText('Edit accessible alternative', { exact: true }).click()
   await author.getByRole('checkbox', { name: title }).check()
+  await author.getByRole('checkbox', { name: followUp }).check()
   await author.getByRole('button', { name: 'Save accessible alternative' }).click()
   await author.getByText('Edit accessible alternative', { exact: true }).waitFor()
   draftVersion++
@@ -64,8 +67,11 @@ export async function scormAlternativeBrowserCheck(f, as, width) {
   await reviewer.waitForURL(url => url.searchParams.has('notice'))
   const frozen = await api('reviewer', `revisions/${revision}`)
   assert.equal(frozen.revision.reviewed_by, ids.reviewer)
-  const [lesson] = frozen.scormAlternatives[0].lessons
-  assert.equal(frozen.lessons.find(item => item.id === lesson).title, title)
+  const publishedEditor = await author.goto(h.origin + coursePath)
+  assert.equal(publishedEditor.status(), 200)
+  const lessons = frozen.scormAlternatives[0].lessons
+  const [lesson, nextLesson] = lessons
+  assert.deepEqual(frozen.lessons.filter(item => lessons.includes(item.id)).map(item => item.title), [title, followUp])
 
   const assignment = await f.assign(c)
   const launch = (role, assignment, status) => api(role, 'package.launch', { package: c.package, sco, assignment }, status)
@@ -81,7 +87,11 @@ export async function scormAlternativeBrowserCheck(f, as, width) {
   assert.equal((await launch('learner', assignment, 409)).error, 'scorm_activity_replaced')
   await activate(learner, learner.getByRole('link', { name: title }))
   await learner.waitForURL(`**${path}/lessons/${lesson}`)
+  await activate(learner, learner.getByRole('button', { name: 'Mark done and continue' }))
+  await activate(learner, learner.getByRole('link', { name: 'Continue', exact: true }))
+  await learner.waitForURL(`**${path}/lessons/${nextLesson}`)
   await activate(learner, learner.getByRole('button', { name: 'Mark done', exact: true }))
+  await activate(learner, learner.getByRole('link', { name: 'Continue', exact: true }))
   await learner.waitForURL(url => url.pathname === path)
   assert.equal((await f.view(assignment)).assignment.status, 'open')
 
@@ -108,7 +118,7 @@ export async function scormAlternativeBrowserCheck(f, as, width) {
   const record = await api('learner', 'records/me')
   const evidence = record.completions.find(row => row.id === passed.completion.id).evidence
   const quizAttempt = passed.attempts.find(attempt => attempt.passed === 1).id
-  assert.deepEqual(evidence.packages[0].scos, [{ sco, alternative: { lessons: [lesson], quizAttempt } }])
+  assert.deepEqual(evidence.packages[0].scos, [{ sco, alternative: { lessons, quizAttempt } }])
   assert.deepEqual((await api('learner', `package-evidence/${assignment}`)).runs, [])
   await activate(learner, learner.getByRole('link', { name: 'Certificate', exact: true }))
   await learner.waitForURL(`**/app/certificates/${passed.completion.certificate}`)

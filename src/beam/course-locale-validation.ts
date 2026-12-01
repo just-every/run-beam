@@ -6,7 +6,6 @@ import { kindOf } from './question-types'
 
 export async function localeBaseDraft(env: Bindings, revision: string): Promise<Draft> {
   const source = await revisionDetail(env, revision), a = source.assessment
-  insist(!source.scormAlternatives.length, 'scorm_alternative_locale_unavailable', 409)
   return {
     sequence: source.sequence ?? undefined,
     title: source.revision.title, summary: source.revision.summary,

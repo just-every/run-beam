@@ -10,9 +10,38 @@ import { area, card, checks, field, fileField, form, h, hidden, select } from '.
 export async function packageEditor(env: Bindings, actor: Actor, course: { id: string; unit: string | null; draftVersion: number; draft: Draft }, versions: { value: string; label: string }[], author: boolean) {
   const packages = await Promise.all((course.draft.packages ?? []).map(id => packageRecord(env, id)))
   const back = `/app/courses/${course.id}`
+  const base = [hidden('course', course.id), hidden('draftVersion', course.draftVersion)]
   const connections = actor.owner ? await all(env, 'SELECT id,name FROM beam_xapi_connections WHERE revoked_at IS NULL') : []
-  return card('SCORM and cmi5 packages', h`<p>Upload an owned or licensed ZIP containing imsmanifest.xml or cmi5.xml and its assets. Beam validates the supported runtime and sequencing before review. A published revision keeps these exact bytes.</p>${packages.map(pkg => h`<section><h3>${pkg.title}</h3><p>${pkg.standard === 'cmi5' ? 'cmi5' : `SCORM ${pkg.standard}`} · ${pkg.manifest.scos.length} activities · ${pkg.licence_evidence}</p>${pkg.manifest.scos.map(sco => h`<section>${sco.title === pkg.title ? '' : h`<h4>${sco.title}</h4>`}${form('package.launch', '/app/packages/play/{id}', [hidden('package', pkg.id), hidden('sco', sco.id), hidden('preview', 'true')], `Preview ${sco.title}`, { secondary: true })}${pkg.standard !== 'cmi5' ? alternativeEditor(course, pkg.id, sco.id, author) : ''}</section>`)}${author ? form('package.remove', back, [hidden('course', course.id), hidden('draftVersion', course.draftVersion), hidden('package', pkg.id)], 'Remove from draft', { secondary: true }) : ''}</section>`)}${actor.owner || actor.adminUnits.includes(course.unit ?? '') ? form('package.import', back, [hidden('course', course.id), hidden('draftVersion', course.draftVersion), fileField('SCORM ZIP package', 'file', { required: true }), select('License', 'licence', [{ value: 'owned', label: 'Owned by the business' }, { value: 'licensed', label: 'Licensed to the business' }, { value: 'permission', label: 'Written permission' }]), field('License evidence', 'licenceEvidence', { hint: 'Name the author, license or permission that permits this training.' }), checks('Procedures this package cites', 'sources', versions), field('Export restriction (optional)', 'exportRestriction', { required: false, hint: 'If the license restricts export, state the restriction. The export will enumerate these files with an owner retrieval path.' })], 'Validate and add package', { multipart: true }) : ''}${actor.owner ? connections.length ? form('package.import', back, [hidden('course', course.id), hidden('draftVersion', course.draftVersion), fileField('cmi5 ZIP package', 'file', { required: true }), select('cmi5 LRS connection', 'connection', connections.map(c => ({ value: c.id, label: c.name }))), select('License', 'licence', [{ value: 'owned', label: 'Owned by the business' }, { value: 'licensed', label: 'Licensed to the business' }, { value: 'permission', label: 'Written permission' }]), field('License evidence', 'licenceEvidence'), checks('Procedures this package cites', 'sources', versions), field('Export restriction (optional)', 'exportRestriction', { required: false }), checks('cmi5 permission', 'consent', [{ value: 'true', label: 'I authorize the packaged AUs to submit this learner’s scoped evidence to the selected LRS. The named reviewer must approve the moveOn rules before assignment.' }])], 'Validate cmi5 package', { multipart: true }) : h`<p>To add cmi5, <a href="/app/integrations">connect an authorized LRS</a> first.</p>` : ''}`)
+  const licence = () => select('License', 'licence', [
+    { value: 'owned', label: 'Owned by the business' },
+    { value: 'licensed', label: 'Licensed to the business' },
+    { value: 'permission', label: 'Written permission' },
+  ])
+  const sources = () => checks('Procedures this package cites', 'sources', versions)
+  const scormUpload = actor.owner || actor.adminUnits.includes(course.unit ?? '')
+    ? form('package.import', back, [...base, fileField('SCORM ZIP package', 'file', { required: true }), licence(),
+      field('License evidence', 'licenceEvidence', { hint: 'Name the author, license or permission that permits this training.' }), sources(),
+      field('Export restriction (optional)', 'exportRestriction', { required: false, hint: 'If the license restricts export, state the restriction. The export will enumerate these files with an owner retrieval path.' }),
+    ], 'Validate and add package', { multipart: true }) : ''
+  const cmi5Upload = connections.length
+    ? form('package.import', back, [...base, fileField('cmi5 ZIP package', 'file', { required: true }),
+      select('cmi5 LRS connection', 'connection', connections.map(connection => ({ value: connection.id, label: connection.name }))),
+      licence(), field('License evidence', 'licenceEvidence'), sources(),
+      field('Export restriction (optional)', 'exportRestriction', { required: false }),
+      checks('cmi5 permission', 'consent', [{ value: 'true', label: 'I authorize the packaged AUs to submit this learner’s scoped evidence to the selected LRS. The named reviewer must approve the moveOn rules before assignment.' }]),
+    ], 'Validate cmi5 package', { multipart: true })
+    : h`<p>To add cmi5, <a href="/app/integrations">connect an authorized LRS</a> first.</p>`
+  return card('SCORM and cmi5 packages', h`<p>Upload an owned or licensed ZIP containing imsmanifest.xml or cmi5.xml and its assets. Beam validates the supported runtime and sequencing before review. A published revision keeps these exact bytes.</p>
+    ${packages.map(pkg => h`<section><h3>${pkg.title}</h3>
+      <p>${pkg.standard === 'cmi5' ? 'cmi5' : `SCORM ${pkg.standard}`} · ${pkg.manifest.scos.length} activities · ${pkg.licence_evidence}</p>
+      ${pkg.manifest.scos.map(sco => h`<section>${sco.title === pkg.title ? '' : h`<h4>${sco.title}</h4>`}
+        ${form('package.launch', '/app/packages/play/{id}', [hidden('package', pkg.id), hidden('sco', sco.id), hidden('preview', 'true')], `Preview ${sco.title}`, { secondary: true })}
+        ${pkg.standard !== 'cmi5' ? alternativeEditor(course, pkg.id, sco.id, author) : ''}</section>`)}
+      ${author ? form('package.remove', back, [...base, hidden('package', pkg.id)], 'Remove from draft', { secondary: true }) : ''}
+    </section>`)}
+    ${scormUpload}${actor.owner ? cmi5Upload : ''}`)
 }
+
 function alternativeEditor(course: { id: string; draftVersion: number; draft: Draft }, packageId: string, sco: string, author: boolean) {
   const saved = alternativeFor(course.draft.scormAlternatives ?? [], packageId, sco)
   if (!author) return saved ? h`<p>Accessibility barrier: ${saved.barrier}</p>` : ''
@@ -49,7 +78,7 @@ export function learnerPackages(packages: Awaited<ReturnType<typeof packageRequi
   const choose = (route: ScormRoute) => form('package.route', `/app/learn/${assignment}`,
     [hidden('assignment', assignment), hidden('route', route)], `Choose ${scormRouteLabel(route).toLowerCase()}`, { secondary: true })
   return card('Package training', h`
-    ${waiting ? h`<p>Some SCORM activities have accessibility barriers. Choose a route for this assignment before starting. The accessible native route replaces the flagged activities with native lessons. Both routes require the course quiz and any other course requirements.</p>` : ''}
+    ${waiting ? h`<p>Some SCORM activities have accessibility barriers. Choose a route once for this assignment before starting. The accessible native route replaces the flagged activities with native lessons. Both routes require the course quiz and any other course requirements.</p>` : ''}
     ${route ? h`<p>Selected route: ${scormRouteLabel(route)}.</p>` : ''}
     ${packages.map(pkg => h`<h3>${pkg.title}</h3><p>${pkg.standard === 'cmi5' ? 'cmi5 · the reviewed moveOn rule determines progress; native assessments stay required.' : `SCORM ${pkg.standard}. Package completion and a passed result are recorded separately.`}</p>
       ${pkg.scos.map(sco => {

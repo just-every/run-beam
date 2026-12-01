@@ -2392,11 +2392,11 @@
       "executable": false
     },
     "src/beam/course-locale-validation.ts": {
-      "sha256": "42344e264adc9b2bc3a19bb80a33d2e89ecd92bd26f2ec0552134237b5613ba2",
+      "sha256": "ea4da6ad1bc22a7b92b6f48ed52659f5e518eb7930c12bea91c356ac4bffc65b",
       "executable": false
     },
     "src/beam/course-locales.ts": {
-      "sha256": "f9193975cf63d4de63ca5e276465224c13a8035b0b3cb1e7b45e0e1d66d63405",
+      "sha256": "4ec7f82aa347478874045cef5dee7cefa3e5ca2e454275f34c3378b40900ea81",
       "executable": false
     },
     "src/beam/courses.ts": {
@@ -3148,7 +3148,7 @@
       "executable": false
     },
     "src/beam/ui/course-locales.ts": {
-      "sha256": "93c5509dad7db3fa9ef821e64ec131aaaf88aa0d0f9171a66ce2ac4721c5d6b3",
+      "sha256": "f5e9eeba98045b69ffd130c12b969b45f29b819285bcbf29ccab47c5d8035de8",
       "executable": false
     },
     "src/beam/ui/coverage.ts": {
@@ -3304,7 +3304,7 @@
       "executable": false
     },
     "src/beam/ui/packages.ts": {
-      "sha256": "d6f2b5c78743628ede90e4914dcff070e3e15f1c627f5353e41c7d65e35d6f49",
+      "sha256": "f4935a43b9c4d6313d692529f5d5c55adf832549663d3a4a4c4bae1b7da5f79a",
       "executable": false
     },
     "src/beam/ui/portal-assessment.ts": {
@@ -6280,7 +6280,7 @@
       "executable": false
     },
     "tests/beam/scorm-alternative-browser.mjs": {
-      "sha256": "d1b908eef109149879bb9dadf9cdf4e9eed0dbc62abce2cde6e4fd3fa602fb1d",
+      "sha256": "fadcee5c250260eeb6e6b2abd988ab9d5051464823288c01087ace9bf0e0f620",
       "executable": false
     },
     "tests/beam/scorm-fixtures.mjs": {
