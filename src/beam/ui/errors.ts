@@ -77,6 +77,7 @@ const ERRORS: Record<string, string> = {
   proposal_decided: 'someone already decided this proposal.',
   current_recovery_manager_required: 'the current manager covering this learner’s team must confirm the paid work or decide the booking.',
   invalid_paid_window: 'the paid-work window must end after it starts and remain open in the future.',
+  nonexistent_local_time: 'this local time is skipped by daylight saving. Choose an existing time in the shift’s time zone.',
   recovery_not_available: 'this assignment is no longer eligible for overdue recovery.',
   recovery_window_unavailable: 'this paid-work window is unavailable for the assignment.',
   recovery_session_unavailable: 'a suitable seat is unavailable or the reviewed session or assignment changed. Check the paid-work window and prepare a new proposal.',

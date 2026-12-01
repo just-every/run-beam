@@ -35,20 +35,25 @@ export interface RecoverySession {
   startsAt: number
   endsAt: number
   meetings: number
+  format: string
+  location: string
+  schedule: { startsAt: number; endsAt: number }[]
 }
 
 /** Join eligible paid windows to bookable native sessions. These checks also run inside the approval write. */
 export function recoverySessionQuery(windows: string) {
-  return `SELECT s.id, s.title, s.timezone, s.sequence, s.meetings, MIN(d.starts_at) AS startsAt, MAX(d.ends_at) AS endsAt,
+  return `SELECT s.id, s.title, s.timezone, s.sequence, s.meetings, s.format, s.location,
+      MIN(d.starts_at) AS startsAt, MAX(d.ends_at) AS endsAt,
+      json_group_array(json_object('startsAt', d.starts_at, 'endsAt', d.ends_at) ORDER BY d.position) AS scheduleJson,
       w.assignment, w.learner, w.course, w.dueAt
     FROM (${windows}) w
     JOIN beam_sessions s ON s.course_id = w.course AND s.instructor_id = w.assessor
     JOIN beam_session_meetings d ON d.session_id = s.id
     WHERE s.state = 'scheduled' AND (s.registration_closes_at IS NULL OR s.registration_closes_at > w.at)
       AND ${freeCapacity('s', 'w.at')}
-      AND NOT EXISTS (SELECT 1 FROM beam_session_waitlist q WHERE q.session_id = s.id
-        AND (q.state = 'waiting' OR (q.learner_id = w.learner AND q.state = 'offered' AND q.offer_expires_at > w.at)))
-      AND NOT EXISTS (SELECT 1 FROM beam_session_registrations r WHERE r.course_id = w.course AND r.learner_id = w.learner AND r.state = 'registered')
+      AND NOT EXISTS (SELECT 1 FROM beam_session_waitlist q JOIN beam_assignments a ON a.id = q.assignment_id
+        WHERE q.session_id = s.id AND ((q.state = 'waiting' AND (q.learner_id = w.learner OR (s.capacity IS NOT NULL AND a.status = 'open')))
+          OR (q.learner_id = w.learner AND q.state = 'offered' AND q.offer_expires_at > w.at)))
     GROUP BY w.assignment, s.id
     HAVING MIN(d.starts_at) > w.at AND MIN(d.starts_at) >= w.startsAt AND MAX(d.ends_at) <= w.endsAt`
 }

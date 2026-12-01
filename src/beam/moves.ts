@@ -15,7 +15,8 @@ import { all, commit, insist, newId, now, one, stmt, type Row } from './core'
 import { insertAssignments } from './assignments'
 
 /** Earlier assignments whose attempts count for this one: back through moves that kept the assessment unchanged. */
-export const ATTEMPT_CHAIN = `WITH RECURSIVE chain(id) AS (SELECT ?1 UNION SELECT m.from_assignment FROM beam_assignment_moves m JOIN chain c ON m.assignment_id = c.id WHERE m.assessment = 'unchanged')`
+export const attemptChain = (assignment: string) => `WITH RECURSIVE chain(id) AS (SELECT ${assignment} UNION SELECT m.from_assignment FROM beam_assignment_moves m JOIN chain c ON m.assignment_id = c.id WHERE m.assessment = 'unchanged')`
+export const ATTEMPT_CHAIN = attemptChain('?1')
 /** Earlier assignments through every move, for attendance. */
 export const MOVE_CHAIN = `WITH RECURSIVE chain(id) AS (SELECT ?1 UNION SELECT m.from_assignment FROM beam_assignment_moves m JOIN chain c ON m.assignment_id = c.id)`
 

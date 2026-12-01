@@ -36,6 +36,19 @@ export async function archiveCheck(f) {
   await api('owner', 'frontline.policy', { enabled: true })
   cookies.learner = await h.signIn('learner@example.test')
   const verifier = await h.db.prepare('SELECT hash,salt FROM beam_frontline_credentials WHERE member_id=?').bind(ids.learner).first()
+  const training = await course('Archived practical booking', true)
+  const { created: [overdue] } = await api('manager', 'assignment.create', { course: training.id, learners: [ids.learner], dueDate: '2020-10-01' })
+  const shift = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  await api('owner', 'instructor.grant', { member: ids.assessor })
+  const session = await api('owner', 'session.schedule', { course: training.id, title: 'Archived yard session', instructor: ids.assessor,
+    date: shift, time: '09:00', minutes: 30, timezone: 'UTC', format: 'classroom', location: 'Yard', capacity: 1 })
+  const window = await api('manager', 'recovery.window', { assignment: overdue, team: ids.team, startDate: shift, startTime: '09:00',
+    endDate: shift, endTime: '10:00', timezone: 'UTC' })
+  const booking = await api('manager', 'agent.propose', { kind: 'process_change', title: 'Book archived practical',
+    reasons: ['The yard session fits the confirmed paid shift.'], payload: { recovery: { window: window.id } } })
+  const approved = await api('manager', 'agent.decide', { proposal: booking.id, sha256: booking.sha256, decision: 'approve' })
+  assert.equal(approved.result.session, session.id)
+  const paidRecords = (await (await h.raw('/app/data-export.json', { cookie: cookies.owner })).json()).records
   const app = await api('owner', 'app.issue', { name: 'Payroll report sync', audience: 'reports.read', expiresInDays: 30 })
   const bearer = (worker, token) => worker.fetch('/api/beam/v1/report', { headers: { authorization: `Bearer ${token}` } })
   assert.equal((await bearer(h, app.token)).status, 200)
@@ -116,6 +129,9 @@ export async function archiveCheck(f) {
         await t.api(`tutor/${tutor.id}`,owner,undefined,404)
         assert.equal((await t.raw(`/app/tutor/${tutor.id}/citation?passage=${tutor.citation}`,{cookie:owner})).status,404,'Restored answered caches cannot disclose citations')
         const restoredData=await (await t.raw('/app/data-export.json',{cookie:owner})).json()
+        for (const table of ['beam_recovery_windows', 'beam_session_registrations']) {
+          assert.deepEqual(restoredData.records[table].rows, paidRecords[table].rows, `Restore retains every paid recovery field in ${table}`)
+        }
         assert.deepEqual(restoredData.records.beam_tutor_questions.rows,[],'Both current and legacy restores omit populated answered caches')
         assert.deepEqual(restoredData.records.beam_tutor_grants.rows.map(g=>[g.course_id,g.source_version_id,g.enabled]),[[c.id,tutorSource.versionId,0]],'Both current and legacy restores disable the exact tutor source grant')
         const model = await t.api('model-account', owner)

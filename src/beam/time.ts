@@ -17,7 +17,7 @@ function zoneOffset(instant: number, zone: string): number {
 }
 
 /** The UTC instant of a local date and time in the zone (the later instant if ambiguous). */
-export function zonedInstant(date: string, time: string, zone: string): number {
+export function zonedInstant(date: string, time: string, zone: string, { requireExistingTime = false } = {}): number {
   insist(/^\d{4}-\d{2}-\d{2}$/.test(date), 'invalid_due_date')
   insist(/^([01]\d|2[0-3]):[0-5]\d$/.test(time), 'invalid_due_time')
   insist(validTimezone(zone), 'invalid_timezone')
@@ -28,6 +28,7 @@ export function zonedInstant(date: string, time: string, zone: string): number {
   insist(check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day, 'invalid_due_date')
   let instant = wall - zoneOffset(wall, zone)
   instant = wall - zoneOffset(instant, zone)
+  insist(!requireExistingTime || instant + zoneOffset(instant, zone) === wall, 'nonexistent_local_time')
   return instant
 }
 

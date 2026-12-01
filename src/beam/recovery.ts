@@ -6,6 +6,7 @@ import { all, commit, insist, newId, now, one, stmt } from './core'
 import { escalationQueue, runEscalations } from './escalations'
 import { Input } from './input'
 import { grantCoverage } from './managers'
+import { attemptChain } from './moves'
 import { recoverySeat, recoverySessionQuery, type RecoverySession } from './registrations'
 import { validTimezone, zonedInstant } from './time'
 
@@ -58,15 +59,19 @@ const recoverable = `SELECT a.id AS assignment, a.learner_id AS learner, a.cours
  ${teamAssignments}
  JOIN beam_teams tname ON tname.id = t.team_id
  JOIN beam_members learner ON learner.id = a.learner_id
- JOIN oa_operators learner_access ON learner_access.id = learner.operator_id
+ LEFT JOIN oa_operators learner_access ON learner_access.id = learner.operator_id
  JOIN beam_assessment_revisions r ON r.course_revision_id = a.course_revision_id
  JOIN beam_courses c ON c.id = a.course_id
  JOIN beam_members assessor ON assessor.id = r.assessor_id
  JOIN oa_operators assessor_access ON assessor_access.id = assessor.operator_id
  WHERE ${managesRecovery} AND a.status = 'open' AND a.due_at < p.at AND learner.employment = 'active'
-   AND learner_access.status = 'active' AND learner.erasure_pending = 0 AND learner.erased_at IS NULL
+   AND (learner_access.status IS NULL OR learner_access.status = 'active') AND learner.erasure_pending = 0 AND learner.erased_at IS NULL
    AND assessor.employment = 'active' AND assessor_access.status = 'active' AND assessor.erasure_pending = 0 AND assessor.erased_at IS NULL
    AND r.practical_instructions <> ''
+   AND NOT EXISTS (${attemptChain('a.id')} SELECT 1 FROM beam_attempts t
+     WHERE t.assignment_id IN (SELECT id FROM chain) AND t.reset_id IS NULL AND t.kind = 'practical' AND t.state = 'accepted')
+   AND NOT EXISTS (SELECT 1 FROM beam_session_registrations rr
+     WHERE rr.course_id = a.course_id AND rr.learner_id = a.learner_id AND rr.state = 'registered')
    AND EXISTS (SELECT 1 FROM beam_member_roles ar WHERE ar.member_id = assessor.id AND ar.role = 'assessor')
    AND EXISTS (SELECT 1 FROM beam_instructor_grants g WHERE g.member_id = assessor.id AND g.revoked_at IS NULL
      AND (g.expires_at IS NULL OR g.expires_at > p.at) AND (g.unit_id IS NULL OR g.unit_id = c.unit_id))
@@ -81,9 +86,7 @@ export async function recoveryWindowOptions(env: Bindings, actor: Actor) {
  const at = now()
  const [assignments, windows] = await Promise.all([
   all(env, `SELECT a.* FROM (${recoverable}) a ORDER BY a.dueAt, a.learnerName, a.teamName`, actor.id, at),
-  all(env, `${windowQuery} WHERE w.ends_at > a.at
-    AND NOT EXISTS (SELECT 1 FROM beam_session_registrations rr WHERE rr.course_id = a.course AND rr.learner_id = a.learner AND rr.state = 'registered')
-    ORDER BY w.starts_at, w.id`, actor.id, at),
+  all(env, `${windowQuery} WHERE w.ends_at > a.at ORDER BY w.starts_at, w.id`, actor.id, at),
  ])
  return { assignments, windows }
 }
@@ -94,8 +97,8 @@ export async function confirmRecoveryWindow(env: Bindings, actor: Actor, input: 
  await requireCurrentRecoveryManager(env, actor, { assignment, team })
  const timezone = input.text('timezone', { max: 64 })
  insist(validTimezone(timezone), 'invalid_timezone')
- const startsAt = zonedInstant(input.text('startDate', { max: 10 }), input.text('startTime', { max: 5 }), timezone)
- const endsAt = zonedInstant(input.text('endDate', { max: 10 }), input.text('endTime', { max: 5 }), timezone)
+ const startsAt = zonedInstant(input.text('startDate', { max: 10 }), input.text('startTime', { max: 5 }), timezone, { requireExistingTime: true })
+ const endsAt = zonedInstant(input.text('endDate', { max: 10 }), input.text('endTime', { max: 5 }), timezone, { requireExistingTime: true })
  const at = now(), id = newId()
  insist(endsAt > startsAt && endsAt > at, 'invalid_paid_window')
  const [saved] = await env.DB.batch([
@@ -121,6 +124,7 @@ interface PaidRecovery extends RecoveryAuthority {
  windowTimezone: string
  confirmedBy: string
  learner: string
+ assessor: string
  originalDueAt: number
  session: RecoverySession
 }
@@ -139,12 +143,13 @@ export async function preparePaidRecovery(env: Bindings, actor: Actor, value: un
  const params = [actor.id, now(), window]
  const confirmed = await one(env, `${windowQuery} WHERE w.id = ?`, ...params)
  insist(confirmed, 'recovery_window_unavailable', 409)
- const session = await one<RecoverySession>(env, `SELECT id, title, timezone, sequence, startsAt, endsAt, meetings
+ const candidate = await one<Omit<RecoverySession, 'schedule'> & { scheduleJson: string }>(env, `SELECT id, title, timezone, sequence, startsAt, endsAt, meetings, format, location, scheduleJson
    FROM (${recoverySessionQuery(`${windowQuery} WHERE w.id = ?`)}) ORDER BY startsAt, id LIMIT 1`, ...params)
- insist(session, 'recovery_session_unavailable', 409)
+ insist(candidate, 'recovery_session_unavailable', 409)
+ const { scheduleJson, ...session } = candidate
  return { window, windowStartsAt: confirmed.startsAt, windowEndsAt: confirmed.endsAt, windowTimezone: confirmed.timezone,
-  confirmedBy: confirmed.confirmedBy, assignment: confirmed.assignment, team: confirmed.team, learner: confirmed.learner,
-  originalDueAt: confirmed.dueAt, session }
+  confirmedBy: confirmed.confirmedBy, assignment: confirmed.assignment, team: confirmed.team, learner: confirmed.learner, assessor: confirmed.assessor,
+  originalDueAt: confirmed.dueAt, session: { ...session, schedule: JSON.parse(scheduleJson) } }
 }
 
 /** Book the seat and record exact-payload approval in the same transaction. */

@@ -27,10 +27,11 @@ export async function fixture(options) {
       assert.equal(result.searchParams.get('error'), null)
       assert.equal((await api('reviewer', `revisions/${revision}`)).revision.state, 'published')
     }
-    async function course(title, practical = false) {
+    async function course(title, practical = false, { attendancePercent } = {}) {
       const c = await api('author', 'course.create', { title, reviewer: ids.reviewer })
       let draftVersion = (await api('author', 'course.lesson', { course: c.id, draftVersion: c.draftVersion, title: 'Procedure', body: 'Perform the owned procedure.', sources: [] })).draftVersion
       if (practical) draftVersion = (await api('author', 'course.assessment', { course: c.id, draftVersion, practicalInstructions: 'Demonstrate the procedure', assessor: ids.assessor })).draftVersion
+      if (attendancePercent) draftVersion = (await api('author', 'course.attendance', { course: c.id, draftVersion, attendancePercent })).draftVersion
       const revision = (await api('author', 'course.submit', { course: c.id, draftVersion })).id
       await publish(revision)
       return { id: c.id, revision }

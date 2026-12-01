@@ -26,8 +26,10 @@ function preview(proposal: any, names: Map<string, string>, labels: Map<string, 
     case 'intervention': return h`<p class="muted">Diagnosed role: ${p.role}. Recommended: ${p.options.find((option: any) => option.id === p.recommended)?.summary}.</p>${table(['Option', 'Kind', 'Expected benefit', 'People', 'Paid time'], p.options.map((option: any) => [h`${option.id === p.recommended ? h`<strong>${option.summary}</strong>` : option.summary}${option.courseRevision ? h`<br><span class="muted">${labels.get(option.courseRevision) ?? ''}</span>` : ''}`, option.kind.replace('_', ' '), option.expectedBenefit, option.people.map((person: string) => names.get(person)).join(', ') || '—', `${option.paidMinutesPerPerson} min each, ${option.totalPaidMinutes} min in all`]))}`
     case 'process_change': if (p.recovery?.window) {
       const r = p.recovery, session = r.session
-      return h`<p><strong>${session.title}</strong> for ${names.get(r.learner)} · ${session.meetings} ${session.meetings === 1 ? 'meeting' : 'meetings'}</p>
-<p>${when(session.startsAt, session.timezone, zone)} – ${when(session.endsAt, session.timezone, zone)}</p>
+      const schedule = (session.schedule ?? [{ startsAt: session.startsAt, endsAt: session.endsAt }]) as { startsAt: number; endsAt: number }[]
+      return h`<p><strong>${session.title}</strong> for ${names.get(r.learner)} · ${assignments.get(r.assignment)?.title}</p>
+${session.format ? h`<p>${session.format === 'virtual' ? 'Online' : 'Classroom'}${session.location ? ` · ${session.location}` : ''} · Assessor ${names.get(r.assessor)}</p>` : ''}
+<ul>${schedule.map(meeting => h`<li>${when(meeting.startsAt, session.timezone, zone)} – ${when(meeting.endsAt, session.timezone, zone)}</li>`)}</ul>
 <p>Paid-work window confirmed by ${names.get(r.confirmedBy)}<br>${when(r.windowStartsAt, r.windowTimezone, zone)} – ${when(r.windowEndsAt, r.windowTimezone, zone)}</p>
 <p>Original deadline: ${when(r.originalDueAt, zone)}</p>`
     }
@@ -81,7 +83,7 @@ export async function agentPage(env: Bindings, actor: Actor, url: URL, zone: str
     all(env, 'SELECT id, title, number FROM beam_course_revisions'),
     all(env, 'SELECT a.id, a.learner_id, c.title FROM beam_assignments a JOIN beam_courses c ON c.id = a.course_id'),
     state === 'waiting' && (actor.owner || actor.roles.has('author') || actor.roles.has('reviewer')) ? all(env, "SELECT p.id, p.course_id AS course, c.title, p.summary, p.agent, p.prepared_by AS preparedBy FROM beam_proposals p JOIN beam_courses c ON c.id = p.course_id WHERE p.state = 'open' ORDER BY p.created_at DESC") : [],
-    state === 'waiting' && actor.managedTeams.length ? paidRecoveryPanel(env, actor, zone) : h``,
+    state === 'waiting' && (actor.owner || actor.managedTeams.length) ? paidRecoveryPanel(env, actor, zone) : h``,
   ])
   const labels = new Map(revisions.map(row => [row.id, `${row.title} — revision ${row.number}`]))
   const plans = await plansFor(env, proposals.filter(proposal => proposal.kind === 'intervention').map(proposal => proposal.id))
