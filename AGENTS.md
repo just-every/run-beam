@@ -1,14 +1,18 @@
 # Run it locally
 
+Start from the checkout root. If `rer` is missing or can't fetch the Node or
+pnpm pin, use the npm shell function in [Start from an existing checkout](README.md#start-from-an-existing-checkout).
+
 ```sh
 rer install
-rer setup --owner-email you@example.com
+rer setup --owner-email you@example.com --non-interactive
 rer dev
 ```
 
-Enter the real owner mailbox through the setup prompt or `--owner-email` (or a
+Skip `setup` for a disposable local owner. To choose the mailbox, use the setup
+prompt without `--non-interactive`, `--owner-email`, or a
 private answers file inside the checkout: `--answers exports/answers.json
---non-interactive`). `dev` prints `RER_OPEN`, which opens Beam signed in as the
+--non-interactive`. `dev` prints `RER_OPEN`, which opens Beam signed in as the
 owner; `dev --as learner|author|reviewer|manager` prints one for a persona
 (real local members at `<as>@dev.localhost`, defined in `src/dev-personas.ts`).
 No external mail is sent (invitations and sign-in links answer as sent) and no

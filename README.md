@@ -20,11 +20,33 @@ rer dev just-every/run-beam
 
 Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-beam` does both steps in one line.
 
-To start it again later, run `cd run-beam && rer dev`. To choose the owner mailbox yourself, run `npx -y @runeditrun/rer install just-every/run-beam`, then from the checkout:
+To start it again later, run `cd run-beam && rer dev`.
+
+## Start from an existing checkout
+
+Run the following at the repository root. If `rer` is already on PATH, use it
+directly. On a fresh machine with Node and npm, use this shell function to get
+the CLI and Beam's pinned Node and pnpm through npm. This also works when the
+CLI cannot download Node or pnpm directly but the npm registry is reachable.
 
 ```sh
-rer setup --owner-email you@example.com
+rer() {
+  npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 \
+    --package=@runeditrun/rer -- rer "$@"
+}
+```
+
+Install and start Beam with a local test owner:
+
+```sh
+rer install
 rer dev
+```
+
+To pick the owner mailbox, run setup after install and before the first `dev`:
+
+```sh
+rer setup --owner-email you@example.com --non-interactive
 ```
 
 `setup` builds the app, applies every local migration and claims the first
@@ -34,7 +56,10 @@ checkout: `rer setup --answers exports/answers.json --non-interactive`
 with `{"OWNER_EMAIL":"you@example.com"}`. No external email is sent; nothing
 needs a provider account.
 
-After `RER_READY`, `dev` prints `RER_SIGNED_IN` and `RER_OPEN URL`. Open that
+Allow a few minutes for the first launch. Beam applies its local migrations,
+warms the app and may download Playwright's headless Chromium to check the owner
+entry. Wait for `RER_READY` before opening the app or starting another operation
+in this checkout. After `RER_READY`, `dev` prints `RER_SIGNED_IN` and `RER_OPEN URL`. Open that
 URL on this computer: Beam opens signed in as the owner, confirms first-run at
 `/setup`, then asks for the business name and time zone. Treat the line as a
 credential. Try the other roles with dev personas, each a real local member:

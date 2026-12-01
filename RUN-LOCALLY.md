@@ -13,7 +13,7 @@ curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev <owner/repo>
 Git is required; rer brings Node and pnpm. Already have Node 22 or later? `npx -y @runeditrun/rer dev <owner/repo>` does the same.
 
 For example, use
-`curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-inkwell`.
+`curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-beam`.
 It clones the seed into `./<repo>`, installs its dependencies, sets up a local
 owner and starts the app. The clone has every commit and release tag (file
 contents arrive as a checkout needs them), so `git checkout <tag>` adopts an
@@ -95,19 +95,23 @@ with exit 3 and a message naming the field.
 
 ## Install for a real owner
 
+If the repository is already cloned and the terminal has Node and npm but
+lacks `rer`, see [Start from an existing checkout](README.md#start-from-an-existing-checkout).
+
 To install with a real owner mailbox instead, run the verbs yourself from the
 runnable edition's root: install locked dependencies, prepare its local owner, then start
 development:
 
 ```sh
 rer install
-rer setup --owner-email you@example.com
+rer setup --owner-email you@example.com --non-interactive
 rer dev
 ```
 
 `rer install` installs the locked dependencies only. The Playwright browser a
-seed's tests use downloads the first time a command needs it (`rer verify`, or
-`rer run` of a script that runs Playwright), so an owner who only deploys never
+seed's tests use downloads the first time a command needs it (`rer dev` for
+Beam's owner-entry check, `rer verify`, or `rer run` of a script that runs
+Playwright), so an owner who only deploys never
 fetches it. `rer setup` ends by listing what a hosted deploy will still need,
 read from the deploy declaration: the Cloudflare account ID and API token (with
 the permissions, or the project's deploy guide), each required secret not yet
