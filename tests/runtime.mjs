@@ -148,5 +148,5 @@ export async function emittedWorker({ bindings = {}, checkout = process.env.BEAM
     db = await mf.getD1Database('DB')
     files = await mf.getR2Bucket('FILES')
   }
-  return { origin, vars, mails, edge, fetch, linkFor, close, get db() { return db }, get files() { return files }, setClock, scheduled: () => mf.getWorker().then(worker => worker.scheduled({ cron: '0 8 * * *', scheduledTime: Date.now() })) }
+  return { origin, vars, mails, edge, fetch, linkFor, close, get db() { return db }, get files() { return files }, setClock, scheduled: (cron = '0 8 * * *') => mf.getWorker().then(worker => worker.scheduled({ cron, scheduledTime: Date.now() })) }
 }

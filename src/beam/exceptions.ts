@@ -125,4 +125,4 @@ export const LATEST_EXCEPTION = (column: string) => `(SELECT json_object('kind',
   FROM beam_exceptions e JOIN beam_members em ON em.id = e.granted_by WHERE e.assignment_id = ${column} ORDER BY e.granted_at DESC, e.rowid DESC LIMIT 1)`
 
 /** SQL: an exception holds this assignment now (bind the instant after it). */
-export const EXCEPTED = (column: string) => `EXISTS (SELECT 1 FROM beam_exceptions e WHERE e.assignment_id = ${column} AND e.ends_at > ?)`
+export const EXCEPTED = (column: string, at = '?') => `EXISTS (SELECT 1 FROM beam_exceptions e WHERE e.assignment_id = ${column} AND e.ends_at > ${at})`

@@ -772,6 +772,12 @@
       "name": "0127_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0128_beam_assignment_reminders.sql",
+      "sha256": "6f6877f4bc95c0b4d90456899175babe7c895d84f4120f53ef3d947e2a1101e8",
+      "sql": "-- NOTICE-001: each assignment deadline has one outbox entry per reminder kind.\nCREATE TABLE beam_assignment_reminders (\n id TEXT PRIMARY KEY,\n assignment_id TEXT NOT NULL REFERENCES beam_assignments(id) ON DELETE CASCADE,\n kind TEXT NOT NULL CHECK(kind IN ('due_soon','overdue')),\n due_at INTEGER NOT NULL,\n queued_at INTEGER NOT NULL,\n state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','sending','accepted','development','rejected','uncertain','suppressed')),\n UNIQUE(assignment_id, kind, due_at)\n);\nCREATE INDEX beam_assignment_reminders_pending ON beam_assignment_reminders(queued_at, id) WHERE state='pending';\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
@@ -797,7 +803,8 @@
     "MAIL_API_KEY"
   ],
   "schedules": [
-    "0 8 * * *"
+    "0 8 * * *",
+    "*/15 * * * *"
   ],
   "queueConsumers": [],
   "healthPath": "/health",
