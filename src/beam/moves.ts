@@ -105,7 +105,7 @@ export async function refresherPreview(env: Bindings, course: string, revision: 
       r.number AS revisionNumber, c.method, c.assignment_id AS assignment, c.expires_at AS expiresAt,
       origin.path_revision_id AS pathRevision,
       (SELECT json_group_array(lesson_revision_id) FROM beam_lesson_progress WHERE assignment_id=c.assignment_id) AS completedLessons,
-      json_extract(c.evidence_json,'$.refresher.questionCredit') AS questionCredit,
+      json_extract(origin.refresher_json,'$.questionCredit') AS questionCredit,
       (SELECT json_group_object(response.question_id,response.points) FROM beam_responses response
         JOIN beam_attempts attempt ON attempt.id=response.attempt_id
         WHERE attempt.id=json_extract(c.evidence_json,'$.quizAttempt') AND attempt.kind='quiz' AND attempt.passed=1 AND attempt.reset_id IS NULL) AS quizPoints

@@ -107,7 +107,7 @@ async function refreshersCheck({ api, h, cookies, ids, course: createCourse }) {
   await edit('course.lesson', { title: 'Signal to the driver', body: 'Use the yellow flag.', sources: [] })
   await edit('course.question', { prompt: 'When do you set the dock plate?', choices: 'Before loading\nAfter loading', correct: '1' })
   await edit('course.question', { prompt: 'Which flag signals the driver?', choices: 'Yellow\nRed', correct: '1', points: 2 })
-  await edit('course.assessment', { passPercent: 60, maxAttempts: 3 })
+  await edit('course.assessment', { passPercent: 60, maxAttempts: 3, feedback: 'score' })
   const first = await submit()
   await publish(first, 'none')
   const prerequisite = await createCourse('Dock induction')
@@ -120,6 +120,7 @@ async function refreshersCheck({ api, h, cookies, ids, course: createCourse }) {
   for (const lesson of original.lessons) await done(original.assignment.id, lesson.id)
   const answers = Object.fromEntries(original.quiz.questions.map(question => [`q_${question.id}`, ['0']]))
   const graduated = await api('learner', 'quiz.submit', { assignment: original.assignment.id, ...answers })
+  assert.equal((await api('learner', `attempts/${graduated.id}`)).feedback, 'withheld')
   const oldCompletion = (await records()).completions.find(row => row.id === graduated.completion.id)
   const oldCertificate = await api('learner', `certificates/${oldCompletion.certificate}`)
 
@@ -175,7 +176,11 @@ async function refreshersCheck({ api, h, cookies, ids, course: createCourse }) {
   assert.deepEqual(await api('learner', `certificates/${oldCompletion.certificate}`), oldCertificate)
   const exported = await (await h.raw('/app/data-export.json', { cookie: cookies.owner })).json()
   const exportedPlan = exported.records.beam_assignments.rows.find(row => row.id === assigned.id).refresher_json
-  assert.deepEqual(JSON.parse(exportedPlan), refreshed.evidence.refresher)
+  const { questionCredit, ...lineage } = JSON.parse(exportedPlan)
+  assert.deepEqual(questionCredit, { [draft.questions[0].id]: 1 })
+  assert.deepEqual(refreshed.evidence.refresher, lineage)
+  const enrollmentAudit = (await api('owner', `audit?q=${assigned.id}`)).events.find(event => event.action === 'assignment.revision' && event.subject === assigned.id)
+  assert.deepEqual(enrollmentAudit.detail.refresher, lineage)
 
   // A further lesson-only change credits both previously completed questions.
   await edit('course.lesson', { lesson: draft.lessons[0].id, title: 'Check the dock plate', body: 'Inspect and set the dock plate before loading.', sources: [] })
@@ -188,7 +193,7 @@ async function refreshersCheck({ api, h, cookies, ids, course: createCourse }) {
 
   // Question-only refreshers ask their fixed subset through the timed quiz door, too.
   await edit('course.question', { question: draft.questions[0].id, prompt: 'When must you inspect the dock plate?', choices: 'Before loading\nAfter loading', correct: '1' })
-  await edit('course.assessment', { passPercent: 60, maxAttempts: 3, timeLimitMinutes: 10 })
+  await edit('course.assessment', { passPercent: 60, maxAttempts: 3, timeLimitMinutes: 10, feedback: 'score' })
   const fourth = await submit()
   await publish(fourth, 'refreshers')
   const timed = await view((await open()).id)

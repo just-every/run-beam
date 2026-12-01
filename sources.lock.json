@@ -2296,7 +2296,7 @@
       "executable": false
     },
     "src/beam/assignments.ts": {
-      "sha256": "6519a45e0dd41c5919c872bbb75bc7a7a185c380de0bcdd8530286222512471b",
+      "sha256": "d5e94538389c8159e56e52f427853a3f5ee6f040e541b17dc2909c318601a2b5",
       "executable": false
     },
     "src/beam/attendance.ts": {
@@ -2608,7 +2608,7 @@
       "executable": false
     },
     "src/beam/learning.ts": {
-      "sha256": "02af72fd472a0b0b5c5e966ad5dea9ebb6905c5bd5540e721272378ce4988e26",
+      "sha256": "e0d57ace613f99616ae2d44d7185d55532394e589ad4535b57f87fcc6bf49260",
       "executable": false
     },
     "src/beam/lesson-tables.ts": {
@@ -2736,7 +2736,7 @@
       "executable": false
     },
     "src/beam/moves.ts": {
-      "sha256": "cfab587b749f0d19a35dc6c534fd500ed77997632ca0c2eb895ead7978baa6a4",
+      "sha256": "17a737773ef5dded234e63d9d388c61f10c99eb2e03dc1f9ba19b5619b532c57",
       "executable": false
     },
     "src/beam/notification-delivery.ts": {
@@ -6176,7 +6176,7 @@
       "executable": false
     },
     "tests/beam/regression-moves.mjs": {
-      "sha256": "98eea2d0a07e4c35cd6360e9667665ef7aca9b225d0e8403daf5d7fb6cfba1a4",
+      "sha256": "e56c9e33278e067636ed5bdf18c0800f85ed21a8a80610de603a8691049beb7b",
       "executable": false
     },
     "tests/beam/regression-notices.mjs": {

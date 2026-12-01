@@ -190,7 +190,7 @@ export async function prepareRefreshers(env: Bindings, actor: Actor, course: str
       JOIN json_each(a.refresher_json,'$.lessons') l
       JOIN beam_lesson_progress old ON old.assignment_id=c.assignment_id AND old.lesson_revision_id=json_extract(l.value,'$.from')`, plans),
     stmt(env, `INSERT INTO beam_audit (at, actor, action, subject, detail)
-      SELECT ?, ?, 'assignment.revision', a.id, json_object('learner',a.learner_id,'course',a.course_id,'dueDate',a.due_date,'refresher',json(a.refresher_json))
+      SELECT ?, ?, 'assignment.revision', a.id, json_object('learner',a.learner_id,'course',a.course_id,'dueDate',a.due_date,'refresher',json_remove(a.refresher_json,'$.questionCredit'))
       FROM json_each(?) p JOIN beam_assignments a ON a.id=json_extract(p.value,'$.id')`, at, actor.id, plans),
   ]
 }
