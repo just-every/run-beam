@@ -2972,7 +2972,7 @@
       "executable": false
     },
     "src/beam/scheduled-reports.ts": {
-      "sha256": "049d8dab4e2a22f3ed31a1354d4b6bc3072b6545505b2829609bcf16d134b972",
+      "sha256": "5a3cc8cb7078b72d8301fb452008ba374c375cc65b23ebaf10cf929576fd8eca",
       "executable": false
     },
     "src/beam/scope.ts": {
@@ -3192,7 +3192,7 @@
       "executable": false
     },
     "src/beam/ui/errors.ts": {
-      "sha256": "fb0271613805768d2062c55c51ca3a4a08e4eed16d88166a1b405aabd5749c9e",
+      "sha256": "cc10c7a3d1f55a19efe5b024d30914863c44519e9fa9fe8636f9bee540335f1d",
       "executable": false
     },
     "src/beam/ui/evidence.ts": {
@@ -6228,7 +6228,7 @@
       "executable": false
     },
     "tests/beam/regression-scheduled-reports.mjs": {
-      "sha256": "b4b3e2e6e9900a2dd6f193773c478086f904b533ed0fcddf43fb6c9958182e23",
+      "sha256": "73652806937a25a3d8b1780daa64bbf23ce207864e61ec7a4e71778b236f5b00",
       "executable": false
     },
     "tests/beam/regression-seats.mjs": {

@@ -115,5 +115,14 @@ export async function scheduledReportsCheck() {
     await api('owner', 'report.schedule-stop', { schedule: paid.id })
     assert.equal((await page(paidDownload, cookies.manager)).status, 404)
     await api('owner', 'report.schedule-stop', { schedule: schedule.id })
+
+    const insideBeam = await api('owner', 'report.schedule', { ...form, time: '10:30' })
+    h.vars.MAIL_PROVIDER = 'none'
+    await h.setClock(insideBeam.nextAt)
+    await tick()
+    const localRun = (await history('manager')).runs[0]
+    assert.equal(localRun.outcome, 'mail_not_configured')
+    assert.equal((await page(localRun.download, cookies.manager)).status, 200)
+    assert.equal(attempts().length, 3, 'Beam releases the download without a configured email adapter')
   } finally { await h.close() }
 }

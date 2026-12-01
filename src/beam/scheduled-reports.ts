@@ -6,7 +6,7 @@ import { controlledExecution } from './automation-execution'
 import { all, commit, insist, newId, now, one, sha256Hex, stmt } from './core'
 import { activeDashboard, dashboardCsv, dashboardReport, dashboardScope } from './dashboards'
 import type { Input } from './input'
-import { addDays, DAY, localDate, zonedInstant } from './time'
+import { addDays, DAY, localDate, validTimezone, zonedInstant } from './time'
 
 export const REPORT_CRON = '*/15 * * * *'
 const DOWNLOAD_LIFETIME = 7 * DAY
@@ -65,6 +65,7 @@ export async function createReportSchedule(env: Bindings, actor: Actor, input: I
   requireOwner(actor)
   const dashboard = input.text('dashboard'), recipient = input.text('recipient')
   const weekday = input.integer('weekday', { max: 6 })!, time = input.text('time'), timezone = input.text('timezone')
+  insist(validTimezone(timezone), 'invalid_timezone')
   const costCents = input.integer('costCents', { max: MAX_AUTOMATION_CENTS, optional: true }) ?? 0
   const id = newId(), nextAt = weeklySlot({ weekday, time, timezone }, now(), true)
   insist(await reportAccess(env, dashboard, recipient), 'scheduled_report_scope_unavailable', 403)
