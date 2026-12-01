@@ -35,8 +35,13 @@ export function doceboSource(env: Bindings): ImportDoorRawSource {
       version: 'docebo-users-courses-1',
       map(record) {
         const { issue, completion } = record.payload as ReportRecord['payload']
-        if (issue || !completion) return { effects: [], rejection: `${record.location.pointer?.slice(1) ?? 'Report'}: ${issue}` }
-        return { effects: [{ targetKind: 'completion', targetId: record.sourceId, value: completion }] }
+        if (issue || !completion?.member) {
+          return { effects: [], rejection: `${record.location.pointer?.slice(1) ?? 'Report'}: ${issue ?? 'Missing Beam person.'}` }
+        }
+        // Catch-up can update evidence for the same learner. A changed match
+        // changes the target set, which the reviewed door holds as a conflict.
+        const targetId = sha256(canonicalJson([record.sourceId, completion.member]))
+        return { effects: [{ targetKind: 'completion', targetId, value: completion }] }
       },
     },
     async readRaw({ bytes, name }) {
@@ -52,11 +57,16 @@ export function doceboSource(env: Bindings): ImportDoorRawSource {
       }
       const headerIndex = rows.findIndex(row => row.some(cell => cell.trim()))
       if (headerIndex === -1) return [reportIssue('The CSV is empty.')]
-      const headers = rows[headerIndex].map(cell => cell.trim().toLowerCase())
-      const missing = required.filter(label => headers.indexOf(label.toLowerCase()) === -1)
+      const header = rows[headerIndex]
+      const columns = new Map<string, number>()
+      for (const [index, label] of header.entries()) {
+        const key = label.trim().toLowerCase()
+        if (!key) continue
+        if (columns.has(key)) return [reportIssue('Repeated column names make this report ambiguous.')]
+        columns.set(key, index)
+      }
+      const missing = required.filter(label => !columns.has(label.toLowerCase()))
       if (missing.length) return [reportIssue(`Missing Docebo columns: ${missing.join(', ')}.`)]
-      const duplicates = headers.filter((header, index) => header && headers.indexOf(header) !== index)
-      if (duplicates.length) return [reportIssue('Repeated column names make this report ambiguous.')]
 
       const people = await all<{ id: string; email: string }>(env, `SELECT id, email FROM beam_members
         WHERE email IS NOT NULL AND erasure_pending=0 AND erased_at IS NULL`)
@@ -72,8 +82,8 @@ export function doceboSource(env: Bindings): ImportDoorRawSource {
         }
         reports.push(report)
         const skip = (reason: string) => { report.payload.issue = reason }
-        if (cells.length !== headers.length) return skip('Column count does not match the report header.')
-        const cell = (label: string) => cells[headers.indexOf(label)]?.trim() ?? ''
+        if (cells.length !== header.length) return skip('Column count does not match the report header.')
+        const cell = (label: string) => cells[columns.get(label) ?? -1]?.trim() ?? ''
         const username = cell('username'), sourceUser = cell('user unique id')
         const sourceCourseName = cell('course title'), sourceCourse = cell('course unique id')
         const status = cell('course enrollment status')

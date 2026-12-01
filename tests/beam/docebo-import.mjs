@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { chromium } from '@playwright/test'
 import { harness } from './harness.mjs'
 
 const fixture = new URL('./fixtures/docebo-users-courses.csv', import.meta.url)
@@ -33,6 +34,27 @@ async function upload(h, owner, bytes) {
   return uploadId
 }
 
+async function browserPreview(h, owner) {
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.BEAM_BROWSER_EXECUTABLE })
+  try {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true })
+    await context.addCookies(owner.split('; ').map(cookie => {
+      const at = cookie.indexOf('=')
+      return { name: cookie.slice(0, at), value: cookie.slice(at + 1), url: h.origin }
+    }))
+    const page = await context.newPage()
+    await page.goto(`${h.origin}/app/import`)
+    await page.getByLabel('Users – Courses report (.csv)').setInputFiles(fileURLToPath(fixture))
+    const [response] = await Promise.all([
+      page.waitForResponse(res => new URL(res.url()).pathname === '/app/import/preview' && res.request().method() === 'POST'),
+      page.getByRole('button', { name: 'Preview Docebo import' }).click(),
+    ])
+    assert.equal(response.status(), 200)
+    await page.getByRole('heading', { name: 'Import preview' }).waitFor()
+    return { uploadId: new URLSearchParams(response.request().postData()).get('uploadId'), preview: await response.text() }
+  } finally { await browser.close() }
+}
+
 export async function doceboImportCheck() {
   const first = await harness()
   try {
@@ -42,10 +64,6 @@ export async function doceboImportCheck() {
     const samCookie = await first.signIn('sam@example.test', { requested: true })
     const history = () => first.api('history', owner)
 
-    const page = await first.raw('/app/import', { cookie: owner })
-    assert.equal(page.status, 200)
-    assert.match(await page.text(), /Move in from Docebo/)
-
     const bytes = await readFile(fixture)
     const incomplete = await upload(first, owner, Buffer.from('Username,Email\nsam.lee,sam@example.test\n'))
     const invalid = await door(first, owner, 'plan', { uploadId: incomplete })
@@ -53,12 +71,9 @@ export async function doceboImportCheck() {
     assert.equal(invalid.summary.created, 0)
     assert.equal((await post(first, owner, 'undo', { planId: invalid.planId })).status, 303)
 
-    const uploadId = await upload(first, owner, bytes)
+    const { uploadId, preview } = await browserPreview(first, owner)
     await door(first, samCookie, 'plan', { uploadId }, 401)
     await door(first, owner, 'plan', { uploadId }, 404, 'talentlms')
-    const review = await post(first, owner, 'preview', { uploadId })
-    assert.equal(review.status, 200)
-    const preview = await review.text()
     for (const reason of ['Duplicate completion from CSV row 2', 'No Beam person', 'Missing work email', 'In progress',
       'Missing or invalid completion date', 'conflicting work emails', 'Column count', 'CSV row 14']) assert.ok(preview.includes(reason), reason)
     const plan = await door(first, owner, 'plan', { uploadId })
@@ -100,6 +115,16 @@ export async function doceboImportCheck() {
     } finally { await other.close() }
 
     assert.equal((await post(first, owner, 'reconcile', { planId: plan.planId })).status, 200)
+    const changed = Buffer.from(bytes.toString().replace('2025-02-11,84', '2025-02-11,87').replace(
+      /^sam\.lee,U00142,sam@example\.test,(.*2025-03-14 15:40:02,100)$/m, 'sam.lee,U00142,lee@example.test,$1'))
+    const catchup = await door(first, owner, 'plan', { uploadId: await upload(first, owner, changed), catchup: true })
+    assert.equal(catchup.summary.updated, 1)
+    assert.ok(catchup.rejected.some(row => row.reason.includes('Changed target set')))
+    assert.equal((await post(first, owner, 'apply', { planId: catchup.planId, reviewedFingerprint: catchup.fingerprint })).status, 303)
+    const updated = await history()
+    assert.equal(updated.find(row => row.sourceCourse === 'C00385').score, '87')
+    assert.equal(updated.find(row => row.score === '100').member, sam.id)
+    assert.equal((await post(first, owner, 'undo', { planId: catchup.planId })).status, 303)
     assert.equal((await post(first, owner, 'undo', { planId: plan.planId })).status, 303)
     assert.deepEqual(await history(), [])
   } finally { await first.close() }

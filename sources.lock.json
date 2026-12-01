@@ -419,7 +419,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "a6fb7ebf8605a2f02e7297cad36986c75e6d80002b31307a190f5f15ce533f75",
+      "sha256": "5fa6a4d4af875f4701d444f859713c105a9d7957348663b7554ba06870870f54",
       "executable": false
     },
     "docs/people.md": {
@@ -2695,7 +2695,7 @@
       "executable": false
     },
     "src/beam/movein/browser.ts": {
-      "sha256": "dd47191c40c109c23d7eee5e2d2e03bf32a66afcf3bf9fd33b63b365625f8b1c",
+      "sha256": "6903ba4983efe8fc3ac8c5623a4a95c407132fd9894de48223349cf733a6f1db",
       "executable": false
     },
     "src/beam/movein/client.ts": {
@@ -2703,7 +2703,7 @@
       "executable": false
     },
     "src/beam/movein/docebo.ts": {
-      "sha256": "3067a7729ea18ec197b9445083a4e05a8fa7ea40c373318e274c3fbe23dca772",
+      "sha256": "83d5511ada3979cad5babe05f575346f79621e593b851ee83658e47bb0869bc7",
       "executable": false
     },
     "src/beam/movein/door.ts": {
@@ -2723,7 +2723,7 @@
       "executable": false
     },
     "src/beam/movein/tables.ts": {
-      "sha256": "81648d87b6815eee88c8c827bfa63ac96df32f6b60f47de838a5f702a14f068c",
+      "sha256": "ada9575248098b7a820ce153d84a89dcf318f66c7884cc345e73a5dcc9165754",
       "executable": false
     },
     "src/beam/movein/talentlms.ts": {
@@ -3287,7 +3287,7 @@
       "executable": false
     },
     "src/beam/ui/movein.ts": {
-      "sha256": "81265514267a901d7c8dbac98e54884ad561ee4b686cfbd743c8fd1afef58942",
+      "sha256": "88bf9a4f76b7578c3c7189dbc0f831eac09020954c9fd799c2c6addc315369f0",
       "executable": false
     },
     "src/beam/ui/notifications.ts": {
@@ -5791,7 +5791,7 @@
       "executable": false
     },
     "tests/beam/docebo-import.mjs": {
-      "sha256": "3b0bd782c493d67babf415482c9a3f9726524ad04635ac7b5ce13801157920a1",
+      "sha256": "d8d7c37d48e52c85a37e9ec77a7ac5e95a7b211b36c5ae739586f6ad01b9272e",
       "executable": false
     },
     "tests/beam/door/course-fixture.mjs": {
@@ -5863,7 +5863,7 @@
       "executable": false
     },
     "tests/beam/flows.mjs": {
-      "sha256": "32a28525655edea76da229ed050c7dbbce219e6a68f0bd56a4aa19229913130a",
+      "sha256": "babd1b65e81ef87fb465d8bb84132374a77242c1d87cc7d7b76a0c91655d5dc0",
       "executable": false
     },
     "tests/beam/form-result.mjs": {

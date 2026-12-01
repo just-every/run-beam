@@ -4,11 +4,11 @@ const queued = await queuedEntrypoint(import.meta.url, 'test:flows'); if (queued
 // the built Worker with real local D1 and R2. Mail is captured at the Resend edge.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { doceboImportCheck } from './docebo-import.mjs'
 import { pdf, procedureV1, procedureV2 } from './fixtures.mjs'
 import { file, harness } from './harness.mjs'
 import { agentFlows } from './agent-flows.mjs'
 import { importFlows, importTrust } from './import-flows.mjs'
-import { doceboImportCheck } from './docebo-import.mjs'
 
 const trust = importTrust()
 const h = await harness({bindings: trust.bindings})
@@ -332,7 +332,6 @@ try {
   })
 
   await check('BEAM-15', async () => importFlows({h, people, ids, trust}))
-  await check('MOVE-003', doceboImportCheck)
 
   await check('AUTHOR-004', async () => {
     const course = await h.api('course.create', people.author, { title: 'Closing the clinic', summary: 'How we close.', reviewer: ids.reviewer })
@@ -490,6 +489,7 @@ try {
     assert.ok((await (await h.raw(`/app/acknowledgments/${samAck}/evidence`, { cookie: people.sam })).text()).includes(`Document SHA-256: ${sha(policyV1)}`))
   })
 
+  await check('MOVE-003', doceboImportCheck)
   await agentFlows({ h, check, people, ids, publish, trust })
 } finally {
   await h.close()

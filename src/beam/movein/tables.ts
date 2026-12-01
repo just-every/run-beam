@@ -5,7 +5,7 @@ import { insist } from '../core'
 
 export type Table = { name: string; rows: string[][] }
 
-export function readCsv(bytes: Uint8Array, name = 'csv', { keepBlankRows = false } = {}): Table {
+export function readCsv(bytes: Uint8Array, name = 'csv', {keepBlankRows = false} = {}): Table {
   let text: string
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { insist(false, 'csv_not_utf8') }
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1)
