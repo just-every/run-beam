@@ -2928,7 +2928,7 @@
       "executable": false
     },
     "src/beam/recovery.ts": {
-      "sha256": "80120f9887e5d3d2317854bf2d4390ddf04a0429b7c8680142ceea407f8d9434",
+      "sha256": "d3b105f42486c871056a3596d667f00755a6e51f71837118bc305449f87ec489",
       "executable": false
     },
     "src/beam/registrations.ts": {
@@ -6208,7 +6208,7 @@
       "executable": false
     },
     "tests/beam/regression-recovery.mjs": {
-      "sha256": "2c0a434407971253be96fed403e7fa7f0eccfdef48d834c4fff3e50b1a8c1d6a",
+      "sha256": "3c46c9036b7d110563126ee8c506a304de28a597a7608e86d604fad91e13f1dd",
       "executable": false
     },
     "tests/beam/regression-renewal-notices.mjs": {

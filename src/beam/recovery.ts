@@ -65,7 +65,7 @@ const recoverable = `SELECT a.id AS assignment, a.learner_id AS learner, a.cours
  JOIN beam_members assessor ON assessor.id = r.assessor_id
  JOIN oa_operators assessor_access ON assessor_access.id = assessor.operator_id
  WHERE ${managesRecovery} AND a.status = 'open' AND a.due_at < p.at AND learner.employment = 'active'
-   AND (learner_access.status IS NULL OR learner_access.status = 'active') AND learner.erasure_pending = 0 AND learner.erased_at IS NULL
+   AND COALESCE(learner_access.status, 'invited') <> 'inactive' AND learner.erasure_pending = 0 AND learner.erased_at IS NULL
    AND assessor.employment = 'active' AND assessor_access.status = 'active' AND assessor.erasure_pending = 0 AND assessor.erased_at IS NULL
    AND r.practical_instructions <> ''
    AND NOT EXISTS (${attemptChain('a.id')} SELECT 1 FROM beam_attempts t

@@ -8,7 +8,7 @@ export async function paidRecoveryCheck(f) {
   const { created: [rostered] } = await api('owner', 'people.import', { file: file('roster.csv',
     'Employee ID,Name,Team\nYARD-01,Rostered learner,Regression floor\n', 'text/csv') })
   const { created: [rosterAssignment] } = await api('manager', 'assignment.create', { course: practical.id, learners: [rostered], dueDate: '2030-10-01' })
-  await api('owner', 'assignment.create', { course: practical.id, learners: [ids.assessor], dueDate: '2030-10-01' })
+  await api('owner', 'assignment.create', { course: practical.id, learners: [ids.assessor, ids.other], dueDate: '2030-10-01' })
   const original = await view(assignment)
   await h.setClock(Date.UTC(2030, 9, 2, 12))
   await api('owner', 'instructor.grant', { member: ids.assessor })
@@ -70,6 +70,9 @@ export async function paidRecoveryCheck(f) {
   assert.deepEqual(unbooked.agenda, [])
   assert.deepEqual(unbooked.waits, [])
   assert.deepEqual((await api('assessor', 'sessions')).agenda.map(row => row.id), [first.id])
+  assert.equal((await api('other', 'session.register', { session: first.id })).outcome, 'waitlisted')
+  await api('assessor', 'session.leave', { session: first.id })
+  assert.ok((await api('other', 'sessions')).waits.some(row => row.session === first.id && row.state === 'offered'))
 
   const alternate = await h.submit('agent.propose', cookies.other, { ...prepare, title: 'Book the later practical',
     inputs: JSON.stringify(prepare.inputs), reasons: JSON.stringify(prepare.reasons), excluded: '[]', payload: JSON.stringify(prepare.payload),
@@ -106,6 +109,15 @@ export async function paidRecoveryCheck(f) {
   await api('other', 'recovery.window', windowFields, 409)
   assert.equal((await api('other', 'agent.decide', { ...decision, proposal: unresolved.id, sha256: unresolved.sha256 }, 409)).error, 'recovery_session_unavailable')
   assert.deepEqual((await api('learner', 'sessions')).agenda, [])
+
+  const email = 'rostered-learner@example.test'
+  await api('owner', 'person.directory', { member: rostered, email })
+  assert.equal((await api('owner', 'person.access', { member: rostered, status: 'active' })).status, 'invited')
+  const rosterProposal = await api('other', 'agent.propose', { ...prepare, inputs: [{ type: 'assignment', id: rosterAssignment }],
+    payload: { recovery: { window: rosterWindow.id } } })
+  await api('other', 'agent.decide', { ...decision, proposal: rosterProposal.id, sha256: rosterProposal.sha256 })
+  const rosterCookie = await h.signIn(email, { requested: true })
+  assert.deepEqual((await h.api('sessions', rosterCookie)).agenda.map(row => row.id), [later.id])
 
   const exported = await (await h.raw('/app/data-export.json', { cookie: cookies.owner })).json()
   const record = exported.records.beam_recovery_windows.rows.find(row => row.id === rosterWindow.id)
