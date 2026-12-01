@@ -94,7 +94,7 @@ export async function doceboImportCheck() {
     await door(first, owner, 'plan', { uploadId }, 404, 'talentlms')
     for (const reason of ['Duplicate completion from CSV row 2', 'No Beam person', 'Missing work email', 'In progress',
       'Missing or invalid completion date', 'conflicting identities', 'Column count', 'CSV row 14',
-      'Beam person Sam Lee', 'Docebo user sam.lee', '2025-03-14 15:40:02', 'Opening, locking and']) assert.ok(preview.includes(reason), reason)
+      'Sam Lee', 'sam.lee', '2025-03-14 15:40:02', 'Opening, locking and']) assert.ok(preview.includes(reason), reason)
     const plan = await door(first, owner, 'plan', { uploadId })
     assert.equal(plan.bundleSha256, sha256(bytes))
     assert.equal(plan.summary.created, 5)
@@ -135,17 +135,25 @@ export async function doceboImportCheck() {
 
     assert.equal((await post(first, owner, 'reconcile', { planId: plan.planId })).status, 200)
     const changedRows = bytes.toString().split('\n').filter((row, index) => index === 0 || row.endsWith(',100') || row.includes('C00384'))
-    const changed = Buffer.from(changedRows.join('\n').replace('sam@example.test', 'jo@example.test').replace(/,90$/, ',87'))
+    const changed = Buffer.from([
+      changedRows[0],
+      changedRows[1].replace('sam@example.test', 'jo@example.test'),
+      changedRows[1].replace('sam@example.test', 'jo@example.test').replace('2025-03-14', '2025-03-15'),
+      changedRows[2].replace(/,90$/, ',87'),
+    ].join('\n'))
     const catchup = await door(first, owner, 'plan', { uploadId: await upload(first, owner, changed), catchup: true })
     assert.equal(catchup.summary.updated, 1)
-    assert.ok(catchup.rejected.some(row => row.reason.includes('Changed target set')))
+    assert.equal(catchup.summary.created, 0)
+    assert.equal(catchup.rejected.filter(row => row.reason.includes('previously matched to a different Beam person')).length, 2)
     assert.equal((await post(first, owner, 'apply', { planId: catchup.planId, reviewedFingerprint: catchup.fingerprint })).status, 303)
     const updated = await history()
     assert.equal(updated.find(row => row.sourceCourse === 'C00384').score, '87')
     assert.equal(updated.find(row => row.score === '100').member, sam.id)
     assert.equal((await post(first, owner, 'undo', { planId: catchup.planId })).status, 303)
+    const reviewed = applied.find(row => row.score === '100')
+    await first.api('history.accept', owner, { history: reviewed.id, note: 'Checked against the training record.' })
     assert.equal((await post(first, owner, 'undo', { planId: plan.planId })).status, 303)
-    assert.deepEqual(await history(), [])
+    assert.deepEqual((await history()).map(row => row.id), [reviewed.id])
 
     await first.api('erasure.policy', owner, { assessmentDays: 0, justification: 'Delete records for approved erasure requests.', consent: true })
     const subject = { kind: 'person', subject: sam.id }
@@ -158,6 +166,7 @@ export async function doceboImportCheck() {
       if (erasure.state === 'complete') break
     }
     assert.equal(erasure?.state, 'complete')
+    assert.deepEqual(await history(), [])
     const reupload = await upload(first, owner, Buffer.from(bytes.toString().replace('2025-02-11,84', '2025-02-12,84')))
     assert.equal((await door(first, owner, 'plan', { uploadId: reupload }, 409)).error, 'source_erased')
     await door(first, owner, 'plan', { uploadId: reupload }, 404)

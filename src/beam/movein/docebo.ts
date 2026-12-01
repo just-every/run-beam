@@ -64,23 +64,27 @@ export function doceboSource(env: Bindings, discardErasedUpload: (digest: string
       if (headerIndex === -1) return [reportIssue('The CSV is empty.')]
       const header = rows[headerIndex]
       const columns = new Map<string, number>()
+      let repeatedColumn = false
       for (const [index, label] of header.entries()) {
         const key = label.trim().toLowerCase()
         if (!key) continue
-        if (columns.has(key)) return [reportIssue('Repeated column names make this report ambiguous.')]
+        if (columns.has(key)) repeatedColumn = true
         columns.set(key, index)
       }
-      const [people, erased, portability] = await Promise.all([
+      const [people, erased, portability, previous] = await Promise.all([
         all<{ id: string; email: string }>(env, `SELECT id, email FROM beam_members
           WHERE email IS NOT NULL AND erasure_pending=0 AND erased_at IS NULL`),
         all<{ digest: string }>(env, 'SELECT digest FROM beam_erasure_tombstones'),
         all<{ source_identity: string }>(env, 'SELECT source_identity FROM rer_portability_state WHERE id=1'),
+        all<{ user: string; member: string }>(env, `SELECT DISTINCT json_extract(payload,'$.sourceUser') AS user,
+          json_extract(payload,'$.member') AS member FROM beam_imported_history
+          WHERE kind='completion' AND json_extract(payload,'$.source')='Docebo' AND json_extract(payload,'$.member') IS NOT NULL`),
       ])
       const tombstones = new Set(erased.map(row => row.digest))
       const sourceRows = rows.slice(headerIndex + 1)
       for (const cells of sourceRows) {
         // Include ignored columns in Base's credential check before retaining the original.
-        const fields = Object.fromEntries(cells.map((value, index) => [header[index]?.trim() || `column ${index + 1}`, value]))
+        const fields = cells.map((value, index) => ({ [header[index]?.trim() || `column ${index + 1}`]: value }))
         try { assertNoCredentials(fields) } catch {
           // The raw collector refuses this payload and the door discards the upload.
           return [{ kind: 'report', sourceId: 'Users - Courses CSV', payload: fields }]
@@ -91,6 +95,7 @@ export function doceboSource(env: Bindings, discardErasedUpload: (digest: string
           throw new BeamError('source_erased', 409)
         }
       }
+      if (repeatedColumn) return [reportIssue('Repeated column names make this report ambiguous.')]
       const missing = required.filter(label => !columns.has(label.toLowerCase()))
       if (missing.length) return [reportIssue(`Missing Docebo columns: ${missing.join(', ')}.`)]
 
@@ -107,6 +112,11 @@ export function doceboSource(env: Bindings, discardErasedUpload: (digest: string
         emailsByUser.get(user)!.add(email)
       }
       const memberByEmail = new Map(people.map(person => [person.email.trim().toLowerCase(), person.id]))
+      const priorMembers = new Map<string, Set<string>>()
+      for (const { user, member } of previous) {
+        if (!priorMembers.has(user)) priorMembers.set(user, new Set())
+        priorMembers.get(user)!.add(member)
+      }
       const reports: ReportRecord[] = []
       const seen = new Map<string, { first: ReportRecord; evidence: string; row: number }>()
       sourceRows.forEach((cells, index) => {
@@ -154,6 +164,10 @@ export function doceboSource(env: Bindings, discardErasedUpload: (digest: string
         report.sourceId = id
         if (!email) return skip('Missing work email.')
         if (!member) return skip('No Beam person in this installation matches the work email.')
+        const prior = priorMembers.get(sourceUser)
+        if (prior && (prior.size !== 1 || !prior.has(member))) {
+          return skip('This Docebo user was previously matched to a different Beam person.')
+        }
       })
       if (!reports.length) return [reportIssue('The CSV has no enrollment rows.')]
       const omitted = header.flatMap((label, index) => supported.has(label.trim().toLowerCase()) ? [] : [label.trim() || `Unnamed column ${index + 1}`])

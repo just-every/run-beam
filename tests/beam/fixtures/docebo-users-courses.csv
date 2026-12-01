@@ -1,6 +1,6 @@
 Username,User unique ID,Email,Full name,Course title,Course unique ID,Course enrollment status,Completion date,Final score
 sam.lee,U00142,SAM@example.test,Sam Lee,"Opening, locking and ""all clear""",C00381,Completed,2025-03-14 09:32:06,96
-sam.lee,U00142,sam@example.test,Sam Lee,"Opening, locking and ""all clear""",C00381,Completed,2025-03-14 09:32:06,96
+sam.lee,U00142,sam@example.test,Sam Lee,"Opening, locking and ""all clear""",C00381,Completed,2025-03-14T09:32:06.000Z,96
 sam.lee,U00142,sam@example.test,Sam Lee,"Opening, locking and ""all clear""",C00381,Completed,2025-03-14 15:40:02,100
 sam.lee,U00142,sam@example.test,Sam Lee,Handover checklist,C00385,Completed,2025-02-11,84
 lee.park,U00173,lee@example.test,"Léa Park, 김",Hazard review,C00383,Completed,2024-02-29 17:15:00,

@@ -419,7 +419,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "7d25aa1972e3c3b0c8d450c0be94fcbe0c3b0aad6e00e182070adb5da50c9206",
+      "sha256": "9092f1eb2ade7ceb5881f98b9354ec940e390342cc3765f4ca7e663b2b6a3974",
       "executable": false
     },
     "docs/people.md": {
@@ -2703,7 +2703,7 @@
       "executable": false
     },
     "src/beam/movein/docebo.ts": {
-      "sha256": "76d24dfe81fb4789cb54de813ec131c546bf9f407f0cdcb1b8a5343377ee45b5",
+      "sha256": "dc9011d0951f8dda3b65f6dc41fe56324cfd12700b49b116b99f47934fc6ea94",
       "executable": false
     },
     "src/beam/movein/door.ts": {
@@ -5791,7 +5791,7 @@
       "executable": false
     },
     "tests/beam/docebo-import.mjs": {
-      "sha256": "8f8c152446874d88078b18ee20b65f62066249dfdf175172f93f8e01a8365ea7",
+      "sha256": "0c25849e8dca719322b64d5eb196792f1386802a9dfc70d9b8296a6ee381b8c0",
       "executable": false
     },
     "tests/beam/door/course-fixture.mjs": {
@@ -5851,7 +5851,7 @@
       "executable": false
     },
     "tests/beam/fixtures/docebo-users-courses.csv": {
-      "sha256": "73c0695114771ad0d085961acff55fe0a9064dc0769a5c9e201e47611c8dccac",
+      "sha256": "d2150347eb26b073d03e55adb82dd9351f97680b6acc71c870a68d51f4c17635",
       "executable": false
     },
     "tests/beam/fixtures/synthetic-beam-scan.pdf": {
