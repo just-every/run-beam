@@ -117,7 +117,8 @@
           "migrations/core/0127_business_retired.sql",
           "migrations/core/0128_beam_paid_recovery.sql",
           "migrations/core/0129_beam_revision_refreshers.sql",
-          "migrations/core/0130_beam_scorm_alternatives.sql"
+          "migrations/core/0130_beam_scorm_alternatives.sql",
+          "migrations/core/0131_beam_offline_sync.sql"
         ]
       }
     },

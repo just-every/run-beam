@@ -790,6 +790,12 @@
       "name": "0130_beam_scorm_alternatives.sql",
       "sha256": "2d0933fb87f369b590aff3a5176fca2f8bc760a3bac0ba8e84db0bd7b8d732fc",
       "sql": "ALTER TABLE beam_course_revisions ADD COLUMN scorm_alternatives_json TEXT;\nALTER TABLE beam_assignments ADD COLUMN scorm_route TEXT CHECK (scorm_route IN ('scorm', 'native_alternative'));\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0131_beam_offline_sync.sql",
+      "sha256": "c99b1f5d5f068652a840f3ff5b646ff15cc9147405ad96404443c48c98670c33",
+      "sql": "-- The receipt and its learning writes commit together. No answer payload or\n-- download capability is stored here.\nCREATE TABLE beam_offline_sync_receipts (\n  id TEXT PRIMARY KEY NOT NULL,\n  assignment_id TEXT NOT NULL REFERENCES beam_assignments(id) ON DELETE CASCADE,\n  payload_hash TEXT NOT NULL,\n  attempt_id TEXT,\n  synced_at INTEGER NOT NULL\n);\nCREATE INDEX beam_offline_sync_assignment ON beam_offline_sync_receipts(assignment_id);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

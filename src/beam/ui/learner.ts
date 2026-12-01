@@ -47,7 +47,7 @@ import { bookStack, documentSheet } from './drawings'
 import { area, backLink, card, cellLabel, field, select, lessonCount, fileField, form, h, hidden, lessonText, page, pill, progress, raw, rows, when, type Html } from './html'
 import { icon } from './icons'
 import { directoryCard } from './directory'
-import { learningSave, learningSavePage } from './learning-connectivity'
+import { learningSave, learningSavePage, offlineDownloadCard, OFFLINE_CLIENT } from './learning-connectivity'
 
 const STATUS: Record<string, string> = { open: 'Open', completed: 'Completed', expiring: 'Expiring', overdue: 'Overdue', cancelled: 'Canceled', replaced: 'Replaced', deferred: 'Deferred', exempt: 'Exempt' }
 const statusLabel = (row: any, actor: Actor) => row.state === 'overdue' ? `${t(actor, 'Overdue')}, ${counted(actor, 'day', 'days', row.daysOverdue)}` : t(actor, STATUS[row.state] ?? row.state)
@@ -95,6 +95,7 @@ export async function learnOverview(env: Bindings, actor: Actor, id: string, url
   const a = view.assignment
   const tutor = a.learner === actor.id && !actor.viewAs ? card('Learning questions', h`<p>Find exact company passages or ask the responsible expert. Questions never count toward completion.</p><a href="/app/tutor?assignment=${id}">Ask a learning question</a>`) : ''
   const launchable = a.status === 'open' && view.access.state === 'open'
+  const offline = a.learner === actor.id && !actor.viewAs && launchable && !view.blocked
   const resume = view.resumeLesson ? `/app/learn/${id}/lessons/${view.resumeLesson}` : null
   // Practice is private to the learner: a read-only view (ORG-012) does not list it.
   const practice = a.learner === actor.id && !actor.viewAs ? await scenariosFor(env, a.revision) : []
@@ -130,10 +131,15 @@ ${view.refresher ? h`<p class="flash" role="status">${t(actor, 'Revision refresh
 ${view.dueExceptions.length ? h`<p class="muted">${view.dueExceptions.map(change => t(actor, 'Due date moved from {date} by {name}: {reason}', { date: when(change.previousDueAt, a.timezone, zone, actor.locale), name: change.approvedByName, reason: change.reason })).join(' · ')}</p>` : ''}
 ${view.blocked ? h`<p class="flash">${t(actor, 'Complete the prerequisite course first; your manager can see this requirement.')}</p>` : ''}
 ${resetNotice}${exceptionNotice(view, a, zone, actor.locale)}${a.status === 'open' ? accessBanner(view.access, zone, actor.locale) : ''}
+${offline ? offlineDownloadCard(actor, id) : ''}
 ${launchable && !view.blocked && resume ? h`<p><a class="button" href="${resume}">${view.lessons.some(lesson => lesson.completed) ? t(actor, 'Resume') : t(actor, 'Start')}</a></p>` : ''}
 ${completion}${view.microlearning ? card('Five-day microlearning', h`<p>Short, source-cited modules spaced through your work window. Formative replies never replace the required assessment.</p><p><a href="/app/learn/${id}/sequence">Open five-day sequence</a></p>`) : ''}${learnerXapi(view.xapiActivities, id, launchable && !view.blocked && a.learner === actor.id && !actor.viewAs)}${learnerPackages(view.packages, id, launchable && !view.blocked && a.learner === actor.id && !actor.viewAs, view.scormAlternatives, view.scormRoute)}${view.externalTools.length ? card(t(actor, 'External learning tools'), h`${view.externalTools.map(tool => h`<div><h3>${tool.title}</h3><p>${tool.passed ? t(actor, 'Required grade received') : t(actor, 'Required grade: {percent}%', { percent: localeNumber(actor, tool.passPercent) })}. ${t(actor, 'Native lessons and assessment are still required.')}</p>${launchable && !view.blocked && a.learner === actor.id && !actor.viewAs ? h`<form method="post" action="/app/lti/launch">${hidden('assignment', id)}${hidden('resource', tool.resource)}<button type="submit">${t(actor, 'Open {title}', { title: tool.title })}</button></form>` : ''}</div>`)}${launchable && !view.blocked && a.learner === actor.id && !actor.viewAs ? form('lti.reconcile', `/app/learn/${id}`, [hidden('assignment', id)], t(actor, 'Check external results'), { secondary: true }) : ''}`) : ''}
 <div class="${view.lessons.length ? 'split' : 'stack'}">${lessons}<div class="stack">${moved}${feedbackCard}${quiz}${surveyCard(id, view, actor)}${practical}${attendance}${practiceCard}${tutor}${attempts}${history}${access}${blockers}${manage}${exceptions}</div></div>`
-  const response = page(a.courseTitle, actor, body, { current: '/app/learning', url })
+  const response = page(a.courseTitle, actor, body, { current: '/app/learning', url, script: offline ? OFFLINE_CLIENT : undefined })
+  if (offline) {
+    learningSavePage(response)
+    response.headers.set('content-security-policy', response.headers.get('content-security-policy') + "; worker-src 'self'")
+  }
   const targets = new Set<string>()
   if (a.learner === actor.id && launchable && !view.blocked && !actor.viewAs) for (const activity of view.xapiActivities) {
     try { targets.add(new URL(xapiUrl(env, activity.launch_url)).origin) } catch { /* A removed host remains denied. */ }

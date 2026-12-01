@@ -8,7 +8,9 @@ if (!['write', 'check'].includes(mode) || (args.length && (args.length !== 2 || 
 const source = readFileSync('CONTRACT.md', 'utf8'), lines = source.split('\n')
 const contract = parseContract(source).clauses
 const clauses = contract.filter(clause => /^(BASE-AGENT|SURFACE)-\d{3}$/.test(clause.id))
-const native = contract.filter(clause => clause.id === 'OPS-004')
+const generated = new Set(['OPS-004', 'LEARN-005'])
+const selected = new Set(args[1]?.split(',') ?? [])
+const native = contract.filter(clause => !clauses.includes(clause) && (generated.has(clause.id) || selected.has(clause.id)))
 if (!clauses.length) throw Error('No agent surface clauses found')
 for (const id of args[1]?.split(',') ?? []) {
   if (![...clauses, ...native].some(clause => clause.id === id)) throw Error('Touched clause is outside the generated acceptance view: ' + id)
@@ -16,7 +18,8 @@ for (const id of args[1]?.split(',') ?? []) {
 const before = readFileSync('ACCEPTANCE.md', 'utf8'), marker = '## Agent surface adoption\n'
 const start = before.indexOf(marker)
 if (start < 0 || before.indexOf('\n## ', start + marker.length) !== -1) throw Error('Keep the agent adoption view as the final acceptance section')
-const cells = clause => lines[clause.row - 1].trim().slice(1, -1).split(/(?<!\\)\|/).map(cell => cell.trim())
+const tableCells = row => row.trim().slice(1, -1).split(/(?<!\\)\|/).map(cell => cell.trim())
+const cells = clause => tableCells(lines[clause.row - 1])
 const rows = clauses.map(clause => {
   const [, title, , status, evidence, gap] = cells(clause)
   return `| ${clause.id} | ${title}: every numbered acceptance point in CONTRACT.md. | ${status} | ${evidence} | ${gap} |`
@@ -32,10 +35,13 @@ const section = [
 let legacy = before.slice(0, start)
 for (const clause of native) {
   const row = new RegExp(`^\\| ${clause.id} \\|.*$`, 'm')
-  const acceptance = lines[clause.line - 1].split('**Acceptance evidence:** ')[1]
+  const existing = row.exec(legacy)?.[0]
+  const acceptance = clause.id === 'OPS-004'
+    ? lines[clause.line - 1].split('**Acceptance evidence:** ')[1]
+    : existing && tableCells(existing)[1]
   if (!row.test(legacy) || !acceptance) throw Error('Missing acceptance row or evidence for ' + clause.id)
   const [, , , status, evidence, gap] = cells(clause)
-  legacy = legacy.replace(row, () => `| ${clause.id} | ${acceptance} | ${evidence} | ${status} | ${gap} |`)
+  legacy = legacy.replace(row, () => `| ${clause.id} | ${acceptance} | ${evidence || 'Target journey; no implementing test yet'} | ${status} | ${gap} |`)
 }
 const output = legacy + section
 if (mode === 'check' && output !== before) throw Error('Acceptance rows are stale; run agent-contract-docs.mjs write')

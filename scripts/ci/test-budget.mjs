@@ -33,6 +33,7 @@ const standalone = new Map([
   ['node tests/beam/model-browser.mjs', 2],
   ['node tests/beam/erasure-browser.mjs', 1],
   ['node tests/beam/mobile-learning-browser.mjs', 1],
+  ['node tests/beam/offline-learning-browser.mjs', 1],
   ['pnpm run test:journey', 1],
 ]);
 

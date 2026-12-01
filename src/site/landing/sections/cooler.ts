@@ -1,4 +1,4 @@
-// 04 · 34°F, no signal. Lessons still play: Rafael's phone offline at 8:45 with seven attempts queued, the same phone
+// 04 · 34°F, no signal. Rafael's phone has six lesson marks and one quiz queued at 8:45, then shows the result
 // synced at 9:12, and the strip that times the window.
 import { h, type Html } from '../../../beam/ui/html'
 import { glyph } from '../../icons'
@@ -19,10 +19,10 @@ const bar = (time: string, online: boolean) => h`<div class="ph-bar"><span>${tim
 const nav = () => h`<div class="ph-nav" aria-hidden="true"><span class="ph-back"></span><span class="ph-home"></span><span class="ph-recent"></span></div>`
 
 function offline(): Html {
-  return h`<div class="phone" role="img" aria-label="Rafael's phone at 8:45, offline with ${sync.queued} attempts queued: Seguridad del montacargas, all ${sync.lessons} lessons done and the quiz passed 9 of 10, saved on the phone to sync on reconnect."><div class="ph-screen">${bar('8:45', false)}
+  return h`<div class="phone" role="img" aria-label="Rafael's phone at 8:45, offline: all ${sync.lessons} lessons marked done and quiz answers queued. Beam scores the quiz after Rafael syncs."><div class="ph-screen">${bar('8:45', false)}
 <p class="ph-offline">${glyph('cloudOff', { size: 26, stroke: 1.7 })}Sin conexión · ${sync.queued} en cola</p><p class="ph-title">Seguridad del montacargas</p>
-<ul class="ph-lessons">${lessons.map(([icon, tint, label]) => h`<li>${disc(icon, tint)}<span>${label}</span>${done()}</li>`)}<li class="ph-quiz">${disc('doc', 'green')}<span>Prueba · 9 de 10 · aprobado</span>${done()}</li></ul>
-<p class="ph-note">Guardado en el teléfono · se sincroniza al reconectar</p>${nav()}</div></div>`
+<ul class="ph-lessons">${lessons.map(([icon, tint, label]) => h`<li>${disc(icon, tint)}<span>${label}</span>${done()}</li>`)}<li class="ph-quiz">${disc('doc', 'green')}<span>Prueba · respuestas en cola</span></li></ul>
+<p class="ph-note">Guardado en el teléfono · sincroniza al reconectar</p>${nav()}</div></div>`
 }
 
 function online(): Html {

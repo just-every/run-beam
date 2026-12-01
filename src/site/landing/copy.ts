@@ -19,7 +19,7 @@ export const hero = {
 export const sections = {
   month: { eyebrow: '131 people · 3 sites · Sep 29 – Nov 2', heading: 'One month at Sierra Lakes Produce.', body: 'From the TalentLMS move to the Illinois cycle, with one new hire and one changed procedure on the way.' },
   firstShift: { eyebrow: 'First shift · Mon Oct 19 · 6:00 am', heading: ['A badge number, a PIN,', 'and Spanish.'], body: 'No work email needed. Rafael signs in on the break-room tablet, and Beam speaks his language.' },
-  cooler: { eyebrow: 'In the cooler · 7:10 – 9:12 am', heading: ['34°F, no signal.', 'Lessons still play.'], body: 'Rafael downloads the course on his own phone, learns in the cooler and syncs when he walks out.' },
+  cooler: { eyebrow: 'In the cooler · 7:10 – 9:12 am', heading: ['34°F, no signal.', 'Lessons still open.'], body: 'Rafael downloads text lessons and an untimed multiple-choice quiz on his phone. He works offline, then syncs when he walks out. Beam scores the quiz after syncing.' },
   practical: { eyebrow: 'Practical · Tue Oct 20 · 10:00 am', heading: 'Watched on the floor, not just clicked.', body: 'Maria Chen scores the drive on her phone. The certificate and BambooHR update themselves.' },
   followUp: { eyebrow: 'Follow-up · Mon Oct 19 · 6:04 – 6:45 am', heading: ['Overdue, and the', 'manager is out.'], body: 'Tomás works nights, so the reminders landed while he slept. The agent sees it, finds his manager on leave and asks the cover instead.' },
   diagnosis: { eyebrow: 'Joliet dock · Doors 7–9 · Oct 6 – 14', heading: ['Three near-misses.', 'One unclear step.'], body: 'The agent reads the safety log, the procedure and the quiz results, and finds the crew knew the step. The step itself was unclear.' },

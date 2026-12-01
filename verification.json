@@ -68,7 +68,8 @@
         "node tests/beam/microsoft-browser.mjs",
         "node tests/beam/model-browser.mjs",
         "node tests/beam/erasure-browser.mjs",
-        "node tests/beam/mobile-learning-browser.mjs"
+        "node tests/beam/mobile-learning-browser.mjs",
+        "node tests/beam/offline-learning-browser.mjs"
       ]
     },
     {

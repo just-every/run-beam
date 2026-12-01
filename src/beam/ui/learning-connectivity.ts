@@ -1,5 +1,8 @@
 import type { Actor } from '../actor'
-import { h, type Html } from './html'
+import { sha256Hex } from '../core'
+import { card, h, page, type Html } from './html'
+import { offlineBrowserScript } from './offline-learning-browser'
+import { offlineCopy } from './offline-learning-copy'
 
 const words = {
   en: {
@@ -154,3 +157,68 @@ export const learningConnectivityScript = String.raw`
 export const learningConnectivityResponse = () => new Response(learningConnectivityScript, { headers: {
   'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
 }})
+
+const OFFLINE_ROOT = '/app/offline/'
+export const OFFLINE_CLIENT = OFFLINE_ROOT + 'client.js'
+
+export function offlineDownloadCard(actor: Actor, assignment: string) {
+  const text = offlineCopy[actor.locale === 'es-US' ? 'es' : 'en']
+  return card(text.heading, h`<div data-offline-download="${assignment}"><p>${text.description}</p>
+<p role="status" data-offline-status></p><form method="post" hidden><label>${text.passphrase}<input type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>
+<p><button type="submit" class="button">${text.download}</button></p></form>
+<p hidden><a class="button" href="${OFFLINE_ROOT}${assignment}?language=${actor.locale ?? 'en-US'}">${text.open}</a></p></div>`)
+}
+
+const worker = String.raw`
+const shell = '/app/offline/shell';
+const assets = ['/app/offline/client.js', '/beam.css', '/site/theme.css', '/site/fonts.css', '/brand/mark.svg'];
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(version);
+    // Only fixed public application files are cached. No course, learner or API response enters Cache Storage.
+    await cache.addAll([shell, ...assets].map(path => new Request(path, { cache: 'reload', credentials: 'omit' })));
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith('beam-offline-shell-') && key !== version) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin || event.request.method !== 'GET') return;
+  const navigation = event.request.mode === 'navigate' && /^\/app\/offline\/[a-f0-9-]{36}$/.test(url.pathname);
+  if (!navigation && !assets.includes(url.pathname)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(version);
+    return (await cache.match(navigation ? shell : url.pathname)) || fetch(event.request);
+  })());
+});
+`
+
+function offlineShell() {
+  const text = offlineCopy.en
+  return learningSavePage(page(text.heading, null, h`<section data-offline-shell><h1>${text.heading}</h1>
+<p role="status" tabindex="-1" data-offline-status></p>
+<form method="post" data-offline-unlock hidden><label>${text.passphrase}<input type="password" maxlength="128" autocomplete="off" required></label>
+<p><button type="submit" class="button">${text.unlock}</button></p></form>
+<div class="stack" data-offline-content></div><p data-offline-controls></p></section>`, { script: OFFLINE_CLIENT }))
+}
+
+/** An unauthenticated app shell. All learner content comes from the encrypted copy after unlocking. */
+export async function offlineLearningResponse(path: string) {
+  if (path === OFFLINE_ROOT + 'shell' || /^\/app\/offline\/[a-f0-9-]{36}$/.test(path)) return offlineShell()
+  if (path !== OFFLINE_ROOT + 'worker.js' && path !== OFFLINE_CLIENT) return null
+  let content = offlineBrowserScript
+  if (path.endsWith('/worker.js')) {
+    const hash = await sha256Hex(new TextEncoder().encode(worker + offlineBrowserScript + await offlineShell().text()))
+    content = `const version = 'beam-offline-shell-${hash}';\n${worker}`
+  }
+  return new Response(content, { headers: {
+    'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+  } })
+}
