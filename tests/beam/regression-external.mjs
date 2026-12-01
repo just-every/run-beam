@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createPortability, readArchive } from '@runeditrun/rer/modules/portability'
 import { exportArchive, fileRecords } from '@runeditrun/rer/modules/portability/files'
+import policy from '../../scripts/installer/portability-policy.mjs'
 
 // LIB-006: the owner defines a food-handler requirement for kitchen staff with a 30-day reminder; a learner uploads a
 // photo of their card from the phone form and sees it waiting; nothing counts until the manager approves it, then
@@ -90,7 +91,7 @@ export async function externalCheck(f) {
 
   const directory = await mkdtemp(join(tmpdir(), 'beam-export-'))
   try {
-    const service = await createPortability({ db: h.db, buckets: { files: h.files }, policy: { product: 'learning/beam', buckets: { files: { prefix: 'sha256/' } }, requiredConfiguration: [] } })
+    const service = await createPortability({ db: h.db, buckets: { files: h.files }, policy })
     await exportArchive(service, join(directory, 'installation.rer'))
     const items = []
     for await (const record of fileRecords(join(directory, 'installation.rer'), readArchive)) if (record.kind === 'part') items.push(...record.items)

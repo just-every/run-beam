@@ -6323,7 +6323,7 @@
       "executable": false
     },
     "tests/beam/regression-external.mjs": {
-      "sha256": "20d1eb1eff6941b55abc48869b28d7ad5c3e6514ca405cd93007bb264f6ee6f4",
+      "sha256": "104efd09e5d5f14161217bbf32ef2d8d35eaa6ac518392231152d5ecf6ba2472",
       "executable": false
     },
     "tests/beam/regression-fixture.mjs": {
