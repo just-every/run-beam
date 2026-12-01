@@ -97,10 +97,11 @@ Rules that hold everywhere:
 
 CONTRACT.md remains authoritative for agent statuses, evidence and gaps.
 Regenerate the final agent adoption section of the legacy ACCEPTANCE.md after
-changing BASE-AGENT or SURFACE rows; the generator preserves all earlier prose
-and never changes a judgment. Pass touched ids as a comma-separated
-`--clauses ID,ID` argument. Check with
-`node scripts/beam/agent-contract-docs.mjs check`.
+changing BASE-AGENT or SURFACE rows. To refresh a touched legacy clause's
+evidence, status and gap from CONTRACT.md, pass its id as part of a
+comma-separated `--clauses ID,ID` argument. The generator preserves the legacy
+journeys and copies existing judgments. Check with
+`node scripts/beam/agent-contract-docs.mjs check` and the same clause selection.
 
 Lander-Regenerate: node scripts/beam/agent-contract-docs.mjs write
 

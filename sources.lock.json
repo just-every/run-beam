@@ -332,7 +332,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "e14d956db35a4f19c7e3e547c5774dd2323ca66eeb93849e22a03971b30a7ce3",
+      "sha256": "75634936a5a03bd9639a280737951c2f41495353284a45ccefcd0ed67c0c9b0f",
       "executable": false
     },
     "agent-surface.json": {
@@ -344,7 +344,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "edaa81bafd6c7dd7bb1d635e1c77bb02add7b3ad8124e36d700050f5463380b4",
+      "sha256": "bebcbdd9dcd56a91ddaddebdd749a08116cfa83e99b203fcc2c6b94d81e5a0af",
       "executable": false
     },
     "base-copies.json": {
@@ -360,7 +360,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "41a94f11dfc5642c5752e293a9f0d5a28caaafe14ff66bef747ca4fca4d7a536",
+      "sha256": "91ca85b9581ff55c7bd9d710972746f4d156623cf6f97d0bbcee98a0e1dce85b",
       "executable": false
     },
     "DEMO.md": {
@@ -1280,7 +1280,7 @@
       "executable": false
     },
     "scripts/beam/agent-contract-docs.mjs": {
-      "sha256": "39f48d282414958f70c55ce49ff84cbe6109b992deaf39cd48e707a0c54280b8",
+      "sha256": "7b80232e2b53488ae29f1829abce7dfaa756b11d61fbd87c15225cb5ff25ce8d",
       "executable": false
     },
     "scripts/beam/import-kit-migration.mjs": {
