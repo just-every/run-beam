@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "learning/beam",
-  "manifest": "320f7afab48f3f571ba9870b7a92c3df8008d54bf63382bf0dbafd0a6d687a41",
+  "manifest": "08ea528b3bd9e122d2efd6be3779145cc8c2564cdf5ed53f0b51e11b1ebee638",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -21,6 +21,8 @@
           "migrations/core/0006_beam.sql",
           "tests/beam",
           "scripts/beam",
+          "scripts/installer/backup.mjs",
+          "scripts/installer/backup-archive.mjs",
           "migrations/core/0015_import_kit_upgrade.sql",
           "migrations/core/0018_import_kit_erasure_progress.sql",
           "migrations/core/0019_beam_resets.sql",
@@ -387,7 +389,7 @@
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "b8b713e0bcde2f42d808e1275f7a31cc70ce77977270553ce3c4db9d79cd4063",
+      "sha256": "0a6ea6729b6d564c230e603b3700d7594507f7586dd3466d1ecc7a424a48da5a",
       "executable": false
     },
     "docs/courses.md": {
@@ -435,7 +437,7 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "47111a51d310836046b7541137a6d579a96fd7c76f6a93487d0f4fb3932d1119",
+      "sha256": "1646e6c7f7414a5affaf9f4b9072aa13d29c0da790a0e92826d897d7c627e3ca",
       "executable": false
     },
     "docs/webhooks.md": {
@@ -447,7 +449,7 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "320f7afab48f3f571ba9870b7a92c3df8008d54bf63382bf0dbafd0a6d687a41",
+      "sha256": "08ea528b3bd9e122d2efd6be3779145cc8c2564cdf5ed53f0b51e11b1ebee638",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -983,7 +985,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "871916ce606c6d9bf7535ba7012df34807cb3a7109e2eaa98f300c436c5a1f5a",
+      "sha256": "037035b4a9aab704a5c4f2e5a559ebae1b7f8392be90ba4a6d7326b31753e73d",
       "executable": false
     },
     "packaging.json": {
@@ -2008,6 +2010,14 @@
     },
     "scripts/install.mjs": {
       "sha256": "ce9c6eb4f127e88b32d538655a3fb3a2dc9fc3e83e48782fd56ffd3377da16fd",
+      "executable": false
+    },
+    "scripts/installer/backup-archive.mjs": {
+      "sha256": "2b4c5587280630b84aeb3fcdb80248b0471c9c598743b48df66ac8c13b8291ca",
+      "executable": false
+    },
+    "scripts/installer/backup.mjs": {
+      "sha256": "115c9420fc15981c65bf60556c8c9f4172886fc3bfd0098fb3a3234b6997a982",
       "executable": false
     },
     "scripts/installer/configuration.mjs": {

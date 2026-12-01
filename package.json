@@ -20,6 +20,7 @@
     "verify:app": "rer queue verify:app -- node scripts/verify-beam.mjs",
     "reset": "rer reset",
     "export": "rer export",
+    "backup": "node scripts/installer/backup.mjs",
     "import": "rer import",
     "release": "rer release",
     "doctor": "rer doctor",
