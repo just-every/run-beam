@@ -2,9 +2,9 @@ Beam brings TalentLMS course content and course-report history into the employer
 
 ## Import a course and quiz
 
-In **Move in → Import a course and quiz**, upload the course's unit list CSV and a question file for one test. Enter the exact test unit name if the list contains several tests. The unit list needs a name and type column. An optional `Content` column carries plain text into an editable lesson. Text units with just a name become outlines to fill in before submitting for review.
+In **Move in → Import a course and quiz**, upload a UTF-8 CSV prepared from the TalentLMS course editor's unit list. Use `Unit Name,Type,Content` in course order. The optional `Content` column carries plain text into an editable lesson. Text units with just a name become outlines to fill in before submitting for review. Upload a question file for one test and enter its exact unit name if the list contains several tests.
 
-Choose an original GIFT or Aiken file, or prepare a UTF-8 CSV with `Question,Type,Answers,Correct,Points` from the exported questions and their verified answers. A TalentLMS printed test PDF has no answer key. Select **Printed test PDF (preview only)** to read its extracted text before preparing a keyed file. [TalentLMS test export instructions](https://help.talentlms.com/hc/en-us/articles/9652304042780-How-to-print-or-export-a-test-in-TalentLMS)
+Choose an original GIFT or Aiken file, or prepare a UTF-8 CSV with `Question,Type,Answers,Correct,Points` from the exported questions and their verified answers. Select **Printed test PDF (preview only)** to read text extracted from the PDF. Keep the original for images and layout. TalentLMS can print an instructor's correctly completed attempt as an answer reference. [TalentLMS test export instructions](https://help.talentlms.com/hc/en-us/articles/9652304042780-How-to-print-or-export-a-test-in-TalentLMS) · [Print a test attempt](https://help.talentlms.com/hc/en-us/articles/18979508065692-How-to-print-a-user-s-attempts-in-Tests-SCORMS-and-Surveys)
 
 | Type | Answers | Correct |
 | --- | --- | --- |
@@ -14,9 +14,9 @@ Choose an original GIFT or Aiken file, or prepare a UTF-8 CSV with `Question,Typ
 | Match the pairs | One `left = right` pair per line | Leave blank |
 | Free text | Assessor's grading guidance | Leave blank |
 
-Quote CSV fields that contain commas or line breaks. `Points` is optional and defaults to one. The preview explains every skipped unit or question and shows the draft answer key. The pass percentage and attempt limit start at 100% and one attempt. Set different values in the import form or the draft editor. A draft with written questions needs a named assessor before submission.
+Quote CSV fields that contain commas or line breaks. Leave out empty lines inside answer lists. `Points` is optional and defaults to one. The preview explains skipped rows, names populated fields left out of each imported row and shows the draft answer key. Review scoring rules in the draft, including GIFT questions that awarded credit per option. Beam scores selected choices as a set. The pass percentage and attempt limit start at 100% and one attempt. Set different values in the import form or the draft editor. A draft with written questions needs a named assessor before submission.
 
-The preview saves nothing. **Approve and create draft** opens the editable course. Repeating an identical approval opens the same course and preserves later edits. Fill in outstanding lessons and submit the draft for human publication before assigning it to a learner.
+The preview saves nothing. **Approve and create draft** opens the editable course. Approve from the same owner session that opened the preview. Repeating an identical approval opens the same course and preserves later edits. Fill in outstanding lessons and submit the draft for human publication before assigning it to a learner.
 
 ## Upload and review historical records
 

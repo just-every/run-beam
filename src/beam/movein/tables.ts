@@ -5,29 +5,32 @@ import { insist } from '../core'
 
 export type Table = { name: string; rows: string[][] }
 
-export function readCsv(bytes: Uint8Array, name = 'csv'): Table {
+export function readCsv(bytes: Uint8Array, name = 'csv', { strict = false, keepBlankRows = false } = {}): Table {
   let text: string
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { insist(false, 'csv_not_utf8') }
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1)
   const rows: string[][] = []
-  let row: string[] = [], field = '', quoted = false
+  let row: string[] = [], field = '', quoted = false, closed = false
   for (let index = 0; index < text.length; index++) {
     const character = text[index]
     if (quoted) {
       if (character === '"' && text[index + 1] === '"') { field += '"'; index++ }
-      else if (character === '"') quoted = false
+      else if (character === '"') { quoted = false; closed = true }
       else field += character
-    } else if (character === '"' && field === '') quoted = true
-    else if (character === ',') { row.push(field); field = '' }
+    } else if (character === ',') { row.push(field); field = ''; closed = false }
     else if (character === '\n' || character === '\r') {
       if (character === '\r' && text[index + 1] === '\n') index++
-      row.push(field); rows.push(row); row = []; field = ''
-    } else field += character
+      row.push(field); rows.push(row); row = []; field = ''; closed = false
+    } else {
+      insist(!strict || (!closed && (character !== '"' || field === '')), 'csv_invalid_quote')
+      if (character === '"' && field === '') quoted = true
+      else field += character
+    }
   }
   insist(!quoted, 'csv_unterminated_quote')
-  if (field !== '' || row.length) { row.push(field); rows.push(row) }
+  if (field !== '' || row.length || (strict && closed)) { row.push(field); rows.push(row) }
   insist(rows.length <= 100_000, 'csv_too_many_rows')
-  return { name, rows: rows.filter(cells => cells.some(cell => cell.trim() !== '')) }
+  return { name, rows: keepBlankRows ? rows : rows.filter(cells => cells.some(cell => cell.trim() !== '')) }
 }
 
 const UNZIPPED_LIMIT = 50_000_000

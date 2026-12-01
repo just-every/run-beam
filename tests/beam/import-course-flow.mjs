@@ -29,19 +29,42 @@ export async function importCourseFlow({h, people, ids, publish}) {
   assert.equal(aiken.status, 200)
   assert.match(await aiken.text(), /\[correct\] The probe/, 'Aiken honors the explicit option letter')
 
+  const malformedAiken = await preview(people.owner, uploads('aiken', 'malformed.txt', 'Unclear key?\nA. One\nB. Two\nANSWER: AB\n\nWhich tool is sanitized?\nA. The probe\nB. The cart\nANSWER: A\n'))
+  const aikenHtml = await malformedAiken.text()
+  assert.match(aikenHtml, /Unclear key\?<\/strong> — Skipped/)
+  assert.match(aikenHtml, /\[correct\] The probe/, 'an invalid answer line does not consume the next question')
+
+  const gift = await preview(people.owner, uploads('gift', 'questions.gift', String.raw`Which printed characters belong on the label? {=\\n ~none}`))
+  assert.equal(gift.status, 200)
+  assert.ok((await gift.text()).includes(String.raw`[correct] \n`), 'GIFT preserves a literal backslash followed by n')
+
+  const malformedCsv = await preview(people.owner, uploads('csv', 'malformed.csv', 'Question,Type,Answers,Correct\n"Broken prompt"suffix,Multiple choice,"First\nSecond",2\n'))
+  assert.equal(malformedCsv.status, 400)
+
   const reviewed = await preview()
   assert.equal(reviewed.status, 200)
   const html = await reviewed.text()
   assert.match(html, /Private walkthrough<\/strong> — Skipped\. Video/)
   assert.match(html, /Choose three from this pool\.<\/strong> — Skipped\. Unsupported question type/)
   assert.match(html, /Which report applies\?<\/strong> — Skipped\. Multiple choice needs explicit correct answer numbers/)
+  assert.match(html, /Question row 10 · Which key applies\?<\/strong> — Skipped\. The Answers field contains an empty line/)
   assert.match(html, /Storage checklist<\/strong> — Becomes an outline lesson/)
+  assert.match(html, /Clean equipment<\/strong>[^<]+Fields not used: Unit ID, Attachment URL, column 6/)
+  assert.match(html, /Probe test<\/strong>[^<]+Fields not used: Content/)
+  assert.match(html, /sanitize\?<\/strong>[^<]+Fields not used: Feedback, &lt;b&gt;Imported label&lt;\/b&gt;/)
+  assert.match(html, /Store the probe in its ___\.<\/strong>[^<]+Fields not used: Correct/)
   const approval = html.match(/name="approval" value="([\w.-]+)"/)?.[1]
   assert.ok(approval)
   const tampered = `${approval[0] === 'A' ? 'B' : 'A'}${approval.slice(1)}`
   assert.equal((await apply(tampered)).status, 409)
   assert.equal((await apply(approval, people.reviewer)).status, 403)
+  assert.equal((await apply(approval, await h.signIn(h.vars.OWNER_EMAIL))).status, 409, 'approval belongs to the reviewing session')
   assert.deepEqual(await snapshot(), before, 'previews and refused approvals write no courses, history, import jobs or audit events')
+
+  await h.api('person.roles', people.owner, {member: ids.reviewer, roles: ['learner']})
+  assert.equal((await apply(approval)).status, 409, 'a reviewer removed after preview cannot receive a new import')
+  assert.deepEqual(await h.api('courses', people.owner), before[0])
+  await h.api('person.roles', people.owner, {member: ids.reviewer, roles: ['reviewer', 'learner']})
 
   const [first, concurrent] = await Promise.all([apply(approval), apply(approval)])
   assert.equal(first.status, 303)
@@ -58,7 +81,9 @@ export async function importCourseFlow({h, people, ids, publish}) {
   assert.deepEqual(draft.questions.map(question => question.kind ?? 'choice'), ['choice', 'blank', 'order', 'match', 'text'])
   assert.equal((await h.api('course.submit', people.owner, {course, draftVersion}, 400)).error, 'talentlms_outline_needs_content')
   const saved = await h.api('course.lesson', people.owner, {course, draftVersion, lesson: draft.lessons[1].id, title: 'Storage checklist', body: 'Dry the probe before returning it to its case.'})
-  assert.equal((await apply(approval)).headers.get('location'), location)
+  await h.api('person.roles', people.owner, {member: ids.reviewer, roles: ['learner']})
+  assert.equal((await apply(approval)).headers.get('location'), location, 'replay reopens the existing draft after reviewer removal')
+  await h.api('person.roles', people.owner, {member: ids.reviewer, roles: ['reviewer', 'learner']})
   assert.equal((await h.api(`courses/${course}`, people.owner)).draftVersion, saved.draftVersion, 'replay preserves owner edits')
   const assessed = await h.api('course.assessment', people.owner, {course, draftVersion: saved.draftVersion, passPercent: 100, maxAttempts: 1, assessor: ids.manager})
   const revision = await h.api('course.submit', people.owner, {course, draftVersion: assessed.draftVersion})

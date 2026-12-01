@@ -1,14 +1,14 @@
 // TalentLMS originals, reviewed retained plans, and one shared import history.
 import type { Bindings } from '../../auth.server'
 import { requireOwner, type Actor } from '../actor'
-import { listCourses } from '../courses'
+import { importCourseReviewers, listCourses } from '../courses'
 import { BeamError, insist } from '../core'
 import type { Input } from '../input'
 import { applyTalentLmsCourse, previewTalentLmsCourse } from '../movein/course'
 import { importJobs, importSettings, legacyUndo } from '../movein/door'
 import { operatorCall } from '../movein/client'
 import { importedHistory } from '../movein/talentlms'
-import { business, memberNames, membersWithRole } from '../people'
+import { business, memberNames } from '../people'
 import { answerText } from '../question-types'
 import { formatDay, usZone } from '../time'
 import { backLink, card, count, describeError, field, fileField, form, h, hidden, page, select, when } from './html'
@@ -28,7 +28,7 @@ const reconcileDetails = (result: any) => card('Reconciliation', h`${counts(resu
 
 export async function importPage(env: Bindings, actor: Actor, url: URL) {
   requireOwner(actor)
-  const [jobs, history, names, settings, courses, reviewers] = await Promise.all([importJobs(env, actor), importedHistory(env, actor), memberNames(env), importSettings(env, actor), listCourses(env), membersWithRole(env, 'reviewer')])
+  const [jobs, history, names, settings, courses, reviewers] = await Promise.all([importJobs(env, actor), importedHistory(env, actor), memberNames(env), importSettings(env, actor), listCourses(env), importCourseReviewers(env)])
   const uploads = [1, 2, 3].map(slot => h`<fieldset><legend>Course report ${slot} (.xlsx)</legend>${field('TalentLMS course ID', `report${slot}Course`, {required: false})}${fileField('Report file', `report${slot}`, {accept: '.xlsx'})}${select('Beam course that replaces it (optional)', `report${slot}Mapping`, courses.map(course => ({value: course.id, label: course.title})), '', {required: false, blank: 'Not mapped'})}</fieldset>`)
   const zone = actor.business ? (await business(env))!.timezone : 'UTC'
   const body = h`<h1>Move in from TalentLMS</h1><p class="lede">Bring over course content as an editable draft, or import course reports as labeled historical records.</p>
@@ -45,9 +45,9 @@ ${card('Imported history', h`<ul class="rows">${history.filter(row => row.kind =
 function courseImportForm(actor: Actor, reviewers: { id: string; name: string }[]) {
   return card('Import a course and quiz', h`<p>Upload one TalentLMS unit list CSV and the questions for one test. A text unit without lesson content becomes an outline you can fill in before review.</p>
 <details><summary>Prepare your files</summary>
-<p>Export the unit list from the TalentLMS course. The CSV needs a unit name and type. Add a Content column to supply plain lesson text.</p>
+<p>Prepare a UTF-8 CSV from the TalentLMS course editor’s unit list, in course order. Use the headers <code>Unit Name,Type,Content</code>. Content is optional and takes plain lesson text.</p>
 <p>You can preview the printed test PDF for reference. To build a quiz, use the original GIFT or Aiken question file or copy questions and their verified answers into a UTF-8 CSV. TalentLMS’s printed test omits the answer key. <a href="https://help.talentlms.com/hc/en-us/articles/9652304042780-How-to-print-or-export-a-test-in-TalentLMS">TalentLMS test export instructions</a></p>
-<p>Use CSV headers <code>Question,Type,Answers,Correct,Points</code>. In Answers, enter multiple-choice options or ordering items one per line. For fill the gaps, use one line per blank and separate accepted variants with <code>|</code>. For match the pairs, use one <code>left = right</code> pair per line. For free text, enter grading guidance. Quote cells with commas or line breaks. For multiple choice, enter the 1-based correct option numbers in Correct. Points is optional.</p></details>
+<p>Use CSV headers <code>Question,Type,Answers,Correct,Points</code>. In Answers, enter multiple-choice options or ordering items one per line with no empty lines. For fill the gaps, use one line per blank and separate accepted variants with <code>|</code>. For match the pairs, use one <code>left = right</code> pair per line. For free text, enter grading guidance. Quote cells with commas or line breaks. For multiple choice, enter the 1-based correct option numbers in Correct. Points is optional.</p></details>
 <form method="post" action="/app/import/course/preview" enctype="multipart/form-data">
 ${field('Course title', 'title')}${select('Reviewer', 'reviewer', reviewers.map(person => ({value: person.id, label: person.name})), actor.id)}
 ${fileField('TalentLMS unit list (.csv)', 'units', {required: true, accept: '.csv'})}
@@ -66,10 +66,10 @@ export async function courseImportPage(env: Bindings, actor: Actor, input: Input
       return new Response(null, {status: 303, headers: {location: `/app/courses/${result.id}`, 'cache-control': 'no-store'}})
     }
     const preview = await previewTalentLmsCourse(env, actor, input)
-    const list = (rows: typeof preview.questions) => h`<ul>${rows.map(row => h`<li><strong>${row.label}</strong> — ${row.outcome}${row.reference ? h`<details><summary>Extracted text</summary><p>${row.reference}</p></details>` : ''}</li>`)}</ul>`
+    const list = (rows: typeof preview.questions) => h`<ul>${rows.map(row => h`<li><strong>${row.label}</strong> — ${row.outcome}${row.reference ? h`<details><summary>Extracted text</summary><pre class="import-records">${row.reference}</pre></details>` : ''}</li>`)}</ul>`
     const approval = preview.issue ? h`<p role="alert">${preview.issue}</p>` : doorForm('course/apply', [hidden('approval', preview.approval)], 'Approve and create draft')
     const body = h`${back}<h1>Course and quiz import preview</h1><p class="subtitle">Nothing has been saved. Review the draft and the rows that need follow-up.</p>
-${card(preview.draft.title, h`<p>${count(preview.draft.lessons.length)} lessons · ${count(preview.draft.questions.length)} quiz questions · Reviewer: ${preview.reviewer}</p><p>${preview.draft.passPercent}% to pass · ${preview.draft.maxAttempts} maximum attempts</p>${preview.draft.questions.some(question => question.kind === 'text') ? h`<p>Name an assessor for written answers in the course editor before submitting for review.</p>` : ''}`)}
+${card(preview.draft.title, h`<p>${count(preview.draft.lessons.length)} lessons · ${count(preview.draft.questions.length)} quiz questions · Reviewer: ${preview.reviewer}</p><p>${preview.draft.passPercent}% to pass · ${preview.draft.maxAttempts} maximum attempts</p>${preview.draft.lessons.length === 0 ? h`<p>Add at least one lesson before submitting this draft for review.</p>` : ''}${preview.draft.questions.some(question => question.kind === 'text') ? h`<p>Name an assessor for written answers in the course editor before submitting for review.</p>` : ''}`)}
 ${card('Unit rows', list(preview.units))}${card('Question rows', list(preview.questions))}
 ${card('Draft content', h`${preview.draft.lessons.filter(lesson => lesson.body).map(lesson => h`<details><summary>${lesson.title}</summary><p>${lesson.body}</p></details>`)}${preview.draft.questions.map(question => h`<details><summary>${question.prompt}</summary><pre>${answerText(question)}</pre></details>`)}`)}
 ${card('Owner approval', h`<p>Approval creates an editable draft. Submit it for human review when it is ready to publish.</p>${approval}`)}`

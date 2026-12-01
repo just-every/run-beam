@@ -64,6 +64,13 @@ export async function createCourse(env: Bindings, actor: Actor, input: Input) {
   return { id, draftVersion: 1 }
 }
 
+const importReviewerQuery = `FROM beam_members m JOIN oa_operators o ON o.id=m.operator_id
+  WHERE o.status IN ('active', 'invited') AND m.employment<>'terminated' AND m.erasure_pending=0 AND m.erased_at IS NULL
+  AND (o.role='owner' OR EXISTS(SELECT 1 FROM beam_member_roles r WHERE r.member_id=m.id AND r.role='reviewer'))`
+
+export const importCourseReviewers = (env: Bindings) => all<{ id: string; name: string }>(env,
+  `SELECT m.id, m.name ${importReviewerQuery} ORDER BY m.name`)
+
 /** Create the exact approved TalentLMS draft once, even when approval posts overlap. */
 export async function createImportedCourse(env: Bindings, actor: Actor, proposed: Draft, reviewer: string, fingerprint: string, authority: D1Sql) {
   requireOwner(actor)
@@ -72,14 +79,16 @@ export async function createImportedCourse(env: Bindings, actor: Actor, proposed
   const params = authority.params ?? []
   const [insert] = await env.DB.batch([
     stmt(env, `INSERT INTO beam_courses (id, title, reviewer_id, created_by, created_at, draft_json, draft_version)
-      SELECT ?, ?, ?, ?, ?, ?, 1 WHERE (${authority.sql})
-      ON CONFLICT(id) DO NOTHING`, id, draft.title, reviewer, actor.id, now(), JSON.stringify(draft), ...params),
+      SELECT ?, ?, ?, ?, ?, ?, 1 WHERE (${authority.sql}) AND EXISTS(SELECT 1 ${importReviewerQuery} AND m.id=?)
+      ON CONFLICT(id) DO NOTHING`, id, draft.title, reviewer, actor.id, now(), JSON.stringify(draft), ...params, reviewer),
     stmt(env, `INSERT INTO beam_audit (at, actor, action, subject, detail, via)
       SELECT ?, ?, 'course.import.talentlms', ?, ?, ? WHERE changes() = 1`, now(), actor.id, id,
     JSON.stringify({ reviewer, fingerprint, lessons: draft.lessons.length, questions: draft.questions.length }), auditVia(actor)),
   ])
   if (insert.meta.changes === 1) return { id, replayed: false }
-  insist(await one(env, `SELECT 1 FROM beam_courses WHERE id=? AND (${authority.sql})`, id, ...params), 'owner_required', 403)
+  const replay = await one<{ present: number }>(env, `SELECT EXISTS(SELECT 1 FROM beam_courses WHERE id=?) AS present WHERE (${authority.sql})`, id, ...params)
+  insist(replay, 'owner_required', 403)
+  insist(replay.present, 'talentlms_reviewer_unavailable', 409)
   return { id, replayed: true }
 }
 

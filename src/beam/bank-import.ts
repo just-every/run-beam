@@ -39,7 +39,7 @@ function carry(number: number, type: string, raw: Record<string, unknown>, losse
 }
 
 // GIFT (Moodle). Escapes \~ \= \# \{ \} \: and \n; // comment lines; blank lines between questions.
-const unescape = (value: string) => value.replace(/\\n/g, '\n').replace(/\\([~=#{}:\\])/g, '$1').trim()
+const unescape = (value: string) => value.replace(/\\([n~=#{}:\\])/g, (_, char: string) => char === 'n' ? '\n' : char).trim()
 /** Index of the next unescaped character from `chars` at or after `from`, or -1. */
 function next(text: string, chars: string, from = 0) {
   for (let i = from; i < text.length; i++) {
@@ -85,7 +85,8 @@ export function parseGift(text: string): Parsed[] {
     // General feedback (####) and per-answer feedback (#) are not carried, except an essay's general feedback, which
     // becomes the assessor's guidance.
     let general = ''
-    const generalAt = body.indexOf('####')
+    let generalAt = next(body, '#')
+    while (generalAt >= 0 && !body.startsWith('####', generalAt)) generalAt = next(body, '#', generalAt + 1)
     if (generalAt >= 0) { general = unescape(body.slice(generalAt + 4)); body = body.slice(0, generalAt).trim() }
     if (!body) { parsed.push(carry(number, 'essay → free response', { kind: 'text', prompt, guidance: general, ...weight }, losses, block)); continue }
     if (general) losses.push('general feedback is not kept')
@@ -154,13 +155,14 @@ export function parseAiken(text: string): Parsed[] {
     if (!line) continue
     lines.push(raw)
     const option = line.match(/^([A-Z])[.)]\s+(.*)$/i)
-    const answer = line.match(/^ANSWER:\s*([A-Z])\s*$/i)
-    if (answer) {
-      const number = parsed.length + 1, index = options.findIndex(item => item.letter === answer[1].toUpperCase())
+    if (/^ANSWER:/i.test(line)) {
+      const answer = line.match(/^ANSWER:\s*([A-Z])\s*$/i)?.[1].toUpperCase()
+      const number = parsed.length + 1, index = options.findIndex(item => item.letter === answer)
       const unique = new Set(options.map(item => item.letter)).size === options.length
+      const reason = !answer ? 'the ANSWER line must name one option letter' : !unique ? 'option letters must be unique' : index < 0 ? 'the ANSWER letter names no option' : 'the question has no prompt'
       parsed.push(index >= 0 && unique && prompt.length
         ? carry(number, 'multiple choice', { kind: 'choice', prompt: prompt.join(' '), choices: options.map(item => item.text), correct: [index] }, [], lines.join('\n'))
-        : { number, type: 'multiple choice', question: null, losses: [unique ? 'not imported: the ANSWER letter names no option' : 'not imported: option letters must be unique'], source: lines.join('\n') })
+        : { number, type: 'multiple choice', question: null, losses: [`not imported: ${reason}`], source: lines.join('\n') })
       prompt = []; options = []; lines = []
     } else if (option && prompt.length) options.push({ letter: option[1].toUpperCase(), text: option[2].trim() })
     else if (options.length) options[options.length - 1].text += ` ${line}`

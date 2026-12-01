@@ -12,23 +12,25 @@ export const courseListCsv = [
 ].join('\r\n') + '\r\n'
 
 export const courseUnitListCsv = [
-  'Unit Name,Type,Content',
-  'Clean equipment,Content,"Rinse the probe, then sanitize it."',
+  'Unit Name,Type,Content,Unit ID,Attachment URL,',
+  'Clean equipment,Content,"Rinse the probe, then sanitize it.",417,https://example.test/guide.pdf,extra metadata',
   'Storage checklist,Text,',
-  'Probe test,Test,',
+  'Probe test,Test,Instructions before the quiz',
   'Private walkthrough,Video,',
 ].join('\r\n') + '\r\n'
 
 // The author supplies verified answers alongside the exported prompts.
 export const keyedTestCsv = [
-  'Question,Type,Answers,Correct,Points',
-  'What must you sanitize?,Multiple choice,"The cart\nThe probe",2,2',
-  'Store the probe in its ___.,Fill the gaps,case | sleeve,,1',
+  'Question,Type,Answers,Correct,Points,Feedback,<b>Imported label</b>',
+  'What must you sanitize?,Multiple choice,"The cart\nThe probe",2,2,Clean the probe.,label',
+  'Store the probe in its ___.,Fill the gaps,case | sleeve,override,1',
   'Put these steps in order.,Ordering,"Rinse\nSanitize",,1',
   'Match the tool to its storage.,Match the pairs,"Probe = Case\nGloves = Cabinet",,1',
   'Why should the probe dry first?,Free text,Explain how drying prevents contamination.,,2',
   'Choose three from this pool.,Randomized pool,,,',
   'Which report applies?,Multiple choice,"A\nB",,',
+  '',
+  'Which key applies?,Multiple choice,"First\n\nThird",2,',
 ].join('\r\n') + '\r\n'
 
 const xml = value => String(value).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
