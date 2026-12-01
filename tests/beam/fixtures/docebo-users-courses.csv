@@ -12,7 +12,7 @@ leaver01,U00284,,Former employee,Hazard review,C00383,Completed,2025-04-06 13:30
 sam.lee,U00142,sam@example.test,Sam Lee,Supervisor sign-off,C00391,,2025-04-06 14:33:12,
 
 lee.park,U00173,lee@example.test,Léa Park,Supervisor sign-off,C00391,Completed,,88
-sam.lee,U00142,sam@example.test,Sam Lee,Emergency callout,C00397,Completed,2025-04-16 09:30:00,91
-sam.lee,U00142,lee@example.test,Sam Lee,Emergency callout,C00397,Completed,2025-04-16 09:30:00,91
+older.profile,U00602,older@example.test,Older Profile,Emergency callout,C00397,Completed,2025-04-16 09:30:00,91
+older.profile,U00602,newer@example.test,Older Profile,Emergency callout,C00397,Completed,2025-04-17 09:30:00,92
 lee.park,U00173,lee@example.test,Léa Park,Hazard review,,Completed,2025-04-05 08:20:00,82
 lee.park,U00173,lee@example.test,Léa Park,Short row,C00404,Completed

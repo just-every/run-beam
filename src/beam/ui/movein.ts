@@ -1,16 +1,17 @@
-// TalentLMS originals, reviewed retained plans, and one shared import history.
+// Reviewed retained plans and shared import history.
 import type { Bindings } from '../../auth.server'
 import { requireOwner, type Actor } from '../actor'
 import { listCourses } from '../courses'
 import { insist } from '../core'
 import type { Input } from '../input'
-import { importJobs, importSettings, legacyUndo } from '../movein/door'
+import { doceboReviewEntries, importJobs, importNamespace, importSettings, legacyUndo } from '../movein/door'
+import { doceboNamespace } from '../movein/docebo'
 import { operatorCall } from '../movein/client'
 import { importedHistory } from '../movein/talentlms'
 import { business, memberNames } from '../people'
 import { formatDay, usZone } from '../time'
 import { backLink, card, count, field, fileField, form, h, hidden, page, select, when } from './html'
-import { doceboImportForm } from './movein-docebo'
+import { doceboImportForm, doceboMatchPreview } from './movein-docebo'
 
 const JOB_STATES: Record<string, string> = {rolling_back: 'Undoing unfinished import', queued: 'Waiting to apply', applying: 'Applying', completed: 'Applied', failed: 'Stopped before finishing', undoing: 'Undoing', undone: 'Undone', rolled_back: 'Rolled back'}
 const DATE_FORMATS = [{value: 'DMY', label: 'Day/month/year (31/12/2025)'}, {value: 'MDY', label: 'Month/day/year (12/31/2025)'}, {value: 'YMD', label: 'Year-month-day (2025-12-31)'}]
@@ -44,11 +45,18 @@ ${card('Imported history', h`<ul class="rows">${history.filter(row => row.kind =
 export async function previewPage(env: Bindings, actor: Actor, input: Input, url: URL, request: Request) {
   requireOwner(actor)
   const preview = await operatorCall(env, request, 'plan', {uploadId: input.text('uploadId', {max: 100}), ...(input.flag('catchup') ? {catchup: true} : {})})
+  const doceboMatches = preview.namespace === doceboNamespace
+    ? doceboMatchPreview(await doceboReviewEntries(env, actor, preview.planId, preview.fingerprint), await memberNames(env))
+    : ''
+  const gaps = preview.namespace === importNamespace
+    ? 'Progress, duplicate completions and non-completion timeline events remain explained omissions. Unmatched people remain unresolved history. Certificate files and course content move separately. Courses without reports carry no completions.'
+    : 'The Docebo report imports matched, dated completions. The preview lists excluded enrollments and columns kept only in the original. Course materials, certificates and Beam course mappings are outside this import.'
   const body = h`${backLink('/app/import', 'Move in')}<h1>Import preview</h1><p class="subtitle"><mark class="hl">No native records have been written. Original files and this plan are retained for review.</mark></p>
 ${card('Summary', counts(preview.summary))}
+${doceboMatches}
 ${card('Differences', h`<dl>${Object.entries(preview.differences as Record<string, string[]>).map(([key, values]) => h`<dt>${label(key)}</dt><dd>${values.length}${values.length ? h`<ul>${values.map(value => h`<li class="import-records">${value}</li>`)}</ul>` : ''}</dd>`)}</dl>`)}
 ${card('Rejections and diagnostics', h`<ul>${preview.rejected.map((row: any) => h`<li class="import-records">${row.sourceId}: ${row.reason}</li>`)}${preview.diagnostics.map((row: any) => h`<li class="import-records">${row.severity}: ${row.message}${row.location?.pointer ? h` · ${row.location.pointer}` : ''}</li>`)}</ul>${!preview.rejected.length && !preview.diagnostics.length ? h`<p>No rejected rows or parser diagnostics.</p>` : ''}`)}
-${card('Gaps', h`<p>Certificate files and course content move separately. Review the diagnostics for rows that need attention before applying.</p>`)}
+${card('Gaps', h`<p>${gaps}</p>`)}
 ${card('2. Apply', h`<p>Review the counts, rejections and differences above. Apply uses exactly this retained plan and fingerprint.</p>${doorForm('apply', [hidden('planId', preview.planId), hidden('reviewedFingerprint', preview.fingerprint)], 'Apply reviewed import')}${doorForm('undo', [hidden('planId', preview.planId)], 'Discard this plan')}`)}`
   return page('Import preview', actor, body, {current: '/app/import', url})
 }

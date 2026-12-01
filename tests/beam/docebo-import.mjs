@@ -61,6 +61,7 @@ export async function doceboImportCheck() {
     const owner = await ownerFor(first, 'Harbour Clinic')
     const sam = await first.api('person.invite', owner, { email: 'sam@example.test', name: 'Sam Lee', roles: ['learner'] })
     const lee = await first.api('person.invite', owner, { email: 'lee@example.test', name: 'Léa Park', roles: ['learner'] })
+    await first.api('person.invite', owner, { email: 'jo@example.test', name: 'Jo Rivera', roles: ['learner'] })
     const samCookie = await first.signIn('sam@example.test', { requested: true })
     const history = () => first.api('history', owner)
 
@@ -71,11 +72,29 @@ export async function doceboImportCheck() {
     assert.equal(invalid.summary.created, 0)
     assert.equal((await post(first, owner, 'undo', { planId: invalid.planId })).status, 303)
 
+    const sample = bytes.toString().split('\n').slice(0, 2)
+    const withField = (label, value) => Buffer.from(`${sample[0]},${label}\n${sample[1]},${value}\n`)
+    const withExtra = await door(first, owner, 'plan', { uploadId: await upload(first, owner, withField('Branch name', 'Harbour clinic')) })
+    assert.equal(withExtra.summary.created, 1)
+    assert.ok(withExtra.rejected.some(row => row.reason.includes('Columns kept in the original CSV only: Branch name')))
+    assert.equal((await post(first, owner, 'undo', { planId: withExtra.planId })).status, 303)
+
+    const conflicting = await upload(first, owner, Buffer.from(`${sample.join('\n')}\n${sample[1].replace(/,96$/, ',77')}\n`))
+    const conflict = await door(first, owner, 'plan', { uploadId: conflicting })
+    assert.equal(conflict.summary.created, 0)
+    assert.ok(conflict.rejected.every(row => row.reason.includes('conflicting evidence')))
+    assert.equal((await post(first, owner, 'undo', { planId: conflict.planId })).status, 303)
+
+    const unsafe = await upload(first, owner, withField('Password', 'example-noncredential-fixture'))
+    assert.equal((await door(first, owner, 'plan', { uploadId: unsafe }, 422)).error, 'source_credential')
+    await door(first, owner, 'plan', { uploadId: unsafe }, 404)
+
     const { uploadId, preview } = await browserPreview(first, owner)
     await door(first, samCookie, 'plan', { uploadId }, 401)
     await door(first, owner, 'plan', { uploadId }, 404, 'talentlms')
     for (const reason of ['Duplicate completion from CSV row 2', 'No Beam person', 'Missing work email', 'In progress',
-      'Missing or invalid completion date', 'conflicting work emails', 'Column count', 'CSV row 14']) assert.ok(preview.includes(reason), reason)
+      'Missing or invalid completion date', 'conflicting identities', 'Column count', 'CSV row 14',
+      'Beam person Sam Lee', 'Docebo user sam.lee', '2025-03-14 15:40:02', 'Opening, locking and']) assert.ok(preview.includes(reason), reason)
     const plan = await door(first, owner, 'plan', { uploadId })
     assert.equal(plan.bundleSha256, sha256(bytes))
     assert.equal(plan.summary.created, 5)
@@ -115,18 +134,33 @@ export async function doceboImportCheck() {
     } finally { await other.close() }
 
     assert.equal((await post(first, owner, 'reconcile', { planId: plan.planId })).status, 200)
-    const changed = Buffer.from(bytes.toString().replace('2025-02-11,84', '2025-02-11,87').replace(
-      /^sam\.lee,U00142,sam@example\.test,(.*2025-03-14 15:40:02,100)$/m, 'sam.lee,U00142,lee@example.test,$1'))
+    const changedRows = bytes.toString().split('\n').filter((row, index) => index === 0 || row.endsWith(',100') || row.includes('C00384'))
+    const changed = Buffer.from(changedRows.join('\n').replace('sam@example.test', 'jo@example.test').replace(/,90$/, ',87'))
     const catchup = await door(first, owner, 'plan', { uploadId: await upload(first, owner, changed), catchup: true })
     assert.equal(catchup.summary.updated, 1)
     assert.ok(catchup.rejected.some(row => row.reason.includes('Changed target set')))
     assert.equal((await post(first, owner, 'apply', { planId: catchup.planId, reviewedFingerprint: catchup.fingerprint })).status, 303)
     const updated = await history()
-    assert.equal(updated.find(row => row.sourceCourse === 'C00385').score, '87')
+    assert.equal(updated.find(row => row.sourceCourse === 'C00384').score, '87')
     assert.equal(updated.find(row => row.score === '100').member, sam.id)
     assert.equal((await post(first, owner, 'undo', { planId: catchup.planId })).status, 303)
     assert.equal((await post(first, owner, 'undo', { planId: plan.planId })).status, 303)
     assert.deepEqual(await history(), [])
+
+    await first.api('erasure.policy', owner, { assessmentDays: 0, justification: 'Delete records for approved erasure requests.', consent: true })
+    const subject = { kind: 'person', subject: sam.id }
+    const erasePreview = await first.api('erasure.preview', owner, subject)
+    const erase = await first.api('erasure.begin', owner, { ...subject, digest: erasePreview.digest, justification: 'Approved erasure request.', consent: true })
+    let erasure
+    for (let step = 0; step < 30; step++) {
+      erasure = await first.api('erasure.resume', owner, { job: erase.id })
+      assert.notEqual(erasure.state, 'failed', erasure.failure)
+      if (erasure.state === 'complete') break
+    }
+    assert.equal(erasure?.state, 'complete')
+    const reupload = await upload(first, owner, Buffer.from(bytes.toString().replace('2025-02-11,84', '2025-02-12,84')))
+    assert.equal((await door(first, owner, 'plan', { uploadId: reupload }, 409)).error, 'source_erased')
+    await door(first, owner, 'plan', { uploadId: reupload }, 404)
   } finally { await first.close() }
 }
 

@@ -22,5 +22,5 @@ export async function operatorCall(env: Bindings, request: Request, action: stri
   insist(response, 'import_door_unavailable', 503)
   const value = await response.json() as any
   if (!response.ok) throw new BeamError(value.error, response.status, value.details)
-  return value
+  return { ...value, namespace: retained.namespace }
 }
