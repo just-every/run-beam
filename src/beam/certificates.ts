@@ -10,13 +10,14 @@ import type { Language } from './language'
 // their own certificate; the learner, the owner and the person's managers revoke it. A correction
 // issues a superseding certificate with its own number and the corrected printed name, and keeps the original.
 import type { Bindings } from '../auth.server'
-import type { Actor } from './actor'
+import { isManager, type Actor } from './actor'
 import { all, commit, insist, newId, now, one, sha256Hex, stmt, type Row } from './core'
 import type { Input } from './input'
 import { certificate } from './records'
 import { requireBusiness } from './people'
 import { certificatePdf, type PdfLine } from './pdf'
 import { formatDate } from './time'
+import { inScope, manages } from './scope'
 import branding from '../branding.json'
 
 export const VERIFY_FIELDS = ['learner', 'course', 'completedOn', 'expiresOn', 'number', 'issuer'] as const
@@ -54,13 +55,21 @@ export async function setCourseTemplate(env: Bindings, actor: Actor, input: Inpu
 /** The certificate as issued and as it stands now: its template, every correction (newest last) and its links. */
 export async function certificateRecord(env: Bindings, actor: Actor, id: string) {
   const base = await certificate(env, actor, id)
-  const row = (await one(env, 'SELECT k.template_id, c.learner_id FROM beam_certificates k JOIN beam_completions c ON c.id = k.completion_id WHERE k.id = ?', id))!
+  const row = (await one(env, `SELECT k.template_id, c.learner_id, c.assignment_id,
+    CASE WHEN json_array_length(a.practical_checklist_json)>0 THEN json_extract(c.evidence_json, '$.practicalAttempt') END AS checklist_attempt,
+    json_extract(c.evidence_json, '$.packages') AS packages
+    FROM beam_certificates k JOIN beam_completions c ON c.id=k.completion_id
+    LEFT JOIN beam_assessment_revisions a ON a.id=c.assessment_revision_id WHERE k.id=?`, id))!
   const template = row.template_id ? (await templates(env)).find(item => item.id === row.template_id)! : null
   const corrections = await all(env, 'SELECT x.id, x.number, x.learner_name AS learnerName, x.reason, x.issued_at AS issuedAt, m.name AS issuedBy FROM beam_certificate_corrections x JOIN beam_members m ON m.id = x.issued_by WHERE x.certificate_id = ? ORDER BY x.issued_at, x.rowid', id)
   const latest = corrections.at(-1)
   const own = row.learner_id === actor.id
+  const practicalAttempt = row.checklist_attempt && (own || (isManager(actor) && inScope(actor, row.learner_id))) ? row.checklist_attempt as string : null
+  const packages: { scos: { run: string | null }[] }[] = row.checklist_attempt && row.packages && (own || manages(actor, row.learner_id, 'enrollment', 'people')) ? JSON.parse(row.packages) : []
+  const packageRuns = packages.flatMap(pkg => pkg.scos.flatMap(sco => sco.run ? [sco.run] : []))
+  const evidence = practicalAttempt || packageRuns.length ? { practicalAttempt, packageAssignment: packageRuns.length ? row.assignment_id as string : null, packageRuns } : null
   const links = own || await revokes(env, actor, row.learner_id) ? await all(env, 'SELECT id, created_at AS createdAt, revoked_at AS revokedAt, restored_at AS restoredAt FROM beam_certificate_links WHERE certificate_id = ? ORDER BY created_at', id) : []
-  return { ...base, learnerId: row.learner_id, template: template ?? { id: null, name: 'Standard', ...STANDARD }, corrections, current: { number: latest?.number ?? base.number, learner: latest?.learnerName ?? base.learner, correctedAt: latest?.issuedAt ?? null }, links, canLink: own && !actor.viewAs, canCorrect: corrects(actor, row.learner_id) }
+  return { ...base, learnerId: row.learner_id, evidence, template: template ?? { id: null, name: 'Standard', ...STANDARD }, corrections, current: { number: latest?.number ?? base.number, learner: latest?.learnerName ?? base.learner, correctedAt: latest?.issuedAt ?? null }, links, canLink: own && !actor.viewAs, canCorrect: corrects(actor, row.learner_id) }
 }
 
 const corrects = (actor: Actor, learner: string) => !actor.agent && (actor.owner || !!actor.grants.certificates?.learners.includes(learner))

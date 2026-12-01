@@ -197,6 +197,7 @@ export async function practicalPage(env: Bindings, actor: Actor, id: string, url
   requireAccess({ access_opens_at: view.access.opensAt, access_closes_at: view.access.closesAt })
   const names = await memberNames(env)
   const body = h`${backLink(`/app/learn/${id}`, view.assignment.courseTitle)}<h1>${t(actor, 'Practical assessment')}</h1><div class="narrow">${card(t(actor, 'Instructions'), lessonText(view.practical.instructions ?? ''))}
+${view.practical.checklist.length ? card(t(actor, 'Observed checklist'), h`<p>${t(actor, 'Every item must be met to pass.')}</p><ol>${view.practical.checklist.map(item => h`<li>${item}</li>`)}</ol>`) : ''}
 <section class="card"><p>${t(actor, 'Your evidence goes to {name}, who decides it.', { name: names.get(view.practical.assessor ?? '') ?? '' })}</p>${learningSave(actor, form('practical.submit', `/app/learn/${id}`, [hidden('assignment', id), hidden('submission', crypto.randomUUID()), area(t(actor, 'What you did'), 'evidence'), fileField(t(actor, 'Evidence file (optional)'), 'file')], t(actor, 'Submit for assessment'), { multipart: true }), actor.locale === 'es-US' ? 'Todavía no se enviaron pruebas desde esta página.' : 'No evidence submitted from this page yet.')}</section></div>`
   return learningSavePage(page(t(actor, 'Practical assessment'), actor, body, { current: '/app/learning', url, script: '/app/learning-connectivity.js' }))
 }

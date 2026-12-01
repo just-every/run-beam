@@ -18,7 +18,7 @@
         "pnpm exec rer build",
         "pnpm run typecheck",
         "pnpm run test:email-link",
-        "BEAM_REGRESSION_EXCLUDE=OPS-003,OPS-007,OPS-008,AUTO-004,AUTHOR-001,AUTHOR-002,LEARN-008,AUTHOR-007,PACK-,ORG-008,ORG-009,CONNECT-019,ORG-011,LIB-006 pnpm run test:flows",
+        "BEAM_REGRESSION_EXCLUDE=OPS-003,OPS-007,OPS-008,AUTO-004,AUTHOR-001,AUTHOR-002,LEARN-008,AUTHOR-007,PACK-,ORG-008,ORG-009,CONNECT-019,ORG-011,LIB-003,LIB-006 pnpm run test:flows",
         "pnpm run test:site"
       ]
     },
@@ -69,7 +69,8 @@
         "node tests/beam/model-browser.mjs",
         "node tests/beam/erasure-browser.mjs",
         "node tests/beam/mobile-learning-browser.mjs",
-        "node tests/beam/offline-learning-browser.mjs"
+        "node tests/beam/offline-learning-browser.mjs",
+        "node tests/beam/regressions.mjs --only=LIB-003 --browser"
       ]
     },
     {

@@ -763,8 +763,8 @@ OPS-008 records its bounded implementation and remaining qualification below; it
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 20 | 0 | 0 | 20 |
-| Target and push further | 61 | 52 | 29 | 142 |
-| All | 81 | 52 | 29 | 162 |
+| Target and push further | 61 | 53 | 28 | 142 |
+| All | 81 | 53 | 28 | 162 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -819,7 +819,7 @@ OPS-008 records its bounded implementation and remaining qualification below; it
 | `PACK-007` | Offer a managed Rustici compatibility connection | target | missing |  | Rustici provider connection and evidence reconciliation are absent. |
 | `LIB-001` | Enroll licensed ready-made compliance content | target | missing |  | The HSI catalog connection (browse, license, launch, edition updates, evidence import), the Traliant connection, entitlement checks and USD charges are absent. |
 | `LIB-002` | Manage state-specific harassment-prevention programs | target | partial | `src/beam/compliance.ts`, `src/beam/audiences.ts`, `src/beam/renewals.ts`, `tests/beam/regression-compliance.mjs` | Programs ships CA, NY and IL templates for qualified human approval of exact existing revisions and work-location cohorts. The scheduler uses explicit California supervisor status, promotion deadlines, calendar recurrence and expiry-based renewals bound to the approved edition. Learners see the reviewed duration and interaction requirements. Tests cover ordinary renewals outside the program, review scope, approval mode on replacement and archive round-trip. Licensed library/addenda integration, measured seat time and interactive evidence qualification remain open. |
-| `LIB-003` | Deliver OSHA-oriented safety learning and practical checks | target | missing |  | Licensed OSHA-topic programs and combined safety requirement policies are absent; native practical evidence is BEAM-08. |
+| `LIB-003` | Deliver OSHA-oriented safety learning and practical checks | target | partial | `tests/beam/regression-practical-checklist.mjs` — a reviewed, rights-backed SCORM module with an employer-authored site checklist; on a phone the named assessor scores each item, failed observation leaves the assignment open, and reassessment earns one issuer certificate with private links to the exact practical attempt and package run. Source notices flag affected checklist items for human review. Items and scores are included in the learning export and retained through installation archive restore. | Licensed OSHA-topic catalog, job and hazard applicability, and broader safety program policy are still missing. |
 | `LIB-004` | Deliver HIPAA workforce training without collecting patient records | target | missing |  | Licensed HIPAA content, privacy-program configuration and health-data agreement activation controls are absent; native policy acknowledgments exist under LEARN-010. |
 | `LIB-005` | Run security-awareness learning with specialist providers | target | missing |  | Security-awareness library/provider connection and simulation-triggered learning are absent. |
 | `LIB-006` | Track externally earned certificates | target | done | `src/beam/external.ts`, `src/beam/ui/external.ts`, `migrations/core/0043_beam_external_certificates.sql`, `tests/beam/regression-external.mjs` (LIB-006) |  |

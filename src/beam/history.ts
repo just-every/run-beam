@@ -77,14 +77,15 @@ export async function compareRevisions(env: Bindings, actor: Actor, fromId: stri
   ]
   const details = [rule('title', from.revision.title, to.revision.title), rule('summary', from.revision.summary, to.revision.summary)]
   const practical = diffLines(from.assessment?.practical_instructions ?? '', to.assessment?.practical_instructions ?? '')
+  const checklistFrom = from.assessment?.checklist.join('\n') ?? '', checklistTo = to.assessment?.checklist.join('\n') ?? ''
   const surveyText = (questions: typeof from.survey) => questions.map(question => `${question.kind}: ${question.prompt}`).join('\n')
   const survey = diffLines(surveyText(from.survey), surveyText(to.survey))
   return {
     course: from.revision.course_id, from: side(from), to: side(to),
     details,
     lessons,
-    assessment: { rules, practical, questions }, survey,
-    changed: details.some(item => item.changed) || (from.assessment?.practical_instructions ?? '') !== (to.assessment?.practical_instructions ?? '') || surveyText(from.survey) !== surveyText(to.survey) || lessons.some(item => item.change !== 'same') || questions.some(item => item.change !== 'same') || rules.some(item => item.changed),
+    assessment: { rules, practical, checklist: diffLines(checklistFrom, checklistTo), questions }, survey,
+    changed: details.some(item => item.changed) || (from.assessment?.practical_instructions ?? '') !== (to.assessment?.practical_instructions ?? '') || checklistFrom !== checklistTo || surveyText(from.survey) !== surveyText(to.survey) || lessons.some(item => item.change !== 'same') || questions.some(item => item.change !== 'same') || rules.some(item => item.changed),
   }
 }
 
@@ -133,7 +134,7 @@ export const restoreRevision = (env: Bindings, actor: Actor, input: Input) => ed
     passPercent: detail.assessment?.pass_percent ?? null,
     maxAttempts: detail.assessment?.max_attempts ?? null,
     timeLimitMinutes: detail.assessment?.time_limit_minutes ?? null,
-    practical: detail.assessment?.practical_instructions ? { instructions: detail.assessment.practical_instructions, assessor: detail.assessment.assessor_id } : null,
+    practical: detail.assessment?.practical_instructions ? { instructions: detail.assessment.practical_instructions, assessor: detail.assessment.assessor_id, ...(detail.assessment.checklist.length ? { checklist: detail.assessment.checklist } : {}) } : null,
     attendancePercent: detail.revision.attendance_percent ?? null,
     drawCount: detail.assessment?.draw_count ?? null,
     shuffle: Boolean(detail.assessment?.shuffle),

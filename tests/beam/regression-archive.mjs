@@ -303,7 +303,8 @@ export async function packageArchiveCheck(f, expected) {
   // Archive import may allocate different SQLite rowids; compare complete records by stable content.
   const stable = rows => [...rows].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
   const retained = ['beam_packages', 'beam_package_assets', 'beam_revision_packages', 'beam_package_runs',
-    'beam_cmi5_packages', 'beam_cmi5_registrations', 'beam_cmi5_state', 'beam_revision_xapi', 'beam_xapi_actors', 'beam_xapi_statements', 'beam_xapi_attachments', 'beam_completions']
+    'beam_cmi5_packages', 'beam_cmi5_registrations', 'beam_cmi5_state', 'beam_revision_xapi', 'beam_xapi_actors', 'beam_xapi_statements', 'beam_xapi_attachments',
+    'beam_assessment_revisions', 'beam_review_decisions', 'beam_completions']
   const authority = ['beam_cmi5_sessions', 'beam_cmi5_statements', 'beam_package_sessions', 'beam_package_events', 'beam_xapi_connections', 'beam_xapi_activities', 'beam_xapi_launches']
   const source = Object.fromEntries(await Promise.all([...retained, ...authority].map(async table => [table, (await f.h.db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()).results])))
   assert.ok(source.beam_package_sessions.length, 'archive qualification needs a real package launch')
@@ -311,6 +312,7 @@ export async function packageArchiveCheck(f, expected) {
   if (expected.xapiStatement) assert.ok(source.beam_xapi_statements.some(row => row.id === expected.xapiStatement && row.status === 'accepted'))
   if (expected.completion) assert.ok(source.beam_completions.some(row => row.id === expected.completion))
   const packageEvidence = expected.packageAssignment ? await f.api('owner', `package-evidence/${expected.packageAssignment}`) : null
+  const checklistAttempts = await Promise.all((expected.checklistAttempts ?? []).map(id => f.api('owner', `attempts/${id}`)))
   const xapiEvidence = expected.xapiAssignment ? await f.api('owner', `xapi-evidence/${expected.xapiAssignment}`) : null
   const assignments = [...new Set([expected.packageAssignment, expected.xapiAssignment, expected.cmi5Assignment, expected.alternateAssignment].filter(Boolean))]
   const completions = new Map(await Promise.all(assignments.map(async id => [id, (await f.api('owner', `assignments/${id}`)).completion])))
@@ -370,6 +372,7 @@ export async function packageArchiveCheck(f, expected) {
           assert.deepEqual(stable(restored.events), stable(packageEvidence.events), 'restored package evidence remains publicly readable')
         }
         for (const assignment of assignments) assert.deepEqual((await target.api(`assignments/${assignment}`, owner)).completion, completions.get(assignment), 'restored native completion keeps its exact revision and evidence')
+        for (const attempt of checklistAttempts) assert.deepEqual(await target.api(`attempts/${attempt.id}`, owner), attempt, 'restored attempts keep their observed items, scores and decision')
         const exported = await target.raw('/app/data-export.json', { cookie: owner }).then(response => response.json())
         if (alternatives) {
           const restored = await target.api(`assignments/${expected.alternateAssignment}`, owner)

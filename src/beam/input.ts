@@ -33,6 +33,10 @@ export class Input {
     return value !== undefined && value !== null && value !== ''
   }
 
+  provided(name: string) {
+    return this.raw(name) !== undefined
+  }
+
   text(name: string, { max = 200, optional = false } = {}): string {
     const value = this.raw(name)
     if ((value === undefined || value === null || value === '') && optional) return ''

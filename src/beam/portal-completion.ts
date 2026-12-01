@@ -22,7 +22,8 @@ export const portalQualification = `SELECT * FROM (
  AND NOT EXISTS(SELECT 1 FROM beam_revision_sequences WHERE course_revision_id=e.revision_id)
  AND NOT EXISTS(SELECT 1 FROM beam_lti_resources WHERE course_id=revision.course_id)
  AND NOT EXISTS(SELECT 1 FROM beam_assessment_revisions a WHERE a.course_revision_id=e.revision_id AND
-   (a.practical_instructions IS NOT NULL AND NOT (${portalPracticalAccepted})
+   (json_array_length(a.practical_checklist_json)>0
+   OR a.practical_instructions IS NOT NULL AND NOT (${portalPracticalAccepted})
    OR (json_array_length(a.questions_json)>0 AND NOT EXISTS(SELECT 1 FROM beam_portal_attempts t WHERE t.enrollment_id=e.id AND t.assessment_revision_id=a.id AND t.passed=1)))))
  WHERE attendance_percent IS NULL OR attendance IS NOT NULL`
 

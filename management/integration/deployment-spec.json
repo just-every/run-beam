@@ -832,6 +832,12 @@
       "name": "0137_beam_portal_attendance.sql",
       "sha256": "ef641e98a7465b67284810d81b85617fc547a8085425eee7729533de435c7a5e",
       "sql": "CREATE TABLE beam_portal_sessions (\n  id TEXT PRIMARY KEY,\n  portal_id TEXT NOT NULL,\n  revision_id TEXT NOT NULL,\n  title TEXT NOT NULL,\n  location TEXT NOT NULL,\n  timezone TEXT NOT NULL,\n  starts_at INTEGER NOT NULL,\n  minutes INTEGER NOT NULL CHECK(minutes BETWEEN 15 AND 720),\n  created_by TEXT NOT NULL,\n  created_at INTEGER NOT NULL,\n  FOREIGN KEY(portal_id,revision_id) REFERENCES beam_portal_shares(portal_id,revision_id)\n);\nCREATE INDEX beam_portal_sessions_share ON beam_portal_sessions(portal_id,revision_id,starts_at);\n\nCREATE TABLE beam_portal_session_registrations (\n  id TEXT PRIMARY KEY,\n  session_id TEXT NOT NULL REFERENCES beam_portal_sessions(id),\n  enrollment_id TEXT NOT NULL REFERENCES beam_portal_enrollments(id),\n  registered_at INTEGER NOT NULL,\n  UNIQUE(session_id,enrollment_id)\n);\nCREATE INDEX beam_portal_registrations_enrollment ON beam_portal_session_registrations(enrollment_id);\nCREATE TRIGGER beam_portal_registration_scope BEFORE INSERT ON beam_portal_session_registrations\nWHEN NOT EXISTS(SELECT 1 FROM beam_portal_sessions s JOIN beam_portal_enrollments e\n  ON e.portal_id=s.portal_id AND e.revision_id=s.revision_id\n  WHERE s.id=NEW.session_id AND e.id=NEW.enrollment_id)\nBEGIN SELECT RAISE(ABORT, 'portal_registration_scope'); END;\n\nCREATE TABLE beam_portal_attendance (\n  id TEXT PRIMARY KEY,\n  registration_id TEXT NOT NULL REFERENCES beam_portal_session_registrations(id),\n  version INTEGER NOT NULL CHECK(version > 0),\n  minutes INTEGER NOT NULL CHECK(minutes >= 0),\n  reason TEXT,\n  recorded_by TEXT NOT NULL,\n  recorded_at INTEGER NOT NULL,\n  UNIQUE(registration_id,version)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0138_beam_practical_checklists.sql",
+      "sha256": "5ad678ea7edfbd3f512ff89ab9f00e07cdc4430e1463ec0047e00988f9476ba1",
+      "sql": "ALTER TABLE beam_assessment_revisions ADD COLUMN practical_checklist_json TEXT NOT NULL DEFAULT '[]';\nALTER TABLE beam_review_decisions ADD COLUMN checklist_scores_json TEXT;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
