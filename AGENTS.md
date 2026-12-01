@@ -6,6 +6,10 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
+Start in the checkout root. See [Run an existing checkout](README.md#run-an-existing-checkout)
+for the npm bootstrap if `rer` is missing or the pinned runtime downloads fail.
+Use `rer run SCRIPT` when `pnpm` is unavailable on PATH.
+
 Enter the real owner mailbox through the setup prompt or `--owner-email` (or a
 private answers file inside the checkout: `--answers exports/answers.json
 --non-interactive`). `dev` prints `RER_OPEN`, which opens Beam signed in as the
