@@ -5968,7 +5968,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "107128231af5d5ae84e7d9b011718ad73b382ac640f94007448ba458aeb9ff96",
+      "sha256": "ac0053595fadc10f0166d2aee9349ec67fdd0693506b31e8a06bf82ba11b0dd6",
       "executable": false
     },
     "tests/beam/access-browser.mjs": {
