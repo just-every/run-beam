@@ -144,6 +144,11 @@ async function refreshersCheck({ api, h, cookies, ids }) {
   assert.ok(quizPage.includes(plan.questions[0]) && !quizPage.includes('When do you set the dock plate?'))
   const wrong = await api('learner', 'quiz.submit', { ...response, [`q_${draft.questions[1].id}`]: ['0'], [`q_${draft.questions[0].id}`]: ['0'] })
   assert.deepEqual([wrong.passed, wrong.completion], [false, null])
+  await api('owner', 'assignment.reset', { assignment: assigned.id, reason: 'Restart the refresher' })
+  const reset = await view(assigned.id)
+  assert.deepEqual(reset.lessons.map(lesson => [lesson.id, lesson.completed]), [[refresher.lessons[0].id, false]])
+  assert.deepEqual(reset.quiz.questions.map(question => question.id), [draft.questions[1].id])
+  await done(assigned.id, reset.lessons[0].id)
   const result = await api('learner', 'quiz.submit', response)
   const attempt = await api('learner', `attempts/${result.id}`)
   assert.deepEqual(attempt.responses.map(item => item.question), [draft.questions[1].id])
@@ -162,4 +167,26 @@ async function refreshersCheck({ api, h, cookies, ids }) {
   assert.deepEqual([lessonOnly.lessons.map(lesson => lesson.title), lessonOnly.quiz, lessonOnly.refresher.completion],
     [['Check the dock plate'], null, refreshed.id])
   assert.ok((await done(lessonOnly.assignment.id, lessonOnly.lessons[0].id)).completion)
+
+  // Question-only refreshers ask their fixed subset through the timed quiz door, too.
+  await edit('course.question', { question: draft.questions[0].id, prompt: 'When must you inspect the dock plate?', choices: 'Before loading\nAfter loading', correct: '1' })
+  await edit('course.assessment', { passPercent: 100, maxAttempts: 3, timeLimitMinutes: 10 })
+  const fourth = await submit()
+  await publish(fourth, 'refreshers')
+  const timed = await view((await open()).id)
+  assert.deepEqual(timed.lessons, [])
+  assert.equal(timed.lessonsComplete, true)
+  await api('learner', 'quiz.start', { assignment: timed.assignment.id })
+  const running = await view(timed.assignment.id)
+  assert.deepEqual(running.quiz.questions.map(question => question.id), [draft.questions[0].id])
+  const saved = await api('learner', 'quiz.save', { assignment: timed.assignment.id, [`q_${draft.questions[0].id}`]: ['0'], [`q_${draft.questions[1].id}`]: ['1'] })
+  assert.equal(saved.saved, 1)
+  assert.ok((await api('learner', 'quiz.submit', { assignment: timed.assignment.id })).completion)
+
+  const fifth = await submit()
+  const unchanged = (await api('reviewer', `revisions/${fifth}/moves`)).refreshers
+  assert.deepEqual(unchanged.eligible, [])
+  assert.equal(unchanged.skipped.find(row => row.learner === ids.learner)?.reason, 'no_changes')
+  await publish(fifth, 'refreshers')
+  assert.equal(await open(), undefined)
 }

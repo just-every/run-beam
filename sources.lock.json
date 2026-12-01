@@ -460,7 +460,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "ec76edc5671334a597d56901b7f7abd754a39d8527beb251ecc4fb8315d1a55c",
+      "sha256": "200da457915a218d244b2d68afc8a4de6cd183f6a2cd9a9f3abb04934ab16f76",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -2736,7 +2736,7 @@
       "executable": false
     },
     "src/beam/moves.ts": {
-      "sha256": "6b30cbd7d9e15253e4c2cdcee1d5bd2f78752d71bfe2cfde6801d93b37488bba",
+      "sha256": "7c15f467e875633534b687bcf21d8599e56725394a470a02deacba920a360572",
       "executable": false
     },
     "src/beam/notification-delivery.ts": {
@@ -6176,7 +6176,7 @@
       "executable": false
     },
     "tests/beam/regression-moves.mjs": {
-      "sha256": "5591419731891353cd28978b8e834bbd25b5cbc2284ba3520af4ee78bd9008c0",
+      "sha256": "1980c33f4659d608c2daf1e708ff736deae45793cec802d03d7bd94c1ba9d8f4",
       "executable": false
     },
     "tests/beam/regression-notices.mjs": {

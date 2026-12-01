@@ -69,7 +69,17 @@ async function fixedNativeQuiz(env: Bindings, revision: string, assessment: Row 
       WHERE l.course_revision_id=r.id AND json_extract(b.value,'$.kind')='lti')`, revision)
 }
 
-type Graduate = { learner: string; learnerName: string; completion: string; revision: string; revisionNumber: number; method: string; assignment: string | null; expiresAt: number | null }
+type Graduate = {
+  learner: string
+  learnerName: string
+  completion: string
+  revision: string
+  revisionNumber: number
+  method: string
+  assignment: string | null
+  expiresAt: number | null
+  completedLessons: string
+}
 
 /** Compare each graduate's latest completion directly with the revision being reviewed. */
 export async function refresherPreview(env: Bindings, course: string, revision: string, previous: string | null) {
@@ -81,7 +91,8 @@ export async function refresherPreview(env: Bindings, course: string, revision: 
       SELECT c.*, ROW_NUMBER() OVER (PARTITION BY c.learner_id ORDER BY c.completed_at DESC, c.rowid DESC) AS rank
       FROM beam_completions c WHERE c.course_id=?
     ) SELECT c.id AS completion, c.learner_id AS learner, m.name AS learnerName, c.course_revision_id AS revision,
-      r.number AS revisionNumber, c.method, c.assignment_id AS assignment, c.expires_at AS expiresAt
+      r.number AS revisionNumber, c.method, c.assignment_id AS assignment, c.expires_at AS expiresAt,
+      (SELECT json_group_array(lesson_revision_id) FROM beam_lesson_progress WHERE assignment_id=c.assignment_id) AS completedLessons
     FROM latest c JOIN beam_members m ON m.id=c.learner_id JOIN beam_course_revisions r ON r.id=c.course_revision_id
     WHERE c.rank=1 AND c.course_revision_id<>? AND m.employment='active'
       AND NOT EXISTS (SELECT 1 FROM beam_assignments a WHERE a.course_id=c.course_id AND a.learner_id=c.learner_id AND a.status='open')
@@ -105,7 +116,7 @@ export async function refresherPreview(env: Bindings, course: string, revision: 
       skipped.push({ learner, learnerName, reason: 'full_course' })
       continue
     }
-    const done = new Set((await all<{ lesson_revision_id: string }>(env, 'SELECT lesson_revision_id FROM beam_lesson_progress WHERE assignment_id=?', graduate.assignment)).map(row => row.lesson_revision_id))
+    const done = new Set<string>(JSON.parse(graduate.completedLessons))
     const carried = difference.lessons.flatMap(lesson => lesson.from && done.has(lesson.from) ? [{ id: lesson.id, from: lesson.from }] : [])
     const carriedIds = new Set(carried.map(lesson => lesson.id))
     const lessons = difference.lessons.filter(lesson => !carriedIds.has(lesson.id)).map(lesson => lesson.title)
