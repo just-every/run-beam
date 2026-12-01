@@ -14,6 +14,7 @@ import { requireCourseRole } from './units'
 import { inScope, permits, requireLearnerScope, requireTeamScope, teamScope } from './scope'
 import { followOn } from './automation'
 import { computeDues, dueRules, DUE_TIME, type Anchor } from './due-rules'
+import { assignmentNotifications, captureAssignmentNotifications } from './notification-delivery'
 
 export interface NewAssignment {
   /** An unattended execution reserves its assignment id before writing, for safe explicit replay. */
@@ -27,6 +28,8 @@ export interface NewAssignment {
   pathRevision?: string | null
   prerequisite?: string | null
   renewalDays?: number | null
+  /** Scheduled recurrence has its own notification event. */
+  noticeEvent?: 'renewal'
   /** A moved assignment keeps its window; otherwise the path's or course's rule sets it at enrolment (AUTO-009). */
   access?: Window
   /** AUTO-003: the path rule a prerequisite completion re-applies. */
@@ -52,10 +55,14 @@ export async function insertAssignments(env: Bindings, actor: Actor, items: NewA
     const [result] = await env.DB.batch([
       stmt(env, "INSERT OR IGNORE INTO beam_assignments (id, learner_id, course_id, course_revision_id, path_revision_id, prerequisite_course_id, renewal_days, due_date, due_time, timezone, due_at, status, reason, assigned_by, assigned_at, access_opens_at, access_closes_at, access_rule, due_anchor, due_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", id, item.learner, item.course, revision, item.pathRevision ?? null, item.prerequisite ?? null, item.renewalDays ?? null, item.dueDate, item.dueTime, item.timezone, dueAt, item.reason, actor.id, at, window.opensAt, window.closesAt, window.rule, item.dueAnchor ?? null, item.dueDays ?? null),
       stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, action, id, JSON.stringify(item)),
+      captureAssignmentNotifications(env, id, item.noticeEvent ?? 'assignment', at),
     ])
     ;(result.results.length === 1 ? created : kept).push(result.results.length === 1 ? id : `${item.learner}:${item.course}`)
   }
-  for (const id of created) await followOn(env, 'enrollment', { assignment: id }, depth)
+  for (const id of created) {
+    await assignmentNotifications(env, id)
+    await followOn(env, 'enrollment', { assignment: id }, depth)
+  }
   return { created, kept }
 }
 

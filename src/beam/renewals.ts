@@ -99,7 +99,7 @@ export async function runRenewals(env: Bindings, manual = false, only?: string) 
           return await assignCreditRenewal(env, rule, current, artifact)
         }
         const inserted = prior ? { created: [prior.id] } : await insertAssignments(env, { id: rule.enabled_by } as Actor, [{ id: artifact, learner: item.learner, course: rule.course_id,
-          dueDate: item.dueDate, dueTime: '17:00', timezone: item.timezone, reason: 'scheduled renewal', renewalDays: item.renewalDays,
+          dueDate: item.dueDate, dueTime: '17:00', timezone: item.timezone, reason: 'scheduled renewal', noticeEvent: 'renewal', renewalDays: item.renewalDays,
           pathRevision: item.pathRevision, prerequisite: item.prerequisite }], 'assignment.renewal')
         if (!inserted.created.length) return 'already_open'
         const cycleAt = now()

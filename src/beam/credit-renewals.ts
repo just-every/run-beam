@@ -5,6 +5,7 @@ import type { Bindings } from '../auth.server'
 import { enrolmentWindow } from './access'
 import { followOn } from './automation'
 import { all, insist, now, one, stmt, type Row } from './core'
+import { assignmentNotifications, captureAssignmentNotifications } from './notification-delivery'
 import { captureRenewalNotices } from './renewal-notice-outbox'
 import { addDays, localDate, zonedInstant } from './time'
 
@@ -80,6 +81,7 @@ export async function assignCreditRenewal(env: Bindings, rule: Row, item: Row, a
       dueAt, at, window.opensAt, window.closesAt, window.rule, revision, base),
     stmt(env, "INSERT INTO beam_audit(at,actor,action,subject,detail) SELECT ?,?,'assignment.renewal',?,? WHERE changes()=1",
       at, rule.enabled_by, artifact, JSON.stringify(detail)),
+    captureAssignmentNotifications(env, artifact, 'renewal', at),
     stmt(env, `INSERT OR IGNORE INTO beam_credit_renewal_cycles
       (credit_id,member_id,rule_id,assignment_id,history_id,source,expires_at,due_date,timezone,created_at)
       SELECT ?,?,?,?,?,?,?,?,?,? FROM beam_assignments WHERE id=?`,
@@ -89,7 +91,10 @@ export async function assignCreditRenewal(env: Bindings, rule: Row, item: Row, a
       SELECT ?,?,'renewal.assign',?,? WHERE EXISTS(SELECT 1 FROM beam_credit_renewal_cycles WHERE assignment_id=? AND created_at=?)`,
       at, rule.enabled_by, artifact, JSON.stringify(detail), artifact, at),
   ])
-  if (inserted.meta.changes === 1) await followOn(env, 'enrollment', { assignment: artifact })
+  if (inserted.meta.changes === 1) {
+    await assignmentNotifications(env, artifact)
+    await followOn(env, 'enrollment', { assignment: artifact })
+  }
   if (inserted.meta.changes === 1 || cycle.meta.changes === 1 || await one(env,
     'SELECT 1 FROM beam_credit_renewal_cycles WHERE credit_id=? AND member_id=? AND assignment_id=?', item.credit, item.learner, artifact)) return 'assigned'
   // Another enrollment can win the normal one-open-assignment constraint.

@@ -37,6 +37,7 @@ add('personal', {
   automation_attempts: 'execution_id IN (SELECT id FROM beam_automation_executions WHERE learner_id=?1)', automation_executions: 'learner_id=?1',
   automation_runs: `learner_id=?1 OR source_assignment_id IN (${assignments}) OR target_assignment_id IN (${assignments})`,
   notification_messages: 'learner_id=?1 OR recipient_id=?1', notification_resolutions: `completion_id IN (${completions}) OR ${nested('recipients_json')}`,
+  assignment_notification_events: `recipient_id=?1 OR assignment_id IN (${assignments})`,
   notification_events: `completion_id IN (${completions})`, renewal_notices: 'learner_id=?1 OR recipient_id=?1',
   renewal_cycles: `completion_id IN (${completions}) OR assignment_id IN (${assignments})`, credit_renewal_cycles: 'member_id=?1',
   recovery_delivery: `message IN (SELECT id FROM beam_escalation_messages WHERE recipient_id=?1 OR assignment_id IN (${assignments}))`,

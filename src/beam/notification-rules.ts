@@ -1,4 +1,4 @@
-// NOTICE-005's account-free slice: completion notices in Beam. Configuration and
+// NOTICE-005's account-free slice: private notices in Beam. Configuration and
 // tests belong to scoped administrators; no text here is claimed to have been emailed.
 import type { Bindings } from '../auth.server'
 import { type Actor } from './actor'
@@ -38,8 +38,9 @@ export async function saveNotification(env: Bindings, actor: Actor, input: Input
   const name = input.text('name', { max: 120 }), recipient = input.text('recipient')
   insist(['learner','manager','assessor','admin'].includes(recipient), 'invalid_recipient')
   const event = input.text('event', { optional: true }) || 'completion'
-  insist(['completion','evidence_pending'].includes(event), 'invalid_notification_event')
+  insist(['completion','evidence_pending','assignment','renewal'].includes(event), 'invalid_notification_event')
   insist(event !== 'evidence_pending' || ['learner','assessor','manager'].includes(recipient), 'invalid_recipient')
+  insist((event !== 'assignment' && event !== 'renewal') || ['learner','manager'].includes(recipient), 'invalid_recipient')
   const course = input.text('course', { optional: true }) || null, team = input.text('team', { optional: true }) || null, location = input.text('location', { optional: true, max: 160 }) || null
   if (course) insist(await one(env, 'SELECT 1 FROM beam_courses WHERE id=?', course), 'course_not_found', 404)
   if (team) insist(await one(env, 'SELECT 1 FROM beam_teams WHERE id=?', team), 'team_not_found', 404)
