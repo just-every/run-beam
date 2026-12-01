@@ -9,7 +9,7 @@ export async function certificatesCheck(f) {
   const { api, h, cookies, course, assign, lessons } = f
   const c = await course('Food safety basics')
   assert.equal((await api('manager', 'certificate.template', { name: 'x', heading: 'x', wording: 'x', signatoryName: 'x', signatoryTitle: 'x', verifyFields: ['learner'] }, 403)).error, 'forbidden')
-  assert.equal((await h.submit('certificate.template', cookies.owner, { name: 'Food safety', heading: 'Certificate of food safety training', wording: 'has completed the food safety program of', signatoryName: 'Dana Ruiz', signatoryTitle: 'Training lead', verifyFields: ['learner', 'course', 'completedOn', 'number'] }, '/app/certificate-templates')).searchParams.get('error'), null)
+  assert.equal((await h.submit('certificate.template', cookies.owner, { name: 'Food safety', heading: 'Certificate of food safety training', wording: 'has completed the food safety program of', signatoryName: 'Dana Ruiz', signatoryTitle: 'Training lead', validityDays: '', verifyFields: ['learner', 'course', 'completedOn', 'number'] }, '/app/certificate-templates')).searchParams.get('error'), null)
   const template = (await api('owner', 'certificate-templates')).find(item => item.name === 'Food safety')
   await api('owner', 'course.certificate', { course: c.id, template: template.id })
   const assignment = await assign(c)
