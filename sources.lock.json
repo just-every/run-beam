@@ -6204,7 +6204,7 @@
       "executable": false
     },
     "tests/beam/regression-portals.mjs": {
-      "sha256": "b76c2d9b8e3936933d6a298b374da6ee5a426ad9718f4ec796c8b9e2748bb101",
+      "sha256": "0ee6aadf5d44373d0b15ea606f2663989199e3d15a915cc3fd1d98bd88b9a7e0",
       "executable": false
     },
     "tests/beam/regression-questions.mjs": {

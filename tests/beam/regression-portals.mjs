@@ -456,8 +456,17 @@ async function portalAttendanceCheck(f, customer, partner) {
     const csv = await (await h.raw(`${base}/report.csv`, { cookie: admin.cookie })).text()
     assert.ok(csv.includes('48 of 60 minutes attended') && !csv.includes('Partner workshop'))
 
+    const screens = [
+      [ownerPage, '/app/business'],
+      [ownerPage, `${base}/sessions`],
+      [ownerPage, `${base}/${rosterDoor}`],
+      [learnerPage, `/portal/${customer.id}/learning${query}`],
+      [learnerPage, `${base}/sessions${query}`],
+      [adminPage, `${base}/catalog`],
+      [adminPage, `${base}/report`],
+    ]
     for (const width of [1440, 390]) {
-      for (const [page, url] of [[ownerPage, `${base}/${rosterDoor}`], [learnerPage, `${base}/sessions${query}`], [adminPage, `${base}/report`], [ownerPage, `${base}/sessions`]]) {
+      for (const [page, url] of screens) {
         await page.setViewportSize({ width, height: 1000 })
         assert.equal((await page.goto(`${h.origin}${url}`)).status(), 200)
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${url} fits ${width}`)
