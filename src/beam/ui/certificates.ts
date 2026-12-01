@@ -26,9 +26,10 @@ ${record.links.length ? rows(record.links.map(link => ({ title: tr('Link created
 ${record.canLink ? form('certificate.link', `/app/certificates/${id}?link={id}`, [hidden('certificate', id)], tr('Create a verification link'), { secondary: true }) : ''}`, { id: 'links', className: 'no-print' }) : ''
   const lineage = record.corrections.length ? card(tr('Corrections'), rows([{ title: tr('Original {number}', { number: record.number }), meta: tr('issued to {name} {date}', { name: record.learner, date: formatDate(record.issuedAt, zone, actor.locale) }) }, ...record.corrections.map(item => ({ title: tr('Superseding {number}', { number: item.number }), meta: `${item.learnerName} · ${item.issuedBy}, ${formatDate(item.issuedAt, zone, actor.locale)}: ${item.reason}` }))]), { id: 'corrections', className: 'no-print' }) : ''
   const correct = record.canCorrect ? card('Correct this certificate', h`<p class="muted">Issues a superseding certificate with a new number and the corrected name; the original stays in the record.</p>${form('certificate.correct', `/app/certificates/${id}`, [hidden('certificate', id), field('Name as it should print', 'learnerName', { value: record.current.learner }), area('Reason', 'reason')], 'Issue a corrected certificate', { secondary: true })}`, { className: 'no-print' }) : ''
-  const evidence = record.evidence?.practicalAttempt || record.evidence?.packageAssignment ? card(tr('Completion evidence'), h`<ul>
-    ${record.evidence.packageAssignment ? h`<li><a href="/app/packages/evidence/${record.evidence.packageAssignment}">${tr('Package runtime evidence')}</a></li>` : ''}
-    ${record.evidence.practicalAttempt ? h`<li><a href="/app/attempts/${record.evidence.practicalAttempt}">${tr('Observed checklist')}</a></li>` : ''}
+  const earned = record.evidence
+  const evidence = earned ? card(tr('Completion evidence'), h`<ul>
+    ${earned.packageRuns.map((run, index, runs) => h`<li><a href="/app/packages/evidence/${earned.packageAssignment}#run-${run}">${tr('Package runtime evidence')}${runs.length > 1 ? ` (${index + 1})` : ''}</a></li>`)}
+    ${earned.practicalAttempt ? h`<li><a href="/app/attempts/${earned.practicalAttempt}">${tr('Observed checklist')}</a></li>` : ''}
   </ul>`, { className: 'no-print' }) : ''
   return page(translate(actor, 'Certificate'), actor, h`${document}${evidence}${links}${lineage}${correct}<p class="no-print muted print-note"><a href="/app/learning">← ${tr('My learning')}</a></p>`, { current: '/app/learning', url })
 }

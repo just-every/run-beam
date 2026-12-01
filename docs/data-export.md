@@ -44,6 +44,11 @@ its downloadable PDF; certificate records/templates/corrections retain the exact
 historical evidence independently of the PDF's current corrected display. Each
 PDF and each decided signature evidence download (`signatures`) also has its
 byte size and SHA-256; download and verify it before treating the export as complete.
+An observed practical's assessment revision stores its ordered items in
+`practical_checklist_json`. The decision's `checklist_scores_json` holds a
+`met` or `not_met` value at each corresponding position. Follow the decision's
+`attempt_id` to the attempt's `assessment_revision_id` to pair them. A null
+scores field represents a decision made without a checklist.
 xAPI attachments are employer-authorized evidence with no separate export
 restriction. Their `files` entries retain the statement ID, filename, media type,
 size and digest, and use the same authenticated owner download door.

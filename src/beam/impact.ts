@@ -1,6 +1,6 @@
 // AGENT-004: what one procedure change invalidates in one course. Beam compares the two immutable source versions of
 // a source-change notice line by line and matches every changed passage against the course draft's lessons that cite
-// the source, its quiz questions (prompt versus answer), its practical instructions, cited package/xAPI metadata and the
+// the source, its quiz questions (prompt versus answer), its practical instructions and checklist, cited package/xAPI metadata and the
 // practice scenarios of its published revision; everything else is listed as untouched. Affected job roles come from LEARN-007 role mappings
 // and from the roles of people holding a completion of an earlier revision, with counts and renewal dates, never names.
 // The impact proposal is deterministic, never simulated model output: it rewrites only lesson lines that quote a
@@ -136,13 +136,18 @@ async function analyse(env: Bindings, notice: Row) {
     return { id: question.id, prompt: question.prompt, affected, part: !affected ? null : passages === null ? 'unknown' : answer.length ? 'answer' : 'prompt', changes: [...new Set([...answer, ...prompt])] }
   })
   const practical = course.draft.practical ? { affected: cited && (passages === null || hits(course.draft.practical.instructions, changed).length > 0), changes: hits(course.draft.practical.instructions, changed) } : null
+  const checklistCites = cited || packages.some(pkg => pkg.cites)
+  const checklist = (course.draft.practical?.checklist ?? []).map(item => {
+    const found = checklistCites ? hits(item, changed) : []
+    return { item, affected: checklistCites && (passages === null || found.length > 0), changes: found }
+  })
   const scenarios = (course.published_revision_id ? await all(env, 'SELECT id, title, rubric, steps_json FROM beam_scenarios WHERE course_revision_id = ? ORDER BY approved_at', course.published_revision_id) : []).map(scenario => {
     const steps = JSON.parse(scenario.steps_json) as { situation: string; choices: { label: string; feedback: string }[] }[]
     const text = [scenario.rubric, ...steps.flatMap(step => [step.situation, ...step.choices.flatMap(choice => [choice.label, choice.feedback])])].join('\n')
     const found = hits(text, changed)
     return { id: scenario.id, title: scenario.title, affected: cited && (passages === null || found.length > 0), changes: found }
   })
-  return { notice, course, from: from!, to: to!, versions, passages, lessons, packages, questions, practical, scenarios, roles: await affectedRoles(env, course.id) }
+  return { notice, course, from: from!, to: to!, versions, passages, lessons, packages, questions, practical, checklist, scenarios, roles: await affectedRoles(env, course.id) }
 }
 
 /** Job roles the course teaches for (LEARN-007 mappings) or whose holders completed an earlier revision: counts and renewal dates only. */
@@ -164,7 +169,7 @@ async function affectedRoles(env: Bindings, course: string) {
 
 /** The impact of one source-change notice on its course, with what is untouched. */
 export async function noticeImpact(env: Bindings, actor: Actor, id: string) {
-  const { notice, course, from, to, passages, lessons, packages, questions, practical, scenarios, roles } = await analyse(env, await loadNotice(env, actor, id))
+  const { notice, course, from, to, passages, lessons, packages, questions, practical, checklist, scenarios, roles } = await analyse(env, await loadNotice(env, actor, id))
   return {
     notice: notice.id, course: course.id, state: notice.state, source: notice.source_id, sourceTitle: notice.source_title,
     from: { id: from.id, number: from.number }, to: { id: to.id, number: to.number }, draftVersion: course.draft_version,
@@ -173,7 +178,7 @@ export async function noticeImpact(env: Bindings, actor: Actor, id: string) {
     changes: passages ?? [],
     lessons: { affected: lessons.filter(lesson => lesson.affected), untouched: lessons.filter(lesson => !lesson.affected).map(({ id, title, cites }) => ({ id, title, cites })) },
     questions: { affected: questions.filter(question => question.affected), untouched: questions.filter(question => !question.affected).map(({ id, prompt }) => ({ id, prompt })) },
-    practical, scenarios,
+    practical, checklist, scenarios,
     packages,
     roles,
     retraining: notice.retraining ? { decision: notice.retraining, roles: JSON.parse(notice.retrain_roles ?? '[]') as string[], dueOn: notice.retrain_due_on ?? null, assignedWith: notice.retrain_revision_id ?? null } : null,
@@ -187,7 +192,7 @@ export async function proposeImpact(env: Bindings, actor: Actor, input: Input) {
   insist(notice.state === 'open', 'notice_decided', 409)
   const latest = await one<{ id: string }>(env, 'SELECT id FROM beam_source_versions WHERE source_id = ? ORDER BY number DESC LIMIT 1', notice.source_id)
   insist(latest?.id === notice.new_version_id, 'source_superseded', 409)
-  const { course, to, versions, passages, lessons, packages, questions, practical, scenarios } = await analyse(env, notice)
+  const { course, to, versions, passages, lessons, packages, questions, practical, checklist, scenarios } = await analyse(env, notice)
   const draftVersion = input.integer('draftVersion', { min: 1, max: 1_000_000 })!
   insist(draftVersion === course.draft_version, 'stale_draft', 409, { draftVersion: course.draft_version })
   const draft: Draft = structuredClone(course.draft)
@@ -210,6 +215,7 @@ export async function proposeImpact(env: Bindings, actor: Actor, input: Input) {
   }
   for (const question of questions.filter(item => item.affected)) missing.push(`Question “${question.prompt}”: its ${question.part === 'answer' ? 'answer' : question.part === 'prompt' ? 'wording' : 'content'} depends on a changed step: a person revises it.`)
   if (practical?.affected) missing.push('The practical assessment instructions describe a changed step: a person revises them.')
+  for (const item of checklist.filter(item => item.affected)) missing.push(`Observed checklist item “${item.item}”: a person checks it against the updated procedure.`)
   for (const scenario of scenarios.filter(item => item.affected)) missing.push(`Practice scenario “${scenario.title}” uses a changed step: its rubric needs a new scenario for the next revision.`)
   for (const change of passages ?? []) if (!change.removed.length) missing.push(`New in version ${to.number}: ${change.added.map(line => `“${line}”`).join(', ')}; no lesson teaches it yet.`)
   const rewritten = used.length

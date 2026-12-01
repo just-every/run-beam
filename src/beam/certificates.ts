@@ -57,17 +57,17 @@ export async function certificateRecord(env: Bindings, actor: Actor, id: string)
   const base = await certificate(env, actor, id)
   const row = (await one(env, `SELECT k.template_id, c.learner_id, c.assignment_id,
     CASE WHEN json_array_length(a.practical_checklist_json)>0 THEN json_extract(c.evidence_json, '$.practicalAttempt') END AS checklist_attempt,
-    json_array_length(c.evidence_json, '$.packages')>0 AS has_packages
+    json_extract(c.evidence_json, '$.packages') AS packages
     FROM beam_certificates k JOIN beam_completions c ON c.id=k.completion_id
     LEFT JOIN beam_assessment_revisions a ON a.id=c.assessment_revision_id WHERE k.id=?`, id))!
   const template = row.template_id ? (await templates(env)).find(item => item.id === row.template_id)! : null
   const corrections = await all(env, 'SELECT x.id, x.number, x.learner_name AS learnerName, x.reason, x.issued_at AS issuedAt, m.name AS issuedBy FROM beam_certificate_corrections x JOIN beam_members m ON m.id = x.issued_by WHERE x.certificate_id = ? ORDER BY x.issued_at, x.rowid', id)
   const latest = corrections.at(-1)
   const own = row.learner_id === actor.id
-  const evidence = row.checklist_attempt ? {
-    practicalAttempt: own || (isManager(actor) && inScope(actor, row.learner_id)) ? row.checklist_attempt as string : null,
-    packageAssignment: row.has_packages && (own || manages(actor, row.learner_id, 'enrollment', 'people')) ? row.assignment_id as string : null,
-  } : null
+  const practicalAttempt = row.checklist_attempt && (own || (isManager(actor) && inScope(actor, row.learner_id))) ? row.checklist_attempt as string : null
+  const packages: { scos: { run: string | null }[] }[] = row.checklist_attempt && row.packages && (own || manages(actor, row.learner_id, 'enrollment', 'people')) ? JSON.parse(row.packages) : []
+  const packageRuns = packages.flatMap(pkg => pkg.scos.flatMap(sco => sco.run ? [sco.run] : []))
+  const evidence = practicalAttempt || packageRuns.length ? { practicalAttempt, packageAssignment: packageRuns.length ? row.assignment_id as string : null, packageRuns } : null
   const links = own || await revokes(env, actor, row.learner_id) ? await all(env, 'SELECT id, created_at AS createdAt, revoked_at AS revokedAt, restored_at AS restoredAt FROM beam_certificate_links WHERE certificate_id = ? ORDER BY created_at', id) : []
   return { ...base, learnerId: row.learner_id, evidence, template: template ?? { id: null, name: 'Standard', ...STANDARD }, corrections, current: { number: latest?.number ?? base.number, learner: latest?.learnerName ?? base.learner, correctedAt: latest?.issuedAt ?? null }, links, canLink: own && !actor.viewAs, canCorrect: corrects(actor, row.learner_id) }
 }

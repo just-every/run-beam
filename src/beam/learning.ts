@@ -312,11 +312,13 @@ export async function submitPractical(env: Bindings, actor: Actor, input: Input)
   insist(state.lessonsComplete, 'lessons_incomplete', 409)
   insist(!state.practicalAccepted && !state.practicalPending, 'practical_not_open', 409)
   const attachment = file ? { id: newId(), ...await store(env, file) } : null
+  const assessment = state.content.assessment!
+  const scoringRule = assessment.checklist.length ? 'all checklist items met by named assessor decision' : 'named assessor decision'
   const id = requestId
   const number = state.nextNumber('practical')
   try { await commit(env, [
     ...(attachment ? [stmt(env, 'INSERT INTO beam_attachments (id, filename, media_type, size, sha256, uploaded_by, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?)', attachment.id, attachment.filename, attachment.mediaType, attachment.size, attachment.sha256, actor.id, now())] : []),
-    stmt(env, "INSERT INTO beam_attempts (id, assignment_id, assessment_revision_id, kind, number, submitted_at, scoring_rule, retry_decision, state, evidence_text, attachment_id) VALUES (?, ?, ?, 'practical', ?, ?, 'named assessor decision', 'awaiting the named assessor', 'awaiting_review', ?, ?)", id, assignment.id, state.content.assessment!.id, number, now(), evidence, attachment?.id ?? null),
+    stmt(env, "INSERT INTO beam_attempts (id, assignment_id, assessment_revision_id, kind, number, submitted_at, scoring_rule, retry_decision, state, evidence_text, attachment_id) VALUES (?, ?, ?, 'practical', ?, ?, ?, 'awaiting the named assessor', 'awaiting_review', ?, ?)", id, assignment.id, assessment.id, number, now(), scoringRule, evidence, attachment?.id ?? null),
   ], { actor, action: 'practical.submit', subject: id, detail: { assignment: assignment.id, attachment: attachment?.sha256 ?? null } }) } catch (error) {
     const stored = submission ? await readPrior() : null
     if (stored) return replay(stored)
