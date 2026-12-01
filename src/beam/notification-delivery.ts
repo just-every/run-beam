@@ -70,7 +70,7 @@ export async function assignmentNotifications(env: Bindings, assignment: string,
       },
     }, async artifact => {
       const current = await notificationRule(env, rule.id)
-      insist(current.enabled && current.version === rule.version, 'notification_changed', 409)
+      insist(current.enabled && current.version === rule.version && current.enabled_by === rule.enabled_by, 'notification_changed', 409)
       insist((await notificationRecipients(env, rule.recipient, rule.learner_id, rule.event_course_id, assignment)).some(person => person.id === recipient), 'recipient_access_changed', 409)
       await commit(env, [stmt(env, 'INSERT OR IGNORE INTO beam_notification_messages VALUES(?,?,?,?,?,?,?,?,?,?,0,?)',
         artifact, rule.id, rule.version, event, rule.learner_id, recipient, rule.event_course_id, subject, body, language, now())],

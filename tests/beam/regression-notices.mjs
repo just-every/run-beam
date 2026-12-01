@@ -299,7 +299,11 @@ async function assignmentNotificationCheck(f) {
   await api('owner', 'team.managers', { team: ids.team, members: [] })
   const cover = await api('owner', 'team.coverage', { team: ids.team, member: ids.manager, expiresOn: '2030-12-01', reason: 'Cover the shift' })
   await api('owner', 'person.directory', { member: ids.learner, manager: ids.other })
+  const editor = await h.raw('/app/notifications', { cookie: cookies.owner }).then(response => response.text())
+  assert.match(editor, /<option value="assignment"/)
+  assert.match(editor, /<option value="renewal"/)
   const rules = []
+  let approvalRule
   for (const [event, subject, spanish] of [
     ['assignment', 'New assignment', 'Nueva asignación'],
     ['renewal', 'Scheduled renewal', 'Renovación programada'],
@@ -314,6 +318,7 @@ async function assignmentNotificationCheck(f) {
       const rule = (await api('owner', 'notification-rules')).rules.find(r => r.name === fields.name)
       assert.equal(rule.event_kind, event)
       rules.push(rule.id)
+      if (event === 'assignment' && recipient === 'learner') approvalRule = rule.id
       await api('owner', 'notification.test', { rule: rule.id })
       await api('owner', 'notification.state', { rule: rule.id, enabled: true })
     }
@@ -330,11 +335,20 @@ async function assignmentNotificationCheck(f) {
     assert.equal((await h.raw(link, { cookie: cookies[role] })).status, 200)
   }
   const initialMails = h.mails.length
+  const controls = () => api('owner', 'automation-controls')
+  await api('owner', 'automation.policy', { version: (await controls()).policy.version, kind: 'notification', rule: approvalRule, mode: 'approval' })
   const results = await Promise.all([api('owner', 'assignment.create', enrollment), api('owner', 'assignment.create', enrollment)])
   assert.equal(results.flatMap(result => result.created).length, 1)
   const [assignment] = results.flatMap(result => result.created)
-  await assertNotice('learner', 'assignment', assignment, 'Nueva asignación: Shift handover para Riley', enrollment.dueDate)
   await assertNotice('manager', 'assignment', assignment, 'New assignment: Shift handover for Riley', enrollment.dueDate)
+  assert.deepEqual(await notices('learner'), [])
+  const { executions, policy } = await controls()
+  const waiting = executions.find(row => row.rule_id === approvalRule && row.input.assignment === assignment)
+  assert.equal(waiting?.outcome, 'approval_required')
+  await api('owner', 'automation.approve', { execution: waiting.id, version: policy.version })
+  const replayRule = rule => api('owner', 'notification.replay', { rule })
+  await Promise.all([replayRule(approvalRule), replayRule(approvalRule)])
+  await assertNotice('learner', 'assignment', assignment, 'Nueva asignación: Shift handover para Riley', enrollment.dueDate)
   assert.equal((await notices('learner')).length, 1)
   assert.deepEqual(await notices('other'), [])
 
@@ -345,8 +359,10 @@ async function assignmentNotificationCheck(f) {
   await api('owner', 'renewal.state', { rule: recurrence.id, state: 'active' })
   assert.equal((await h.scheduled()).outcome, 'ok')
   const [cycle] = (await api('owner', 'renewals')).cycles.filter(row => row.rule_id === recurrence.id)
+  await assertNotice('learner', 'renewal', cycle.assignment_id, 'Renovación programada: Shift handover para Riley', cycle.due_date)
+  await assertNotice('manager', 'renewal', cycle.assignment_id, 'Scheduled renewal: Shift handover for Riley', cycle.due_date)
   const renew = () => api('owner', 'renewal.replay', { rule: recurrence.id })
-  const replay = () => Promise.all(rules.map(rule => api('owner', 'notification.replay', { rule })))
+  const replay = () => Promise.all(rules.map(replayRule))
   assert.equal((await h.scheduled()).outcome, 'ok')
   await renew()
   await replay()

@@ -360,7 +360,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "97ce92ac9a5963686e208abf4b5ad6db39e47efdea5afefce0d1eef9076ab573",
+      "sha256": "7958984487bf8e350004c0ba28848d9be3f4a05e284644471120bf007a36baf2",
       "executable": false
     },
     "DEMO.md": {
@@ -2408,7 +2408,7 @@
       "executable": false
     },
     "src/beam/credit-renewals.ts": {
-      "sha256": "48909bb24de0dc39e9334cd2c68dd7108db6fcaedf84cbbf7e7886fe849ce888",
+      "sha256": "d7c7952c412c9dd87e514410033d8460ad9a24453a75c153fd4ebcb3d1dfe4fd",
       "executable": false
     },
     "src/beam/credits.ts": {
@@ -2740,7 +2740,7 @@
       "executable": false
     },
     "src/beam/notification-delivery.ts": {
-      "sha256": "d5d6e31677edc111ff5d01d87414916fe5b5ad75f0f71bbcbc41432c77865fea",
+      "sha256": "5b528b5a45460200f614fc6c81e4eb930f5e211cd312679e99716bb2fc519154",
       "executable": false
     },
     "src/beam/notification-rules.ts": {
@@ -3288,7 +3288,7 @@
       "executable": false
     },
     "src/beam/ui/notifications.ts": {
-      "sha256": "07682226db67056533e3ac95c3db82cf99eaeb73d57dc0c69cacfe859004329c",
+      "sha256": "4d0173dae068da888077d1257fc394198f24e511f335f275a3d368d70599ffba",
       "executable": false
     },
     "src/beam/ui/operations.ts": {
@@ -6080,7 +6080,7 @@
       "executable": false
     },
     "tests/beam/regression-credit-renewals.mjs": {
-      "sha256": "39d93be8a2daae7adc281efc00877b0917112d9a2d82b3dea75a285a7522b4d1",
+      "sha256": "0d05ddd18a557b7e39451d79c966d0fcf059e79bb2caf6a9a839e0097f91a884",
       "executable": false
     },
     "tests/beam/regression-dashboards.mjs": {
@@ -6180,7 +6180,7 @@
       "executable": false
     },
     "tests/beam/regression-notices.mjs": {
-      "sha256": "913c9892f7035161c1c724ba4f6bae4697b5abf5344729c6a30f6040bdbd8e03",
+      "sha256": "f6777f8c48cab6129e2e845060ec1d6aa64ea85a0aec551f6e3af36bbbba57ea",
       "executable": false
     },
     "tests/beam/regression-operations.mjs": {

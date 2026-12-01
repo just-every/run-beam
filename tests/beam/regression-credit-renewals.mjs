@@ -35,6 +35,11 @@ export async function creditRenewalCheck() {
     assert.deepEqual(preview.items.map(row => [row.learner, row.outcome]).sort(), [[ids.learner, 'would_assign'], [ids.assessor, 'not_due'], [ids.other, 'would_assign']].sort())
     assert.ok(preview.items.every(row => row.source === 'history_credit' && row.dueDate === row.expiryDate))
     await api('owner', 'renewal.state', { rule, state: 'active' })
+    const notice = await api('owner', 'notification.save', { name: 'Credit renewal assigned', event: 'renewal', course: course.id,
+      recipient: 'learner', subject: '{course_name} is due for renewal', body: 'Open {assignment_link}' })
+    await api('owner', 'notification.test', { rule: notice.id })
+    await api('owner', 'notification.state', { rule: notice.id, enabled: true })
+    const notices = async role => (await api(role, 'notifications')).filter(row => row.rule_id === notice.id && !row.test)
     const configure = async paused => {
       const { policy } = await api('owner', 'automation-controls')
       await api('owner', 'automation.policy', { version: policy.version, paused, quietStart: 0, quietEnd: 0, dailyLimit: 100 })
@@ -53,6 +58,10 @@ export async function creditRenewalCheck() {
     await tick()
     let cycles = (await read()).cycles.filter(row => row.credit_id === credit.id)
     assert.equal(cycles.length, 2)
+    const learnerCycle = cycles.find(row => row.member_id === ids.learner)
+    assert.deepEqual((await notices('learner')).map(row => [row.event_key, row.assignmentId]),
+      [[`renewal:${learnerCycle.assignment_id}`, learnerCycle.assignment_id]])
+    assert.deepEqual(await notices('assessor'), [])
     assert.deepEqual(await assignments(ids.assessor), [], 'far-future credit is not renewed early')
     for (const cycle of cycles) {
       const assignment = await api('owner', `assignments/${cycle.assignment_id}`)
@@ -63,13 +72,14 @@ export async function creditRenewalCheck() {
       assert.equal((await api('owner', `records/${cycle.member_id}`)).completions.filter(row => row.course === course.id).length, 0, 'a credit renewal issues no completion or certificate')
     }
     await tick(); await Promise.all([api('owner', 'renewal.replay', { rule }), api('owner', 'renewal.replay', { rule })])
+    await api('owner', 'notification.replay', { rule: notice.id })
+    assert.equal((await notices('learner')).length, 1)
     assert.equal((await read()).cycles.filter(row => row.credit_id === credit.id).length, 2)
     const native = (await api('owner', 'assignment.create', { course: course.id, learners: [ids.assessor], dueDate: '2030-10-01', dueTime: '17:00', timezone: 'UTC' })).created[0]
     for (const lesson of (await api('assessor', `assignments/${native}`)).lessons) await api('assessor', 'lesson.complete', { assignment: native, lesson: lesson.id })
     const completion = (await api('assessor', `assignments/${native}`)).completion
     const certificate = await api('owner', `certificates/${completion.certificate}`)
     assert.equal((await read()).rules.find(row => row.id === rule).items.find(row => row.learner === ids.assessor && row.source === 'history_credit').outcome, 'native_current')
-    const learnerCycle = cycles.find(row => row.member_id === ids.learner)
     await api('owner', 'assignment.cancel', { assignment: learnerCycle.assignment_id, reason: 'Reviewed this renewal separately' })
     const replacement = (await api('owner', 'renewal.save', { course: course.id, basis: 'expiry', leadDays: 30, graceDays: 7 })).id
     await api('owner', 'renewal.preview', { rule: replacement })

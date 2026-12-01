@@ -22,7 +22,7 @@ export async function notificationsPage(env: Bindings, actor: Actor, url: URL) {
   for (const team of allTeams) if (await notificationAccess(env, actor, { team_id: team.id })) teams.push(team)
   for (const path of allPaths) if (await notificationAccess(env, actor, path)) paths.push(path)
   const editor = (rule?: any) => {
-    const variants = rule?.variants ?? { default: { subject: '{course_name} · {learner_name}', body: 'Open the learning record: {assignment_link}' } }
+    const variants = rule?.variants ?? { default: { subject: '{course_name} · {learner_name}', body: 'Open the learning record at {assignment_link}.' } }
     const language = Object.keys(variants).find(key => key !== 'default') ?? 'es'
     return form('notification.save', '/app/notifications', [
       ...(rule ? [hidden('rule', rule.id), hidden('version', rule.version)] : []), field('Name', 'name', { value: rule?.name ?? '' }),
