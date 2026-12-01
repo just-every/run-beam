@@ -97,12 +97,25 @@ Rules that hold everywhere:
 
 CONTRACT.md remains authoritative for agent statuses, evidence and gaps.
 Regenerate the final agent adoption section of the legacy ACCEPTANCE.md after
-changing BASE-AGENT or SURFACE rows; the generator preserves all earlier prose
-and never changes a judgment. Pass touched ids as a comma-separated
+changing BASE-AGENT or SURFACE rows. The generator also refreshes the LEARN-005
+evidence, status and gap in the legacy table. Pass touched ids as a comma-separated
 `--clauses ID,ID` argument. Check with
 `node scripts/beam/agent-contract-docs.mjs check`.
 
 Lander-Regenerate: node scripts/beam/agent-contract-docs.mjs write
+
+## Offline web learning (LEARN-005, partial)
+
+On their own course overview a learner downloads supported lessons and an
+eligible quiz to a personal device using a separate passphrase. They open and
+bookmark the offline copy, then unlock it after a reload. The copy expires
+after 30 days or at the end of the assignment's access window, whichever comes
+first. Each download holds one batch of progress and one eligible quiz attempt.
+When connected, **Sync offline work** submits that batch. To continue offline
+after a partial sync or a failed quiz attempt, remove the copy and download
+the current course again. The server scores the quiz and applies the usual
+completion requirements. Timed quizzes, other assessment and media types,
+and sessions or external activities use the online course.
 
 ## Agents operating Beam
 

@@ -16,7 +16,8 @@ import { revisionDetail, type Question } from './courses'
 import { SCORING_RULE, drawQuestions, presentQuestion, weightOf, type Answer } from './question-types'
 import { BeamError, all, commit, insist, newId, now, one, sha256Hex, stmt, type Row } from './core'
 import { serve, store } from './files'
-import type { Input } from './input'
+import { Input } from './input'
+import { openSecret, sealSecret } from './integration-secrets'
 import { requireBusiness } from './people'
 import { resetHistory } from './resets'
 import { AWAITING_GRADING, type Accommodation, accommodationFor, closeSession, deadlineFor, extraMinutes, openSession, refuseLate, responseRows, retryDecision, savedAnswers, score, selectionsFrom, sessionQuestions, tally, upsertAnswers } from './timing'
@@ -247,18 +248,169 @@ export async function submitQuiz(env: Bindings, actor: Actor, input: Input) {
   }
   const number = state.nextNumber('quiz')
   const asked = nextQuestions(assignment, assessment, number)
-  const responses = score(asked, selectionsFrom(asked, input))
-  const { points, max, percent, passed, pending } = tally(responses, assessment.pass_percent)
-  const decision = pending ? AWAITING_GRADING : retryDecision(passed, state.quizAttemptsLeft - 1)
-  const id = newId()
-  await commit(env, [
-    stmt(env, "INSERT INTO beam_attempts (id, assignment_id, assessment_revision_id, kind, number, submitted_at, score, max_score, passed, scoring_rule, retry_decision, state, question_ids_json) VALUES (?, ?, ?, 'quiz', ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, assignment.id, assessment.id, number, now(), points, max, pending ? null : passed ? 1 : 0, `${SCORING_RULE}; pass at ${assessment.pass_percent}%`, decision, pending ? 'awaiting_review' : 'scored', JSON.stringify(asked.map(question => question.id))),
-    ...responseRows(env, id, responses),
-  ], { actor, action: 'quiz.attempt', subject: id, detail: { assignment: assignment.id, points, of: max, passed, pending } })
+  const attempt = untimedAttempt(env, assignment, assessment, number, state.quizAttemptsLeft, asked, selectionsFrom(asked, input))
+  await commit(env, attempt.writes, { actor, action: 'quiz.attempt', subject: attempt.result.id, detail: attempt.audit })
   const completion = await tryComplete(env, actor, assignment.id)
   // AUTO-005: an attempt that leaves no attempts runs the course's failure rules; it never becomes a pass.
-  if (!passed && !pending) await followOn(env, 'failure', { assignment: assignment.id })
-  return { id, number, score: points, maxScore: max, percent, passed, pending, retryDecision: decision, completion }
+  if (!attempt.result.passed && !attempt.result.pending) await followOn(env, 'failure', { assignment: assignment.id })
+  return { ...attempt.result, completion }
+}
+
+function untimedAttempt(env: Bindings, assignment: Row, assessment: Row, number: number, attemptsLeft: number, asked: Question[], selections: Map<string, Answer>) {
+  const responses = score(asked, selections)
+  const { points, max, percent, passed, pending } = tally(responses, assessment.pass_percent)
+  const decision = pending ? AWAITING_GRADING : retryDecision(passed, attemptsLeft - 1)
+  const id = newId()
+  return {
+    writes: [
+      stmt(env, "INSERT INTO beam_attempts (id, assignment_id, assessment_revision_id, kind, number, submitted_at, score, max_score, passed, scoring_rule, retry_decision, state, question_ids_json) VALUES (?, ?, ?, 'quiz', ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, assignment.id, assessment.id, number, now(), points, max, pending ? null : passed ? 1 : 0, `${SCORING_RULE}; pass at ${assessment.pass_percent}%`, decision, pending ? 'awaiting_review' : 'scored', JSON.stringify(asked.map(question => question.id))),
+      ...responseRows(env, id, responses),
+    ],
+    audit: { assignment: assignment.id, points, of: max, passed, pending },
+    result: { id, number, score: points, maxScore: max, percent, passed, pending, retryDecision: decision },
+  }
+}
+
+interface OfflineTicket {
+  id: string
+  assignment: string
+  learner: string
+  revision: string
+  resetCount: number
+  expiresAt: number
+  quiz: { assessment: string; number: number } | null
+}
+interface OfflineReceipt { payload_hash: string; attempt_id: string | null }
+const offlinePurpose = (env: Bindings) => `beam-offline-v1:${env.AUTH_ORIGIN}`
+const resetCount = async (env: Bindings, id: string) =>
+  (await one<{ total: number }>(env, 'SELECT count(*) AS total FROM beam_assignment_resets WHERE assignment_id = ?', id))!.total
+const textLesson = (lesson: { blocks: { kind: string }[] }) => lesson.blocks.every(block => block.kind === 'text')
+const choiceQuiz = (assessment: (Row & { questions: Question[] }) | null) =>
+  !!assessment && !assessment.time_limit_minutes && assessment.questions.every(question => !question.kind || question.kind === 'choice')
+
+/** The signed scope is held by the learner; the download never carries an answer key. */
+export async function downloadLearning(env: Bindings, actor: Actor, input: Input) {
+  insist(!actor.agent && !actor.viewAs, 'human_session_required', 403)
+  const assignment = await learnerAssignment(env, actor, input)
+  const resets = await resetCount(env, assignment.id)
+  const state = await progress(env, assignment)
+  const { assessment, lessons, packages, xapiActivities, sequence } = state.content
+  const number = state.nextNumber('quiz')
+  const available = state.quizRequired && !state.quizPassed && !state.quizGrading && state.quizAttemptsLeft > 0
+  const onlineLessons = lessons.filter(lesson => !textLesson(lesson))
+  const quiz = available && choiceQuiz(assessment) && onlineLessons.every(lesson => state.done.has(lesson.id)) ? {
+    passPercent: assessment!.pass_percent,
+    questions: nextQuestions(assignment, assessment!, number).map(presentQuestion),
+  } : null
+  const copy = lessons.filter(textLesson).map(lesson => ({
+    id: lesson.id, title: lesson.title, text: [lesson.body, ...lesson.blocks.map(block => block.text)].filter(Boolean),
+    completed: state.done.has(lesson.id),
+  }))
+  insist(copy.length || quiz, 'offline_nothing_to_download', 409)
+  const serverTime = now()
+  const expiresAt = Math.min(serverTime + 30 * DAY, assignment.access_closes_at ?? Infinity)
+  insist(expiresAt > serverTime, 'offline_download_expired', 409)
+  const ticket: OfflineTicket = {
+    id: newId(), assignment: assignment.id, learner: actor.id, revision: assignment.course_revision_id,
+    resetCount: resets, expiresAt, quiz: quiz ? { assessment: assessment!.id, number } : null,
+  }
+  return {
+    ticket: await sealSecret(env, JSON.stringify(ticket), offlinePurpose(env)),
+    assignment: assignment.id, learner: actor.id, title: assignment.course_title, revision: state.content.revision.number,
+    locale: actor.locale, serverTime, expiresAt, lessons: copy, quiz,
+    onlineLessons: onlineLessons.map(lesson => lesson.title),
+    quizOnline: available && !quiz, timedQuiz: available && !!assessment?.time_limit_minutes,
+    otherOnline: !!(state.practicalRequired || !state.attendance.met || packages.length || xapiActivities.length || sequence || (await ltiRequirements(env, assignment)).length),
+  }
+}
+
+async function offlineAssignment(env: Bindings, actor: Actor, ticket: OfflineTicket) {
+  const assignment = await loadAssignment(env, actor, ticket.assignment)
+  insist(assignment.course_revision_id === ticket.revision && assignment.status !== 'replaced', 'offline_revision_changed', 409)
+  insist(await resetCount(env, assignment.id) === ticket.resetCount, 'offline_progress_reset', 409)
+  insist(ticket.expiresAt > now(), 'offline_download_expired', 409)
+  requireAccess(assignment)
+  return assignment
+}
+
+/** Commit the receipt, lesson marks and optional attempt together. Only native completion checks award a completion. */
+export async function syncLearning(env: Bindings, actor: Actor, input: Input) {
+  insist(!actor.agent && !actor.viewAs, 'human_session_required', 403)
+  let ticket: OfflineTicket
+  try { ticket = JSON.parse(await openSecret(env, input.text('ticket', { max: 2000 }), offlinePurpose(env))) }
+  catch { throw new BeamError('offline_download_invalid', 409) }
+  insist(ticket.learner === actor.id, 'not_found', 404)
+  const assignment = await offlineAssignment(env, actor, ticket)
+  const state = await progress(env, assignment)
+  const lessons = [...new Set(input.list('lessons'))].sort()
+  const eligible = new Set(state.content.lessons.filter(textLesson).map(lesson => lesson.id))
+  insist(lessons.every(lesson => eligible.has(lesson)), 'offline_lesson_unavailable', 409)
+
+  const { assessment } = state.content
+  const answers = input.json('answers')
+  let asked: Question[] = []
+  const selections = new Map<string, Answer>()
+  if (answers != null) {
+    insist(ticket.quiz && assessment && assessment.id === ticket.quiz.assessment && choiceQuiz(assessment), 'offline_quiz_unavailable', 409)
+    asked = nextQuestions(assignment, assessment, ticket.quiz.number)
+    insist(typeof answers === 'object' && !Array.isArray(answers) && Object.keys(answers).every(id => asked.some(question => question.id === id)), 'invalid_answer')
+    for (const [id, values] of selectionsFrom(asked, Input.of(Object.fromEntries(Object.entries(answers).map(([key, value]) => [`q_${key}`, value]))))) selections.set(id, values)
+  }
+  insist(lessons.length || asked.length, 'offline_nothing_to_sync', 409)
+  const hash = await sha256Hex(new TextEncoder().encode(JSON.stringify([lessons, [...selections]])))
+  const prior = () => one<OfflineReceipt>(env, 'SELECT payload_hash, attempt_id FROM beam_offline_sync_receipts WHERE id = ? AND assignment_id = ?', ticket.id, assignment.id)
+  const finish = async (receipt: OfflineReceipt, replayed: boolean) => {
+    insist(receipt.payload_hash === hash, 'offline_submission_conflict', 409)
+    await offlineAssignment(env, actor, ticket)
+    const readCompletion = () => one<{ id: string }>(env, 'SELECT id FROM beam_completions WHERE assignment_id = ?', assignment.id)
+    let completion = await readCompletion()
+    if (!completion) {
+      try { completion = await tryComplete(env, actor, assignment.id) ?? await readCompletion() }
+      catch (error) { completion = await readCompletion(); if (!completion) throw error }
+    }
+    const attempt = receipt.attempt_id ? await one(env, 'SELECT id, score, max_score AS maxScore, passed FROM beam_attempts WHERE id = ?', receipt.attempt_id) : null
+    if (attempt?.passed === 0) await followOn(env, 'failure', { assignment: assignment.id })
+    return { replayed, completion: completion?.id ?? null, attempt: attempt ? { ...attempt, passed: attempt.passed === 1 } : null }
+  }
+
+  const existing = await prior()
+  if (existing) return finish(existing, true)
+  insist(assignment.status === 'open', 'assignment_closed', 409)
+  insist(await prerequisiteMet(env, assignment), 'prerequisite_incomplete', 409)
+  let attempt: ReturnType<typeof untimedAttempt> | null = null
+  if (asked.length) {
+    insist(state.nextNumber('quiz') === ticket.quiz!.number && state.quizAttemptsLeft > 0 && !state.quizPassed && !state.quizGrading, 'offline_quiz_changed', 409)
+    insist(state.content.lessons.every(lesson => state.done.has(lesson.id) || lessons.includes(lesson.id)), 'lessons_incomplete', 409)
+    attempt = untimedAttempt(env, assignment, assessment!, ticket.quiz!.number, state.quizAttemptsLeft, asked, selections)
+  }
+  const at = now()
+  insist(ticket.expiresAt > at, 'offline_download_expired', 409)
+  const receipt = { payload_hash: hash, attempt_id: attempt?.result.id ?? null }
+  try {
+    // The receipt's NOT NULL assignment makes a stale assignment, access window or reset roll back the entire batch.
+    await commit(env, [
+      stmt(env, `INSERT INTO beam_offline_sync_receipts (id, assignment_id, payload_hash, attempt_id, synced_at)
+        VALUES (?, (SELECT a.id FROM beam_assignments a JOIN beam_members m ON m.id=a.learner_id JOIN oa_operators o ON o.id=m.operator_id
+          WHERE a.id=? AND a.learner_id=? AND a.course_revision_id=? AND a.status='open'
+          AND o.status='active' AND m.erasure_pending=0 AND m.erased_at IS NULL
+          AND (a.access_opens_at IS NULL OR a.access_opens_at<=?) AND (a.access_closes_at IS NULL OR a.access_closes_at>?)
+          AND (SELECT count(*) FROM beam_assignment_resets WHERE assignment_id=a.id)=?
+          AND (a.prerequisite_course_id IS NULL OR EXISTS (SELECT 1 FROM beam_completions c WHERE c.learner_id=a.learner_id
+            AND c.course_id=a.prerequisite_course_id AND (c.expires_at IS NULL OR c.expires_at>?)))), ?, ?, ?)`,
+        ticket.id, assignment.id, actor.id, ticket.revision, at, at, ticket.resetCount, at, hash, receipt.attempt_id, at),
+      stmt(env, 'INSERT OR IGNORE INTO beam_lesson_progress (assignment_id, lesson_revision_id, completed_at) SELECT ?, value, ? FROM json_each(?)', assignment.id, at, JSON.stringify(lessons)),
+      ...(attempt?.writes ?? []),
+    ], { actor, action: 'offline.sync', subject: assignment.id, detail: { revision: ticket.revision, lessons, attempt: receipt.attempt_id } })
+  } catch (error) {
+    const saved = await prior()
+    if (saved) return finish(saved, true)
+    const current = await offlineAssignment(env, actor, ticket)
+    insist(current.status === 'open', 'assignment_closed', 409)
+    insist(await prerequisiteMet(env, current), 'prerequisite_incomplete', 409)
+    if (attempt) insist((await progress(env, current)).nextNumber('quiz') === ticket.quiz!.number, 'offline_quiz_changed', 409)
+    throw error
+  }
+  return finish(receipt, false)
 }
 
 /** LEARN-001: the named assessor of the attempt's revision grades its written answers, awarding each from 0 to its

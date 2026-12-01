@@ -12,7 +12,7 @@ import { erasurePage } from './ui/erasure'
 import { sourcePreparationPage } from './ui/source-preparation'
 import { sourceAsset } from './source-extraction'
 import { PDF_LIBRARY_PATH, PDF_BOOTSTRAP_PATH, pdfLibraryResponse, pdfViewerBootstrapResponse, pdfViewerResponse } from './pdf-viewer'
-import { learningConnectivityResponse } from './ui/learning-connectivity'
+import { learningConnectivityResponse, offlineLearningResponse } from './ui/learning-connectivity'
 import { sequencePage, sequencePreviewPage } from './ui/microlearning'
 import { sequenceView, sequencePreview } from './microlearning'
 import { cmi5PublicResponse } from './packages/cmi5-ingest'
@@ -125,6 +125,10 @@ async function beamDoorResponse(request: Request, original: Bindings): Promise<R
     if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } })
     const response = url.pathname === PDF_LIBRARY_PATH ? pdfLibraryResponse() : pdfViewerBootstrapResponse()
     return request.method === 'HEAD' ? new Response(null, response) : response
+  }
+  if (url.pathname.startsWith('/app/offline/') && request.method === 'GET') {
+    const response = offlineLearningResponse(url.pathname)
+    if (response) return response
   }
   const cmi5 = await cmi5PublicResponse(env, request)
   if (cmi5) return cmi5
