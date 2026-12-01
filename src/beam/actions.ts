@@ -41,6 +41,7 @@ import { prepareDiagnosis } from './diagnosis-comparison'
 // Every state change in Beam, by name. The same handler serves the HTML form
 // door (/app/do/NAME) and JSON door (/api/beam/NAME), subject to the
 // transport and credential restrictions in http.ts and agent-credentials.ts.
+import { createReportSchedule, replayReportRun, stopReportSchedule } from './scheduled-reports'
 import { createDashboard, shareDashboard, linkDashboard, revokeDashboard, revokeDashboardShare } from './dashboards'
 import type { Bindings } from '../auth.server'
 import type { Actor } from './actor'
@@ -144,6 +145,9 @@ export const actions: Record<string, Handler> = {
   'escalation.policy': saveEscalationPolicy,
   'escalation.resolve': resolveEscalation,
   'escalation.run': runEscalationsNow,
+  'report.schedule': createReportSchedule,
+  'report.schedule-stop': stopReportSchedule,
+  'report.run-replay': replayReportRun,
   'dashboard.create': createDashboard,
   'dashboard.share': shareDashboard,
   'dashboard.link': linkDashboard,

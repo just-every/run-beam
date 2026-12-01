@@ -51,6 +51,12 @@ The creator or owner adds a named viewer by work email. Viewers must already hav
 
 A **restricted link** is for one named signed-in viewer, expires within 90 elapsed days and is shown only once. The form's expiry is UTC. Copy it when it appears; Beam stores only its hash and never puts the reusable link in Audit. A signed-out recipient signs in and then opens the original link again. **Revoke access** ends one share or link; **Revoke entire dashboard** ends them all immediately, including already-open sessions' next request. The owner can revoke a dashboard after its creator loses report authority. Restricted-link responses (including sign-in guidance and refusals), one-time URL output and CSV suppress the browser referrer. Ordinary management and named-view pages use same-origin; every mutation checks the exact application Origin.
 
+## Weekly manager reports
+
+The owner opens **Reports → Scheduled reports**, chooses a saved dashboard and a named manager, then sets a weekday, local time and IANA time zone. Beam checks for due reports every 15 minutes. The manager can open the live CSV in **Scheduled reports** for seven days from the scheduled time. When email is configured, Beam also sends the manager a link that requires their work sign-in.
+
+The owner sees each recent run’s release, withholding and email status. An email marked **accepted** was accepted by the provider. The creator and manager must still have access when Beam runs the schedule and when the manager opens the download. **Stop schedule** closes its downloads and stops future runs. The owner can replay a known failure in **Scheduled reports** after resolving it under the current **Automation** policy.
+
 ## A learner's record
 
 From **Manage**, open **Learner records** and choose a person: their assignments, completions with certificates, and history imported from a previous system, which is labeled as such and never counts as a Beam completion. Authorized report readers also see the active credit decision for that person: its source, historical completion, current or expiring status, expiry, approving person, date and written reason. This card creates no Beam completion or certificate; a current native completion takes precedence.

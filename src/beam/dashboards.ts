@@ -16,10 +16,15 @@ const decode = (row: any): SavedDashboard => ({ ...row, filters: JSON.parse(row.
 const human = (actor: Actor) => insist(!actor.agent && !actor.viewAs, 'forbidden', 403)
 const keyHash = (key: string) => sha256Hex(new TextEncoder().encode(key))
 
+export async function activeDashboard(env: Bindings, id: string) {
+  const row = await one(env, `${SELECT} WHERE id = ? AND revoked_at IS NULL`, id)
+  return row ? decode(row) : null
+}
+
 async function saved(env: Bindings, id: string) {
-  const row = await one(env, `${SELECT} WHERE id = ?`, id)
-  insist(row && !row.revokedAt, 'dashboard_not_found', 404)
-  return decode(row)
+  const dashboard = await activeDashboard(env, id)
+  insist(dashboard, 'dashboard_not_found', 404)
+  return dashboard
 }
 const manages = (actor: Actor, dashboard: SavedDashboard) => actor.owner || actor.id === dashboard.creator
 
@@ -36,10 +41,14 @@ async function intersection(env: Bindings, creator: Actor | null, viewer: Actor,
   return people.length ? new Set(people.map(person => person.id)) : null
 }
 
-async function selection(env: Bindings, actor: Actor, dashboard: SavedDashboard) {
+export async function dashboardScope(env: Bindings, actor: Actor, dashboard: SavedDashboard) {
   human(actor)
   const creator = actor.id === dashboard.creator ? actor : await dashboardAuthority(env, dashboard.creator)
-  const people = await intersection(env, creator, actor, dashboard.filters)
+  return intersection(env, creator, actor, dashboard.filters)
+}
+
+async function selection(env: Bindings, actor: Actor, dashboard: SavedDashboard) {
+  const people = await dashboardScope(env, actor, dashboard)
   insist(people, 'dashboard_scope_unavailable', 403)
   return people
 }
@@ -123,11 +132,14 @@ export async function readDashboard(env: Bindings, actor: Actor, id: string, url
   } else if (!manages(actor, dashboard)) {
     insist(await one(env, "SELECT 1 FROM beam_dashboard_shares WHERE dashboard_id = ? AND viewer_id = ? AND kind = 'named' AND revoked_at IS NULL", id, actor.id), 'dashboard_not_found', 404)
   }
-  const people = await selection(env, actor, dashboard)
+  return dashboardReport(env, actor, dashboard, await selection(env, actor, dashboard))
+}
+
+export async function dashboardReport(env: Bindings, actor: Actor, dashboard: SavedDashboard, people: Set<string>) {
   const report = await trainingReport(env, actor, dashboard.filters)
   const values = (row: any): Record<DashboardField, unknown> => ({ name: row.learnerName, course: row.courseTitle, due: row.dueAt ?? null, status: row.status, completedAt: row.completedAt ?? null })
   const rows = report.rows.filter(row => people.has(row.learner)).map(row => Object.fromEntries(dashboard.fields.map(field => [field, values(row)[field]])))
-  return { id, name: dashboard.name, filters: dashboard.filters, fields: dashboard.fields, asOf: report.asOf, data: 'live' as const, rows }
+  return { id: dashboard.id, name: dashboard.name, filters: dashboard.filters, fields: dashboard.fields, asOf: report.asOf, data: 'live' as const, rows }
 }
 
 export async function listDashboards(env: Bindings, actor: Actor) {

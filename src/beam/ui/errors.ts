@@ -97,6 +97,8 @@ const ERRORS: Record<string, string> = {
   quiz_not_timed: 'this quiz has no time limit.',
   window_closes_before_it_opens: 'the closing date must be on or after the opening date.',
   outside_your_units: 'this is outside the business units you administer.',
+  report_run_closed: 'this run can no longer be replayed. Check its status in Scheduled reports.',
+  scheduled_report_scope_unavailable: 'the dashboard creator and named manager must both have report access to the saved selection.',
   owner_required: 'only the owner can do this.',
   grant_exists: 'this person already administers that unit.',
   expiry_in_past: 'the end date must be in the future.',
