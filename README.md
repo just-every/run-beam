@@ -110,7 +110,9 @@ and pnpm 10.12.4, selected automatically. `RUN-LOCALLY.md` and
 - **Installation name and colour.** Supply `APP_NAME` and `PRIMARY_COLOR`
   (six-digit hex) in the private setup answers. Setup writes `src/branding.json`
   before building the app. Use a separate checkout to try a customer brand and
-  keep the seed's default branding in the shared branch.
+  keep the seed's default branding in the shared branch. If you keep the new
+  brand in your own edition, run `node scripts/edition-authoring/cli.mjs lock`
+  before verifying that edition.
 - **Workplace identity and wording.** Confirm the owner at `/setup` and enter
   the business name and time zone. Under **Settings → Employee portal theme**,
   set accessible colours, sign-in wording and the mail sender display name.

@@ -51,8 +51,8 @@ this text: `Record the robot ID, work completed and next action in the service
 ticket. Ask the incoming lead to confirm who will own the next action.`
 Press **Submit for review**, open **Revision 1**, and choose **Publish this
 revision**. Back on the course page, set **Catalog enrollment → Offered** to
-**Anyone offered it may enroll** and press **Save enrollment**. Run
-`rer dev --as learner` and open that private
+**Anyone offered it may enroll** and press **Save enrollment**. Stop the owner
+server with `rer dev --stop`, then run `rer dev --as learner` and open its private
 link in a separate browser profile. In **Catalog**, choose `AR-40 robot platform`
 under **Subject** and check that the course appears.
 
