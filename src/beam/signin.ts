@@ -96,14 +96,16 @@ export function signInMail(sender: MailSender | undefined, origin: string, langu
   if (!sender) return undefined
   return { async send(mail) {
     // Base emits the same absolute confirmation URL in both mail alternatives.
-    const original = mail.text.slice(mail.text.lastIndexOf('\n\n') + 2)
+    const separator = mail.text.lastIndexOf('\n\n')
+    if (separator < 0) return sender.send(mail)
+    const original = mail.text.slice(separator + 2)
     const link = withLanguage(original, origin, language)
     if (link.origin !== origin || link.pathname !== '/auth/confirm' || !link.searchParams.has('token')) return sender.send(mail)
     const html = localizeDocument(mail.html, language, element => {
       const href = attribute(element, 'href')
       if (element.tagName === 'a' && href?.value === original) href.value = link.href
     })
-    const copy = mail.text.slice(0, mail.text.lastIndexOf('\n\n'))
+    const copy = mail.text.slice(0, separator)
     const expiry = copy.indexOf(' This link works once and expires in ')
     const text = expiry < 0 ? signInCopy(language, copy)
       : `${signInCopy(language, copy.slice(0, expiry))} ${signInCopy(language, copy.slice(expiry + 1))}`

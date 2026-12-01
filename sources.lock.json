@@ -2971,7 +2971,7 @@
       "executable": false
     },
     "src/beam/signin.ts": {
-      "sha256": "be520e7f7539ba3c6fb89965bb221e6c3ce3fd0f329bcb53d9def9ca6bfb3a01",
+      "sha256": "38765718c40e85e3b54b2055e417f8d6bded60f22aba443ec1ce92fb55b05227",
       "executable": false
     },
     "src/beam/skills.ts": {
@@ -6339,7 +6339,7 @@
       "executable": false
     },
     "tests/email-link.mjs": {
-      "sha256": "2fced7f4ad777e46064b9cb00beb06f7246b375ece989f8c0cc79064e60ee094",
+      "sha256": "991488e123414e0760bbdc23087de6506f882aa703fdaf7e83834c4a2af5c2a4",
       "executable": false
     },
     "tests/runtime.mjs": {

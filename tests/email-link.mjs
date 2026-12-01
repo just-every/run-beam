@@ -9,7 +9,7 @@ import { emittedWorker } from './runtime.mjs'
 import { configurationCheck } from './configuration.mjs'
 
 const clock = Date.now()
-const worker = await emittedWorker({ clock })
+const worker = await emittedWorker(process.env.BEAM_WORKER_CHECKOUT ? undefined : { clock })
 const { origin, vars } = worker
 const post = (path, body, cookie) => worker.fetch(path, { method: 'POST', headers: { origin, 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) })
 try {
@@ -125,6 +125,7 @@ async function languageCheck(ownerCookie) {
     assert.ok(mail.html.includes(`<html lang="${lang}"`) && copy.test(mail.html), `LEARN-017: HTML email is in ${lang}`)
     const link = worker.linkFor(email)
     assert.ok(link && link.origin === origin, 'LEARN-017: email links to this installation')
+    assert.ok(mail.html.includes(`href="${link.href.replaceAll('&', '&amp;')}"`), 'LEARN-017: both mail alternatives carry the same confirmation destination')
     return link
   }
   async function confirmation(link, lang, copy) {
