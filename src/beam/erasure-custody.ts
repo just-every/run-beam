@@ -2,6 +2,7 @@ import { personIdentitySql } from './erasure-identity'
 // Native custody only. Auth/session revocation, import originals and object-store cleanup belong to the caller.
 import type { Bindings } from '../auth.server'
 import { all, insist, one, stmt } from './core'
+import { portalUserKind } from './movein/talentlms-portal'
 
 type Category = 'practice' | 'assessment' | 'personal' | 'authored'
 export interface CustodyRow { table: string; count: number; category: Category; unsupported?: boolean; column?: string }
@@ -86,7 +87,9 @@ add('personal', { lesson_progress: `assignment_id IN (${assignments})`, lesson_p
   exceptions: `assignment_id IN (${assignments})`, blockers: `learner_id=?1 OR assignment_id IN (${assignments})` })
 add('assessment', { assignment_moves: `assignment_id IN (${assignments}) OR from_assignment IN (${assignments})`,
   assignment_resets: `assignment_id IN (${assignments})`, assignments: 'learner_id=?1' }, true)
-add('assessment', { history_credit_people: `member_id=?1 OR history_id IN (SELECT id FROM beam_imported_history WHERE ${history})`, imported_history: history }, true)
+add('personal', { imported_history: `kind='${portalUserKind}' AND (${history})` })
+add('assessment', { history_credit_people: `member_id=?1 OR history_id IN (SELECT id FROM beam_imported_history WHERE ${history})`,
+  imported_history: `kind<>'${portalUserKind}' AND (${history})` }, true)
 
 // These columns record authorship/decisions, not ownership of the affected person's learning.
 // Their documents and member IDs survive; callers must disclose that authored material is not fully erased.

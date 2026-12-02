@@ -1,12 +1,16 @@
 // Both the owner screen and RER enter the same retained, reviewed import pipeline.
 import { operatorAuth, runtimeBindings, type Bindings } from '../../auth.server'
 import { createImportDoorHandler } from '../../modules/import-kit/src/door/index'
+import { createDoorHandler } from '../../modules/import-kit/src/door/handler'
+import { sizeLimitError } from '../../modules/import-kit/src/door/limits'
+import type { reconcile } from '../../modules/import-kit/src/door/jobs'
+import { admit, enabled } from '../../modules/import-kit/src/door/admission'
 import { createImportOperatorHandler, readImportDoorHistory, writeImportDoorSettings } from '../../modules/import-kit/src/door/operator'
 import type { D1Database, D1Sql } from '../../modules/import-kit/src/d1/index'
 import { readD1ImportUndoReport } from '../../modules/import-kit/src/d1/index'
 import { requestDatabase } from '../../modules/import-kit/src/d1/budget'
 import { DoorError } from '../../modules/import-kit/src/door/protocol'
-import type { DoorRequest } from '../../modules/import-kit/src/door/types'
+import type { DoorRequest, ImportDoorOptions } from '../../modules/import-kit/src/door/types'
 import { requireOwner, type Actor } from '../actor'
 import { BeamError, all, insist, one } from '../core'
 import type { Input } from '../input'
@@ -14,8 +18,10 @@ import { talentLmsSource, mappingVersion } from './source'
 import { trainualSource } from './trainual'
 import { doceboMaxBytes, doceboNamespace, doceboSource } from './docebo'
 import { historyTargets } from './target'
+import { activatePortalPeople, portalReconciliation } from './portal-access'
+import { portalMaxBytes, talentLmsPortalNamespace, talentLmsPortalSource } from './talentlms-portal'
 import { legacyHistory, undoLegacyImport } from './legacy'
-import { authorized, doorFence, erasures, loadSnapshot, planRow, sql, transact } from '../../modules/import-kit/src/door/store'
+import { authorized, schemaCurrent, doorFence, erasures, loadSnapshot, planRow, sql, transact } from '../../modules/import-kit/src/door/store'
 
 // A fixed seed key survives later claim configuration and remains the door's
 // permanent settings/history key. Grants still bind to the configured claim id.
@@ -48,6 +54,28 @@ async function discardErasedUpload(env: Bindings, namespace: string, digest: str
   ])
 }
 
+async function readActivationInput(request: Request): Promise<unknown> {
+  const reader = request.body?.getReader()
+  if (!reader) throw new DoorError('invalid_input', 400)
+  const decoder = new TextDecoder('utf-8', {fatal: true})
+  let text = '', size = 0
+  try {
+    for (;;) {
+      const {done, value} = await reader.read()
+      if (done) return JSON.parse(text + decoder.decode())
+      size += value.length
+      if (size > 4096) throw new DoorError('request_too_large', 413)
+      text += decoder.decode(value, {stream: true})
+    }
+  } catch (error) {
+    if (error instanceof DoorError) throw error
+    throw new DoorError('invalid_input', 400)
+  } finally {
+    await reader.cancel()
+    reader.releaseLock()
+  }
+}
+
 export async function beamImportDoor(request: Request, original: Bindings): Promise<Response | null> {
   const path = new URL(request.url).pathname
   if (!path.startsWith('/api/rer/import/') && !path.startsWith('/api/operator/import/')) return null
@@ -60,12 +88,44 @@ export async function beamImportDoor(request: Request, original: Bindings): Prom
     await discardErasedUpload(env, namespace, digest)
     erasedUpload = true
   }
+  const activation = path === '/api/rer/import/activate-people' || path === '/api/operator/import/activate-people'
+  const json = (value: unknown, status = 200) => Response.json(value, {status, headers: {'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}})
+  const activate = async (admission: () => Promise<DoorRequest>) => {
+    try {
+      if (request.method !== 'POST' || !request.headers.get('Content-Type')?.startsWith('application/json') || new URL(request.url).search) {
+        return json({error: 'json_post_required'}, 400)
+      }
+      const incoming = await admission()
+      return json(await activatePortalPeople(incoming, await readActivationInput(request)))
+    } catch (error) {
+      return error instanceof DoorError ? json({error: error.code, details: error.details}, error.status) : json({error: 'portal_access_conflict'}, 409)
+    }
+  }
   const result = async (response: Promise<Response | null>) => {
     const handled = await response
-    return erasedUpload ? Response.json({error: 'source_erased'}, {status: 409, headers: {'cache-control': 'no-store'}}) : handled
+    return erasedUpload ? json({error: 'source_erased'}, 409) : handled
+  }
+  // Keep the kit's transport validation, nonce and native reconciliation.
+  // Inspect learner access with the very same admitted authority and D1 budget.
+  const reconcileAccounts = async (prefix: string, available: (db: D1Database) => Promise<boolean>,
+    authority: (db: D1Database) => Promise<DoorRequest>) => {
+    const admission: {current?: DoorRequest} = {}
+    const handler = createDoorHandler(prefix, database(env), async (_request, _action, db) =>
+      admission.current = await authority(db), undefined, available)
+    const response = await handler(request)
+    if (!response?.ok || admission.current?.access.namespace !== talentLmsPortalNamespace) return response
+    try {
+      const receipt = await response.json() as Awaited<ReturnType<typeof reconcile>>
+      return json(await portalReconciliation(admission.current, receipt))
+    } catch (error) {
+      const refusal = sizeLimitError(error) ?? error
+      if (refusal instanceof DoorError) return json({error: refusal.code, details: refusal.details}, refusal.status)
+      return json({error: 'import_door_conflict'}, 409)
+    }
   }
   // Both authorities use this allow-list with request-local parser state.
   const source = (name: string) => {
+    if (name === talentLmsPortalNamespace) return talentLmsPortalSource(env, owner.id, discardErasedUploadFor(talentLmsPortalNamespace))
     if (name === importNamespace) return talentLmsSource(env, owner.id)
     if (name === trainualNamespace) return trainualSource(env, owner.id, discardErasedUploadFor(trainualNamespace))
     if (name === doceboNamespace) return doceboSource(env, discardErasedUploadFor(doceboNamespace))
@@ -78,29 +138,55 @@ export async function beamImportDoor(request: Request, original: Bindings): Prom
     if (!env.RER_OWNER_CLAIM_PUBLIC_KEYS || !env.RER_OWNER_CLAIM_ISSUER || !env.RER_OWNER_CLAIM_INSTALLATION_ID) return notFound()
     let publicKeys: Record<string, JsonWebKey>
     try { publicKeys = JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) } catch { return notFound() }
-    return result(createImportDoorHandler({...runtime, source, installationId: importInstallationId,
+    const options: ImportDoorOptions = {...runtime, source, installationId: importInstallationId,
       claim: {issuer: env.RER_OWNER_CLAIM_ISSUER, installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID,
-        appOrigin: env.RER_OWNER_CLAIM_APP_ORIGIN ?? env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys}})(request))
+        appOrigin: env.RER_OWNER_CLAIM_APP_ORIGIN ?? env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys}}
+    if (path === '/api/rer/import/reconcile') return reconcileAccounts('/api/rer/import/',
+      db => enabled({...options, database: db}), db => admit({...options, database: db}, request, 'reconcile'))
+    if (activation) return activate(async () => {
+      if (!await enabled(options)) throw new DoorError('not_found', 404)
+      return admit({...options, database: requestDatabase(options.database)}, request, 'apply')
+    })
+    return result(createImportDoorHandler(options)(request))
   }
   if (request.headers.has('authorization')) return Response.json({error: 'owner_required'}, {status: 401})
   const namespace = request.headers.get('X-Import-Source') ?? ''
   const listed = await source(namespace)
   if (!listed) return Response.json({error: 'unknown_import_source'}, {status: 400})
+  const ownerAuthority = async () => {
+    // Beam's CSRF policy is the exact app Origin. Never trust a caller's
+    // owner id, a delegated bearer credential, or a view-as cookie.
+    if (request.headers.get('Origin') !== env.AUTH_ORIGIN || request.headers.has('authorization')) return null
+    const session = await operatorAuth(env).getSession(request)
+    if (!session || session.operator.role !== 'owner' || session.operator.email.toLowerCase() !== env.OWNER_EMAIL.toLowerCase()) return null
+    if (request.headers.get('cookie')?.split(/;\s*/).some(part => part.startsWith('beam_view=') && part !== 'beam_view=')) return null
+    return ownerPredicate({id: owner.id, sessionId: session.id, email: env.OWNER_EMAIL.toLowerCase()})
+  }
+  const portalAuthority = async (db: D1Database, action: 'apply' | 'reconcile'): Promise<DoorRequest> => {
+    if (namespace !== talentLmsPortalNamespace || listed.format !== 'raw') throw new DoorError('unknown_import_source', 400)
+    if (new URL(request.url).origin !== env.AUTH_ORIGIN || request.headers.get('Origin') !== env.AUTH_ORIGIN) throw new DoorError('origin_required')
+    const principal = await ownerAuthority()
+    if (!principal) throw new DoorError('owner_required', 401)
+    const epoch = await erasures(db, destination)
+    const fence = doorFence(importInstallationId, namespace, destination, epoch)
+    return {options: {...runtime, ...listed, database: db}, via: 'operator', epoch,
+      authority: sql(`(${principal.sql}) AND (${fence.sql})`, ...principal.params ?? [], ...fence.params ?? []),
+      access: {action, namespace, installationId: importInstallationId, email: env.OWNER_EMAIL,
+        maxBytes: portalMaxBytes, maxChunks: 1024, maxRecords: 100_000}}
+  }
+  if (activation) return activate(async () => {
+    const db = requestDatabase(runtime.database)
+    await schemaCurrent(db)
+    return portalAuthority(db, 'apply')
+  })
+  if (namespace === talentLmsPortalNamespace && path === '/api/operator/import/reconcile') {
+    return reconcileAccounts('/api/operator/import/', schemaCurrent, db => portalAuthority(db, 'reconcile'))
+  }
   return result(createImportOperatorHandler({...runtime, ...listed, namespace,
     limits: {...runtime.limits, maxBytes: namespace === trainualNamespace ? 10_000_000
-      : namespace === doceboNamespace ? doceboMaxBytes : runtime.limits.maxBytes},
+      : namespace === doceboNamespace ? doceboMaxBytes : namespace === talentLmsPortalNamespace ? portalMaxBytes : runtime.limits.maxBytes},
     installationId: importInstallationId, appOrigin: env.AUTH_ORIGIN, ownerEmail: env.OWNER_EMAIL,
-    async authorize(incoming) {
-      // Beam's CSRF policy is the exact app Origin. Never trust a caller's
-      // owner id, a delegated bearer credential, or a view-as cookie.
-      if (incoming.headers.get('Origin') !== env.AUTH_ORIGIN || incoming.headers.has('authorization')) return null
-      const session = await operatorAuth(env).getSession(incoming)
-      if (!session || session.operator.role !== 'owner' || session.operator.email.toLowerCase() !== env.OWNER_EMAIL.toLowerCase()) return null
-      const predicate = ownerPredicate({id: owner.id, sessionId: session.id, email: env.OWNER_EMAIL.toLowerCase()})
-      // A viewer may never mutate as the underlying owner.
-      if (incoming.headers.get('cookie')?.split(/;\s*/).some(part => part.startsWith('beam_view=') && part !== 'beam_view=')) return null
-      return predicate
-    },
+    authorize: ownerAuthority,
   })(request))
 }
 

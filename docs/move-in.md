@@ -1,4 +1,24 @@
-Beam imports TalentLMS course content and training history from TalentLMS, Trainual and Docebo. Imported history never satisfies a current assignment.
+Beam can provision learners from a TalentLMS portal workbook and import training history from TalentLMS, Trainual and Docebo. Imported history never satisfies a current assignment.
+
+## TalentLMS portal workbook
+
+In TalentLMS, choose **Account & Settings → Import - Export → Excel**. In Beam, choose **Move in → TalentLMS portal workbook** and upload the original XLSX (up to 10 MB). Review the plan, apply its fingerprint, choose **Provision reviewed learners**, then check native records. [TalentLMS portal export and field reference](https://help.talentlms.com/hc/en-us/articles/9651492281756-How-to-import-export-data-in-TalentLMS)
+
+- A learner with a unique login and valid work email gets a Beam learner account with the exported active or inactive status. Active learners can use ordinary Beam sign-in immediately. Import sends no invitations or messages and creates no invite links. Beam holds active learners with a scheduled deactivation, elevated or unknown roles, incomplete identities, and identities that collide with another workbook row or an existing Beam account. The owner handles those cases in People.
+- Catalog entries carry as TalentLMS inventory, including the source active and catalog values. The source workbook carries descriptions and metadata. Reviewed course revisions, uploaded files and quiz content move separately.
+- The **User to courses** tab carries the reported status, enrollment and completion values, and score. Progress remains historical and appears on the learner's record without creating a current assignment. Recognized completion dates also appear under Imported history. An ambiguous or unreadable completion date stays as reported enrollment evidence with a reason. Use a dated course report for history beyond the portal snapshot. [TalentLMS completion field reference](https://help.talentlms.com/hc/en-us/articles/9651492232988-How-to-import-historical-completion-data-in-TalentLMS)
+- The receipt identifies omitted rows by source ID and worksheet location. It reports duplicates, unresolved relationship endpoints, groups, branches, category definitions, unsupported tabs and hyperlinks whose files were absent. It also names roster fields kept only in the original, including bios, custom fields and TalentLMS email exclusions. The preview flags learners excluded from TalentLMS emails. Beam does not enforce that preference for later notifications. A workbook containing a password or group enrollment key is refused.
+- Reapplying the same bytes reuses the reviewed plan and adds no records. For a newer snapshot, select **Compare with the previous portal export**. Review changed access and directory details in People. Undo reverses eligible import records and keeps provisioned learner accounts, which the owner manages in People.
+
+### Call it from a company agent
+
+Use the Business import door `/api/rer/import/` with the `talentlms-portal` namespace and Business's action-scoped grants for the installation. The owner must have enabled Business imports. The owner-operated screen uses the same plan and writer.
+
+1. POST the original XLSX through `uploads` in chunks of at most 65,536 bytes. Send JSON with `name` ending in `.xlsx`, `bundleSha256`, `totalBytes`, `totalChunks`, zero-based `index`, `chunkSha256`, and the chunk's `base64`. Use the returned `uploadId` on the remaining chunks and check `complete` with `{uploadId}`.
+2. POST `plan` with `{uploadId}`. For a newer export use `{uploadId, catchup: true}`. Review `summary`, `rejected`, `diagnostics` and `differences`. Save the plan ID and exact fingerprint.
+3. After approval, POST `apply` with `{planId, reviewedFingerprint}` and use a fresh signed apply grant for each bounded step until `job.state` is `completed`. The grant binds the reviewed fingerprint, approval ID and approval time.
+4. POST `activate-people` with `{planId, reviewedFingerprint, offset: 0}` and a fresh apply grant for the same reviewed approval. Follow `nextOffset` until it is null. Each batch reports the accounts present and the conflicts held. The activation is Beam's separate workforce action. The import kit stages roster data as inert records.
+5. POST `reconcile` with `{planId}`. Check `ok`, `counts.byKind`, `accounts` and `sourceIds`. The receipt includes per-row explanations and identifies diverged native records. On catch-up, `counts.sourceRecords` counts rows in the new workbook and `retainedFromPrevious` lists earlier rows absent from this file. The preview distinguishes wholly rejected rows from carried rows with field-level notes.
 
 ## Trainual completion history
 
@@ -36,7 +56,7 @@ The original bundle is JSON containing `courseList: {filename, base64}`, `report
 
 **Check native records** compares the imported records with their retained sources. A manager can mark a history row reviewed; undo preserves that later decision. **Undo this import** uses bounded parts too. Import history identifies owner approvals and approvals made through Business separately.
 
-Choose **Update the previous TalentLMS import with this export** to plan a catch-up against the same lineage. Review the differences before applying. Catch-up replaces only unchanged imported records; later native reviews or edits are protected and reported. No import grants sign-in access, publishes a course or sends a message.
+Choose **Update the previous TalentLMS import with this export** to plan a catch-up against the same lineage. Review the differences before applying. Catch-up replaces only unchanged imported records; later native reviews or edits are protected and reported. The course report importer creates historical evidence. It grants no sign-in access, publishes no course and sends no message.
 
 ## Business imports
 

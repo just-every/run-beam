@@ -3,7 +3,7 @@
 import { inflateRawSync } from 'node:zlib'
 import { insist } from '../core'
 
-export type Table = { name: string; rows: string[][] }
+export type Table = { name: string; rows: string[][]; date1904?: boolean; rowNumbers?: number[]; hyperlinks?: { reference: string; target: string }[] }
 
 export function readCsv(bytes: Uint8Array, name = 'csv', { strict = false, keepBlankRows = false } = {}): Table {
   let text: string
@@ -84,11 +84,13 @@ function columnIndex(reference: string): number {
 }
 
 /** Every sheet of a workbook as rows of cell text. Numeric cells keep their stored value. */
-export function readXlsx(bytes: Uint8Array): Table[] {
+export function readXlsx(bytes: Uint8Array, {includeLocations = false} = {}): Table[] {
   const entries = unzip(bytes)
   const text = (name: string) => { const entry = entries.get(name); return entry ? new TextDecoder().decode(entry()) : null }
   const workbook = text('xl/workbook.xml')
   insist(workbook, 'xlsx_no_workbook')
+  const properties = workbook.match(/<workbookPr\b[^>]*>/)?.[0] ?? ''
+  const date1904 = ['true', '1'].includes(attribute(properties, 'date1904') ?? '')
   const relations = new Map([...(text('xl/_rels/workbook.xml.rels') ?? '').matchAll(/<Relationship\b[^>]*>/g)].map(match => [attribute(match[0], 'Id'), attribute(match[0], 'Target')]))
   const shared = [...(text('xl/sharedStrings.xml') ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map(match => texts(match[1]))
   const tables: Table[] = []
@@ -98,10 +100,12 @@ export function readXlsx(bytes: Uint8Array): Table[] {
     const path = target.startsWith('/') ? target.slice(1) : `xl/${target}`
     const xml = text(path)
     insist(xml, 'xlsx_sheet_missing')
-    const rows: string[][] = []
-    for (const row of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+    const rows: string[][] = [], rowNumbers: number[] = []
+    let position = 0, rowCount = 0
+    for (const row of xml.matchAll(/(<row\b[^>]*>)([\s\S]*?)<\/row>/g)) {
+      position = Number(attribute(row[1], 'r')) || position + 1
       const cells: string[] = []
-      for (const cell of row[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      for (const cell of row[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const reference = attribute(cell[0], 'r'), type = attribute(cell[0], 't'), body = cell[2] ?? ''
         const index = reference ? columnIndex(reference) : cells.length
         insist(index < 500, 'xlsx_too_many_columns')
@@ -110,10 +114,25 @@ export function readXlsx(bytes: Uint8Array): Table[] {
         while (cells.length < index) cells.push('')
         cells[index] = value
       }
-      rows.push(cells)
-      insist(rows.length <= 100_000, 'xlsx_too_many_rows')
+      if (cells.some(cell => cell.trim() !== '')) {
+        rows.push(cells)
+        if (includeLocations) rowNumbers.push(position)
+      }
+      insist(++rowCount <= 100_000, 'xlsx_too_many_rows')
     }
-    tables.push({ name: decodeXml(attribute(sheet[0], 'name') ?? ''), rows: rows.filter(cells => cells.some(cell => cell.trim() !== '')) })
+    const table: Table = {name: decodeXml(attribute(sheet[0], 'name') ?? ''), rows}
+    if (date1904) table.date1904 = true
+    if (includeLocations) {
+      const slash = path.lastIndexOf('/')
+      const relationships = text(path.slice(0, slash + 1) + '_rels/' + path.slice(slash + 1) + '.rels') ?? ''
+      const targets = new Map([...relationships.matchAll(/<Relationship\b[^>]*>/g)].map(match => [attribute(match[0], 'Id'), attribute(match[0], 'Target')]))
+      table.rowNumbers = rowNumbers
+      table.hyperlinks = [...xml.matchAll(/<hyperlink\b[^>]*>/g)].map(([tag]) => ({
+        reference: decodeXml(attribute(tag, 'ref') ?? ''),
+        target: decodeXml(targets.get(attribute(tag, 'r:id')) ?? attribute(tag, 'location') ?? ''),
+      }))
+    }
+    tables.push(table)
   }
   return tables
 }

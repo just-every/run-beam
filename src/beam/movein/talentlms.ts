@@ -5,12 +5,17 @@ import { requireRole, type Actor } from '../actor'
 import { all, commit, insist, newId, now, one, stmt } from '../core'
 import type { Input } from '../input'
 import { inScope, requireLearnerScope } from '../scope'
+import { portalCourseKind, portalEnrollmentKind, portalUserKind } from './talentlms-portal'
 
 export async function importedHistory(env: Bindings, actor: Actor) {
   requireRole(actor, 'manager')
   // A manager reads and reviews imported completions of their teams' people (ORG-004).
   return (await all(env, 'SELECT id, kind, payload, revision FROM beam_imported_history ORDER BY kind, id')).map(row => ({ id: row.id, kind: row.kind, revision: row.revision, ...JSON.parse(row.payload) }))
-    .filter(row => row.kind !== 'completion' || (row.member ? inScope(actor, row.member) : actor.owner || row.source !== 'Trainual'))
+    .filter(row => {
+      if (row.kind === portalUserKind || row.kind === portalCourseKind) return actor.owner
+      if (row.kind === portalEnrollmentKind) return inScope(actor, row.member)
+      return row.kind !== 'completion' || (row.member ? inScope(actor, row.member) : actor.owner || row.source !== 'Trainual')
+    })
 }
 
 /** A later decision on imported evidence: a manager records that it was reviewed. Undo keeps such rows. */

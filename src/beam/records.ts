@@ -5,6 +5,7 @@ import { escalationQueue } from './escalations'
 // in-app reminders and the manager, reviewer and assessor queues.
 import type { Bindings } from '../auth.server'
 import { accessState } from './access'
+import { portalEnrollmentKind } from './movein/talentlms-portal'
 import { isManager, requireRole, type Actor } from './actor'
 import { renewalsDue } from './assignments'
 import { BeamError, all, insist, newId, now, one, sha256Hex, stmt, type Row } from './core'
@@ -88,8 +89,12 @@ export async function learnerRecord(env: Bindings, actor: Actor, memberId: strin
   })
   const completions = await all(env, `SELECT c.id, c.course_id AS course, r.title AS courseTitle, r.number AS revisionNumber, c.course_revision_id AS revision, c.assessment_revision_id AS assessmentRevision, c.method, c.evidence_json AS evidence, c.completed_at AS completedAt, c.expires_at AS expiresAt, k.id AS certificate
     FROM beam_completions c JOIN beam_course_revisions r ON r.id = c.course_revision_id LEFT JOIN beam_certificates k ON k.completion_id = c.id WHERE c.learner_id = ? ORDER BY c.completed_at DESC`, memberId)
-  const history = (await all(env, "SELECT id, payload FROM beam_imported_history WHERE kind = 'completion'")).map(row => ({ id: row.id, ...JSON.parse(row.payload) })).filter(row => row.member === memberId)
-  return { member, assignments: shaped, credits: await recordCredits(env, actor, memberId, completions, window.days), completions: completions.map(row => ({ ...row, evidence: JSON.parse(row.evidence) }) as Row), history }
+  const imported = (await all(env, "SELECT id, kind, payload FROM beam_imported_history WHERE kind IN ('completion',?) AND json_extract(payload,'$.member')=? ORDER BY id", portalEnrollmentKind, memberId)).map(row => ({
+    kind: row.kind, entry: {id: row.id, ...JSON.parse(row.payload)},
+  }))
+  const history = imported.filter(row => row.kind === 'completion').map(row => row.entry)
+  const historicalEnrollments = imported.filter(row => row.kind === portalEnrollmentKind).map(row => row.entry)
+  return { member, assignments: shaped, credits: await recordCredits(env, actor, memberId, completions, window.days), completions: completions.map(row => ({ ...row, evidence: JSON.parse(row.evidence) }) as Row), history, historicalEnrollments }
 }
 
 export async function reminders(env: Bindings, actor: Actor) {

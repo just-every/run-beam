@@ -216,7 +216,11 @@ ${card(t(actor, 'Completions'), record.completions.length ? rows(record.completi
 ${historyCredits(actor, record.credits, zone)}
 ${extraTime}
 ${await directoryCard(env, actor, memberId, zone)}
-${record.history.length ? card(t(actor, 'Imported history'), h`<p class="muted">${t(actor, 'Historical evidence from a previous system, not a Beam assessment.')}</p>${rows(record.history.map(row => ({ title: row.sourceCourseName, meta: `${t(actor, 'completed {date} in {source}', { date: day(row.completedOn, actor.locale), source: row.source })}${row.accepted ? ` · ${t(actor, 'reviewed')}` : ''}` })))}`) : ''}`
+${record.history.length ? card(t(actor, 'Imported history'), h`<p class="muted">${t(actor, 'Historical evidence from a previous system, not a Beam assessment.')}</p>${rows(record.history.map(row => ({ title: row.sourceCourseName, meta: `${t(actor, 'completed {date} in {source}', { date: day(row.completedOn, actor.locale), source: row.source })}${row.reportedCompletionDate ? ` · ${row.reportedCompletionDate}${row.score ? ` · Score ${row.score}` : ''}` : ''}${row.accepted ? ` · ${t(actor, 'reviewed')}` : ''}` })))}`) : ''}
+${record.historicalEnrollments.length ? card('TalentLMS enrollment history', rows(record.historicalEnrollments.map(row => ({
+  title: row.sourceCourseName,
+  meta: [row.reportedStatus, row.reportedEnrolledOn && `Enrolled ${row.reportedEnrolledOn}`, row.reportedCompletionDate && `Reported completion ${row.reportedCompletionDate}`, row.score && `Score ${row.score}`].filter(Boolean).join(' · '),
+})))) : ''}`
   return page(record.member.name, actor, body, { url })
 }
 

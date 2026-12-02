@@ -186,11 +186,7 @@ an accreditation or a statement of competence.
 
 ## Moving in
 
-The first move-in kit reads a TalentLMS course list (CSV) and course reports
-(Excel: users overview and timeline). The preview writes nothing; apply is bound
-to the reviewed preview; imported completions stay labelled as TalentLMS
-history; undo keeps anything a manager reviewed after import. See
-[CONTRACT.md](CONTRACT.md) (BEAM-15).
+Move in from TalentLMS with the original portal XLSX. Beam provisions eligible learners with their existing active or inactive access, sends no invitations, and reconciles the course inventory and enrollment history. The course-report importer carries older historical completions from course lists and report workbooks. Both use the reviewed Business import door. [Move in guide](docs/move-in.md)
 
 The owner can also bring in dated completions from a Trainual **By user** content report CSV. See the [Move in guide](docs/move-in.md#trainual-completion-history).
 
