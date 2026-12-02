@@ -41,7 +41,7 @@ export async function serving(root, verb, port, extra = []) {
     if (output.includes('RER_READY')) {
       return {
         output: () => output,
-        open: () => output.match(/RER_OPEN (\S+)/)?.[1],
+        open: () => output.match(/^RER_OPEN (\S+)$/m)?.[1],
         stop,
       }
     }

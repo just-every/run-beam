@@ -6005,7 +6005,7 @@
       "executable": false
     },
     "tests/beam/cli.mjs": {
-      "sha256": "bc9b11f31d68824f14f0d365d23d40f2508337be4458f3cb3dbcffad6f1f9ec0",
+      "sha256": "edfee537c04c6eec4335e731de76ee619c329bafd51645e792d4f8a713f604f0",
       "executable": false
     },
     "tests/beam/cmi5-browser.mjs": {
@@ -6013,7 +6013,7 @@
       "executable": false
     },
     "tests/beam/company-first-run.mjs": {
-      "sha256": "1ed9bff57670f46aeacd5456f7c827fb9451045bfbd2b87ec4795e30543ad333",
+      "sha256": "d832227068fc1b37165b1e590390794ba6e61e6faccc2980cb96b4f2e6e7e153",
       "executable": false
     },
     "tests/beam/dev-personas.mjs": {
@@ -6121,7 +6121,7 @@
       "executable": false
     },
     "tests/beam/journey.mjs": {
-      "sha256": "e3424da2cf6088c689134c88efb4d434d69f87e2786e077440d22445c7ca7501",
+      "sha256": "871ce34621bec063d62a3a5220b7a137155f195f07b1692654b03974b017b184",
       "executable": false
     },
     "tests/beam/legacy-archive-data.mjs": {

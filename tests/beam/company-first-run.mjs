@@ -114,7 +114,7 @@ try {
   try {
     const page = await browser.newPage()
     try {
-      await page.goto(ownerEntry, { waitUntil: 'domcontentloaded' })
+      await page.goto(ownerEntry, { waitUntil: 'commit' })
       await page.waitForURL(origin + '/app/manage')
     } catch {
       assert.fail('The local owner link did not open Manage training')

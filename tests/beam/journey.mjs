@@ -195,7 +195,7 @@ try {
   server = await serving(root, 'dev', port)
   const ownerOpen = server.open()
   assert.ok(ownerOpen && server.output().includes('RER_SIGNED_IN owner@example.test'))
-  const personaOpen = async as => (await command(root, ['dev', '--port', String(port), '--as', as])).match(/RER_OPEN (\S+)/)[1]
+  const personaOpen = async as => (await command(root, ['dev', '--port', String(port), '--as', as])).match(/^RER_OPEN (\S+)$/m)[1]
   browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
   for (const [width, persona, name] of [[1440, 'learner', 'Sam Lee (new staff)'], [390, 'author', 'Ana Ruiz (author)']]) {
     try { await journey(width, ownerOpen, await personaOpen(persona), name) } catch (error) {
