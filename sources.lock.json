@@ -6280,7 +6280,7 @@
       "executable": false
     },
     "tests/beam/regression-agent.mjs": {
-      "sha256": "85832ef5f6c257d89a027b4adbeec6d9abd3da03e31f6df54992a020d8871057",
+      "sha256": "f9e92142c682fa08ed80b7754d6dcd49761895c2bc32a910412bb3eb55f58872",
       "executable": false
     },
     "tests/beam/regression-announcement-sessions.mjs": {

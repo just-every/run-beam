@@ -383,6 +383,8 @@ export async function ltiCheck() {
     await f.lessons(recoveryAssignment)
     const recoveryLaunch = await authorize('learner', await api('learner', 'lti.launch', { assignment: recoveryAssignment, resource: resource.id }))
     const recoveryEndpoint = recoveryLaunch.claims[AGS + 'claim/endpoint'].lineitem.replace(h.origin + '/api/beam/lti/', '') + '/scores'
+    // The archive round trip can outlast the earlier score grant.
+    token = await grant(rotatedKeys)
     // Fault at the completion checkpoint: the verified result transaction has already committed.
     await h.db.prepare("CREATE TRIGGER synthetic_beam_interrupt BEFORE INSERT ON beam_completions BEGIN SELECT RAISE(ABORT,'synthetic-beam-1'); END").run()
     await protocol(recoveryEndpoint, { body: score({ userId: recoveryLaunch.claims.sub }), token: token.access_token, status: 500 })
