@@ -348,7 +348,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1cb02ecb597933412d437d57341aac9379c8f4c609f78bfd529c91f9658778af",
+      "sha256": "7114406ff116f67d21514b29e132c9c616acbd55b350cb971772c58bdaba1a3c",
       "executable": false
     },
     "agent-surface.json": {
@@ -376,7 +376,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "29e9d58730d07fd376d3dc46f4d02b38165d7b5e60dd4dda03a96ec8eba5d947",
+      "sha256": "671d3599be87ebfab5eefe3450c4abcc74db83ad4f6afb4e8249a7409d500988",
       "executable": false
     },
     "DEMO.md": {
@@ -436,7 +436,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "7a4659d1185f4fecde7448f6d0eb7ff88fdf0e5040001485341e4fe046a1ef3c",
+      "sha256": "be3dacdd601292f269154996207e7851829dca541a31ef48683a592c3c0e1e92",
       "executable": false
     },
     "docs/people.md": {
@@ -452,7 +452,7 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "1646e6c7f7414a5affaf9f4b9072aa13d29c0da790a0e92826d897d7c627e3ca",
+      "sha256": "1cfff849b3e4574f3c472cf8a141cadd7840e739fb2551501987d389a6c53491",
       "executable": false
     },
     "docs/webhooks.md": {
@@ -1348,7 +1348,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "597f193f7c5d80d7166235d7ede5456af8b3ab8723d97d9d6ada6cbdae07d7d5",
+      "sha256": "c72f07b4f101397ced8b928c2f09b16abc793e26c551016189a17d97d20ed24d",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -2596,7 +2596,7 @@
       "executable": false
     },
     "src/beam/erasure-custody.ts": {
-      "sha256": "bd874f99becb5f55e406454e84d76f07d01ebae9cd4a375a2545cb246b2fb77f",
+      "sha256": "4e65aa33f7aeb7a7a1a8f9a94dd2e070f404e5f70c5bf2df86907c865f619695",
       "executable": false
     },
     "src/beam/erasure-fence.ts": {
@@ -2672,7 +2672,7 @@
       "executable": false
     },
     "src/beam/http.ts": {
-      "sha256": "93c1e4e5e454db79e7d21a9bc1ffcbff7b37e9e83470cc49a7bdcd28bf0d6588",
+      "sha256": "9b19a10337cf4c8b1123d45ebbd527f14f1e3d4134cbfabd1f959a722e0bbc5d",
       "executable": false
     },
     "src/beam/ics.ts": {
@@ -2812,7 +2812,7 @@
       "executable": false
     },
     "src/beam/movein/client.ts": {
-      "sha256": "e6d1c1124b1c82a58f9c8164b5fa96266043a1e3516aa4ece63c8e6dcdec5264",
+      "sha256": "2d806dbfacd633ac293e21ac9666f43ac634966da1905ffb45e1c334748f9486",
       "executable": false
     },
     "src/beam/movein/course.ts": {
@@ -2824,7 +2824,7 @@
       "executable": false
     },
     "src/beam/movein/door.ts": {
-      "sha256": "0ba0a9ed2f0e54e7431833951a293748b57e14ec2fec400c319182af43396ff5",
+      "sha256": "529bb64c7bcfc3993e402fb3eda41fff405ad7d6fe5da17e5b59fcbfecf6f20f",
       "executable": false
     },
     "src/beam/movein/identity.ts": {
@@ -2833,6 +2833,10 @@
     },
     "src/beam/movein/legacy.ts": {
       "sha256": "9531c6acdc03254f5684ec674a872657c016a916fe61da5a851960ecaf64e390",
+      "executable": false
+    },
+    "src/beam/movein/portal-access.ts": {
+      "sha256": "dbe58b52bfba4b819b9a18b95c7531e6fc6636d728369b2a171eef9acf7a9dfe",
       "executable": false
     },
     "src/beam/movein/provision.ts": {
@@ -2844,11 +2848,15 @@
       "executable": false
     },
     "src/beam/movein/tables.ts": {
-      "sha256": "b9721acc0e1eb53b010227eeb1ba4427efe8f4efd561abc6c71817dec021d37f",
+      "sha256": "0e8fe008a992725d6165650748a0fcb31738a386f44f3da72943facefdfca103",
+      "executable": false
+    },
+    "src/beam/movein/talentlms-portal.ts": {
+      "sha256": "93181a3c66db78e2f277ca9e94eac43a61e44404edd32bf2b5757c58920de187",
       "executable": false
     },
     "src/beam/movein/talentlms.ts": {
-      "sha256": "941f0cdecb368528dc12152a48ee99863808a0897059e3ef157914feeba0f75a",
+      "sha256": "f18d6e4e61a0a3bc228e95522533e253c256bf9a3ae9e4cadee23f091ea952ea",
       "executable": false
     },
     "src/beam/movein/target.ts": {
@@ -3056,7 +3064,7 @@
       "executable": false
     },
     "src/beam/records.ts": {
-      "sha256": "2f6a8089e1637007cc7e4175b6cbafa57663a8f946c40bc58dd8e4d0a568e78c",
+      "sha256": "2ad7cd7f11a6c394864a370d7b6b8e6a359029edd4336cb0eff3a56c9da9ebda",
       "executable": false
     },
     "src/beam/recovery.ts": {
@@ -3408,7 +3416,7 @@
       "executable": false
     },
     "src/beam/ui/learner.ts": {
-      "sha256": "467dcfec2d623f54804c1c82260e89917f6e8167ba664af9d954fc4175320211",
+      "sha256": "111b31081ed6b18af068bb2090c94dd5f11c9508ea491de765b97d97348cd91a",
       "executable": false
     },
     "src/beam/ui/learning-connectivity.ts": {
@@ -3456,7 +3464,7 @@
       "executable": false
     },
     "src/beam/ui/movein.ts": {
-      "sha256": "c76d77ac6741f7b1a90ba0ad54bf15aad6a63ca2fd4a65f00e442cfad267bd59",
+      "sha256": "1b1227523bb787a3de050b7a9a45c5d1b9c5dbfe48d8ad20b6569bf8c40dc6ec",
       "executable": false
     },
     "src/beam/ui/notifications.ts": {
@@ -6075,12 +6083,20 @@
       "sha256": "44f4762ee23146dcd8820800ebd6185d2ee4e8490ab303cdd31613c6dc58e9f7",
       "executable": false
     },
+    "tests/beam/fixtures/talentlms/northwind-portal.xlsx": {
+      "sha256": "a7d5c2c54432e97844086bba3f740b122433e234f00e0e92a17fabcf1e380e90",
+      "executable": false
+    },
+    "tests/beam/fixtures/talentlms/README.md": {
+      "sha256": "c747df570826c1f268634a3c9f7af18f2e009eea81f87d7beb591c8e844e69d7",
+      "executable": false
+    },
     "tests/beam/fixtures/trainual-content-by-user.csv": {
       "sha256": "5c15199d6dbda8b113630376178dd075c7b0ffbc3bf56ae5216e830cbab121d4",
       "executable": false
     },
     "tests/beam/flows.mjs": {
-      "sha256": "e7f8bef4ae9865734b4204bb6e859c7aac15375dba3f5593a04eede199586e01",
+      "sha256": "915930800fd1eba10fc4a2e3341805da16a7b8855d30672f08cf68f1a030d567",
       "executable": false
     },
     "tests/beam/form-result.mjs": {
@@ -6565,6 +6581,10 @@
     },
     "tests/beam/source-pdf-fixtures.mjs": {
       "sha256": "89eaae7ae47ccd1b129deeff745ffe3a4ebcb75bc8735d1869c5c84503d92597",
+      "executable": false
+    },
+    "tests/beam/talentlms-portal-import.mjs": {
+      "sha256": "34358a0f94f1ab84bc7d11a91c8c012d1be676e60fd0d848845bb612914e330b",
       "executable": false
     },
     "tests/beam/trainual-import.mjs": {

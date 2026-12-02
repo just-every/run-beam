@@ -21,7 +21,7 @@
     {
       "title": "Your data",
       "pages": [
-        { "slug": "move-in", "title": "Move in from TalentLMS", "file": "move-in.md", "summary": "Bring your TalentLMS course list and course reports across as labeled history, with a preview and undo." },
+        { "slug": "move-in", "title": "Move in from TalentLMS", "file": "move-in.md", "summary": "Bring eligible TalentLMS learners, course inventory and labeled training history into Beam with a reviewed import." },
         { "slug": "backup", "title": "Backup and restore", "file": "backup.md", "summary": "Schedule encrypted backups, restore an installation into a fresh copy, and let your staff back in." }
       ]
     }

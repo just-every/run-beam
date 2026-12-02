@@ -5,7 +5,7 @@ import type { Bindings } from '../../auth.server'
 import { BeamError, insist, one } from '../core'
 import { beamImportDoor, importInstallationId } from './door'
 
-type ImportForm = {uploadId: string; catchup?: boolean} | {planId: string; reviewedFingerprint?: string}
+type ImportForm = {uploadId: string; catchup?: boolean} | {planId: string; reviewedFingerprint?: string; offset?: number}
 
 export async function operatorCall(env: Bindings, request: Request, action: string, body: ImportForm): Promise<any> {
   const retained = 'uploadId' in body
