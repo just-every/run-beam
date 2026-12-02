@@ -33,7 +33,11 @@ export const CATEGORIES: Record<string, { label: string; prefixes: string[] }> =
 }
 
 /** Actions Beam takes by rule rather than by a person's decision; the actor is whoever's request ran the rule. */
-const AUTOMATIC: Record<string, string> = { 'quiz.expire': 'Timed quiz scored when its time limit passed (LEARN-018): only answers saved before the limit count' }
+const AUTOMATIC: Record<string, string> = {
+  'quiz.expire': 'Timed quiz scored when its time limit passed (LEARN-018): only answers saved before the limit count',
+  'business.first_run': 'Initial settings from company setup answers',
+  'course.first_run': 'Unpublished onboarding draft from company setup answers',
+}
 
 export interface AuditFilters { q: string; category: string; actor: string; from: string; to: string }
 
@@ -115,7 +119,7 @@ export async function correctAudit(env: Bindings, actor: Actor, input: Input) {
 type Event = Awaited<ReturnType<typeof auditLog>>['events'][number]
 const COLUMNS: [string, (event: Event) => unknown][] = [
   ['Event', event => event.id], ['At (UTC)', event => new Date(event.at).toISOString()], ['Actor', event => event.actorName], ['Actor id', event => event.actor],
-  ['Route', event => event.via?.kind === 'application_credential' ? `application credential ${event.via.credential} issued by ${event.via.delegatedBy}` : event.via ? `agent preparation credential delegated by ${event.via.delegatedBy}` : 'signed-in session'], ['Action', event => event.action], ['Subject person', event => event.subjectName ?? ''],
+  ['Route', event => event.via?.kind === 'application_credential' ? `application credential ${event.via.credential} issued by ${event.via.delegatedBy}` : event.via ? `agent preparation credential delegated by ${event.via.delegatedBy}` : event.actor === 'installer' ? 'company setup' : 'signed-in session'], ['Action', event => event.action], ['Subject person', event => event.subjectName ?? ''],
   ['Automatic rule', event => event.automatic ?? ''], ['Subject', event => event.subject], ['Inputs', event => JSON.stringify(event.detail)],
   ['Corrections', event => event.corrections.map(correction => `${new Date(correction.at).toISOString()} ${correction.by}: ${correction.explanation}`).join(' | ')],
 ]

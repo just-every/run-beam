@@ -6,6 +6,7 @@ import { permits } from '../scope'
 import { complianceFilters, complianceView, type ComplianceFilters, type ComplianceView, type Queue, type Standing } from '../compliance'
 import { listCourses } from '../courses'
 import { all, insist } from '../core'
+import { ONBOARDING_COURSE } from '../first-run'
 import { people } from '../people'
 import { calendarDays, formatClock, formatDate, formatWeekday, localDate } from '../time'
 import { agentName, area, card, cellLabel, checks, count, field, fileField, form, h, hidden, page, raw, select, type Html } from './html'
@@ -47,7 +48,9 @@ export async function managePage(env: Bindings, actor: Actor, request: Request, 
   const head = h`<div class="page-head"><h1>Manage training</h1>${view.teams.length ? h`<ul class="chips" aria-label="Teams">${view.teams.map(team => h`<li><a href="${link({ team: team.id === filters.team ? '' : team.id })}"${team.id === filters.team ? raw(' aria-current="true"') : ''}>${team.name}<b>${count(team.people)}</b></a></li>`)}</ul>` : ''}</div>`
   const cards = h`<ul class="counts" aria-label="Training records by status">${CARDS.map(item => h`<li><a class="count-card tone-${item.tone}" href="${link({ status: item.status })}"${item.status === filters.status ? raw(' aria-current="true"') : ''}><strong>${count(view.counts[item.status])}</strong><span>${label(item, view.window.days)}</span><i class="disc">${raw(icon(item.icon, { size: 22 }))}</i></a></li>`)}</ul>`
   const courseList = courses.filter(course => course.publishedRevision).map(course => ({ id: course.id, title: course.title }))
-  const body = h`<div class="manage">${head}${cards}${agentStrip(view, zone)}${queue(view, link, zone, courseList)}${decision(view, link, zone)}
+  const onboarding = actor.owner && courses.find(course => course.id === ONBOARDING_COURSE && !course.publishedRevision && !course.retiredAt && !course.archivedAt)
+  const starter = onboarding ? card('Onboarding draft', h`<p><a href="/app/courses/${onboarding.id}">${onboarding.title}</a></p><p>Review the company details and add your procedures. Publish the reviewed revision before assigning it to staff.</p>`) : ''
+  const body = h`<div class="manage">${head}${starter}${cards}${agentStrip(view, zone)}${queue(view, link, zone, courseList)}${decision(view, link, zone)}
 ${coverage(view)}${manageExceptions(view, zone)}
 <div class="manage-forms">${assignCard(courses, list, zone)}${offlineCard(courses, list, attestedRevisions, zone)}</div></div>`
   return page('Manage', actor, body, { current: '/app/manage', url, tools, wide: true })

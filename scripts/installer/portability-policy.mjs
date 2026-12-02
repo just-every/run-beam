@@ -19,8 +19,10 @@ const endedSession = row => {
 
 export default {
   product: 'learning/beam',
+  // The first-run stamp belongs to this database. The resulting settings,
+  // course and audit events travel as normal Beam records.
   excludeTables: ['beam_entra_mutation_fences','beam_tutor_questions', 'beam_lti_tokens', 'beam_frontline_credentials', 'beam_frontline_policy', 'beam_shared_tablets',
-    'beam_saml_links', 'beam_saml_requests', 'beam_saml_replays', 'beam_saml_sessions'],
+    'beam_saml_links', 'beam_saml_requests', 'beam_saml_replays', 'beam_saml_sessions', 'rer_first_run'],
   importSafety: { beam_saml_connection: { enabled: [0] } },
   importRow(table, row) {
     if (table === 'beam_saml_connection') return { ...row, enabled: 0 }

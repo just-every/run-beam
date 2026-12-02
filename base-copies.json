@@ -1388,7 +1388,16 @@
       },
       "originFiles": [
         "foundation/runtime/lobby.ts"
-      ]
+      ],
+      "adapted": {
+        "src/base/lobby.ts": "8b925fa5ffaa577df9f2e4ebab6ede8af5155baa"
+      },
+      "acknowledged": {
+        "src/base/lobby.ts": {
+          "sha256": "44e2a730f10d5a9c70101b12622c97ee7d9e98aea5682eacc972052fa75f97b9",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/base/page-style.ts",

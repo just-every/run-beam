@@ -71,9 +71,11 @@ setup finish cleanly in those containers. For a failure before the owner claim,
 resolve the reported step and rerun setup.
 
 The first launch may apply migrations and download Chromium to verify owner
-entry. Wait for `RER_READY`. Open the printed `RER_OPEN` URL on this computer,
-finish first-run setup, and save the business name and time zone. Keep that URL
-out of shared logs. Use dev personas to try the other roles.
+entry. Wait for `RER_READY` and open the printed `RER_OPEN` URL on this computer.
+With company answers, the claimed owner opens **Manage training** with the
+onboarding draft. With manual setup, finish the owner confirmation and save
+the business name and time zone. Keep the owner URL out of shared logs.
+Use dev personas to try the other roles.
 
 ```sh
 rer dev --as learner    # Sam Lee, new staff
@@ -114,14 +116,39 @@ and pnpm 10.12.4, selected automatically. `RUN-LOCALLY.md` and
 
 ## Adapt Beam to your business
 
+Give the company's agent a private answers file inside the checkout and run
+`rer setup --answers exports/answers.json --non-interactive`. Put the verified
+owner mailbox in `OWNER_EMAIL` and the organization details in `company`:
+
+```json
+{
+  "OWNER_EMAIL": "learning@sample-workshop.example",
+  "company": {
+    "name": "Sample Workshop",
+    "timeZone": "America/Denver",
+    "about": "We repair and service commuter bicycles.",
+    "offers": [{ "name": "Flat repair", "description": "We patch and replace inner tubes." }]
+  }
+}
+```
+
+After the native owner claim, a fresh installation saves the employer name and
+due-date zone and adds a private onboarding draft. The company-branded lobby
+directs staff to sign in. The owner sees the draft in **Manage training**,
+checks the company facts, adds the company's actual procedures, submits the
+revision for human review and assigns it after publication. Staff see the
+assigned revision in **My learning**. Company setup leaves existing settings
+and courses intact. It does not create staff accounts or publish learning.
+Rer also saves the shared locale, currency and contact metadata in branding.
+
 - **Installation name and colour.** Supply `APP_NAME` and `PRIMARY_COLOR`
   (six-digit hex) in the private setup answers. Setup writes `src/branding.json`
   before building the app. Use a separate checkout to try a customer brand and
   keep the seed's default branding in the shared branch. If you keep the new
   brand in your own edition, run `node scripts/edition-authoring/cli.mjs lock`
   before verifying that edition.
-- **Workplace identity and wording.** Confirm the owner at `/setup` and enter
-  the business name and time zone. Under **Settings → Employee portal theme**,
+- **Workplace identity and wording.** Edit the employer name and time zone
+  in **Settings**. Under **Settings → Employee portal theme**,
   set accessible colours, sign-in wording and the mail sender display name.
 - **Course categories.** Set **Folder** on a new course. **Courses** lists and
   filters it, the learner catalog calls it **Subject**, and **Settings → Data

@@ -11,11 +11,14 @@ rer dev
 
 Use `rer run SCRIPT` when `pnpm` is unavailable on PATH.
 
-For a company adaptation, start with the [Brightpath Physio example](examples/brightpath-physio/README.md).
-Keep company answers and sample data in the example. `rer-setup.json` declares
-`APP_NAME` and `PRIMARY_COLOR`; setup writes local application branding. The owner
-sets the business name, time zone, employee theme and deferral policy through
-`business.configure`, `theme.save` and `exception.policy`. Use `person.field`
+For company setup, use the private answers format in
+[Adapt Beam to your business](README.md#adapt-beam-to-your-business).
+`src/first-run.json` declares the overview and offerings used in the
+onboarding draft. After the native owner claim, a fresh installation opens
+Manage training with the draft and uses the company name and time zone.
+Human review and assignment are the ordinary course and staff actions.
+The owner can edit settings through `business.configure`, `theme.save`
+and `exception.policy`. Use `person.field`
 and a roster preview/apply to populate a new directory field at creation.
 `GET /api/beam/people?q=VALUE` searches visible fields, `/api/beam/directory/:id`
 reads one record, and the owner can download `/app/people.xlsx?q=VALUE`.
@@ -48,6 +51,8 @@ surfaces against a fresh build, run `rer build`, then use
 clone: `BEAM_TEST_CHECKOUT=1 pnpm run test:journey` (it runs setup, dev, build,
 preview, export and import itself). Use `BEAM_TEST_CHECKOUT=1 pnpm run test:restore`
 in a fresh clone for the focused scheduled-backup and recovery journey.
+Run `BEAM_TEST_CHECKOUT=1 pnpm run test:first-run` in a fresh clone to check
+company setup, replay and the first reviewed staff assignment.
 Reset is destructive local cleanup; import
 needs an empty destination. Read `README.md` for the product and
 `SEED-COMMAND-CONTRACT.md` for the full command contract.
@@ -100,8 +105,8 @@ Rules that hold everywhere:
 - `src/modules/` — Base operator-auth, mail, dependencies, owner-claim, demo,
   import-kit and d1-transport; `src/base/` and `scripts/edition-authoring/` — the Base runtime
   pieces (Lobby, setup state, static assets, hydration) and authoring tool.
-  They are byte copies of Base recorded in `base-copies.json`, all at the
-  commit of the pinned rer release (applied migrations stay out of refreshable source copies:
+  They are Base copies and Beam adaptations recorded in `base-copies.json`
+  (applied migrations stay out of refreshable source copies:
   an applied migration is never rewritten by a refresh); check with
   `node scripts/edition-authoring/cli.mjs verify-base` and move to a newer Base
   with `refresh-base`. For an intentional Beam edit to a recorded copy such as

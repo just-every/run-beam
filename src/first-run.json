@@ -1,0 +1,7 @@
+{
+  "opens": "the staff training sign-in at / and the owner's onboarding draft from Manage training",
+  "takes": {
+    "about": { "label": "company overview for the onboarding draft" },
+    "offers": { "label": "company offerings for the onboarding draft" }
+  }
+}
