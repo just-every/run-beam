@@ -42,7 +42,9 @@ export async function configureFrontline(env: Bindings, actor: Actor, input: Inp
 async function target(env: Bindings, actor: Actor, member: string) {
   insist(!actor.agent, 'human_required', 403)
   const row = await one<{ id: string; operator_id: string | null; employee_id: string; name: string; email: string | null; username: string | null; recovery: number; role: string | null; employment: string }>(env,
-    `SELECT m.*,o.role,${recovery} AS recovery FROM beam_members m LEFT JOIN oa_operators o ON o.id=m.operator_id WHERE m.id=? AND m.erased_at IS NULL AND m.erasure_pending=0`, now(), member)
+    `SELECT m.id,o.id AS operator_id,m.employee_id,m.name,m.email,m.username,o.role,m.employment,${recovery} AS recovery
+     FROM beam_members m LEFT JOIN oa_operators o ON o.id=m.operator_id
+     WHERE m.id=? AND m.erased_at IS NULL AND m.erasure_pending=0`, now(), member)
   insist(row, 'person_not_found', 404)
   insist(actor.owner || !!await one(env, 'SELECT 1 FROM beam_team_members WHERE member_id=? AND team_id IN (SELECT value FROM json_each(?))', member, JSON.stringify(actor.managedTeams)), 'outside_your_team', 403)
   insist(row.role !== 'owner' && row.role !== 'admin' && !row.recovery, 'workplace_recovery_required', 403)
@@ -65,7 +67,8 @@ export async function issueFrontline(env: Bindings, actor: Actor, input: Input) 
   // Preparation time belongs to the initial-secret lifetime.
   const expiresAt = now() + (policy?.initial_days ?? 7) * 86400000
   const secret = random(), salt = random(), hash = await digest(secret, salt)
-  const operator = person.operator_id || newId()
+  // Archives can retain a member's link while omitting the linked sign-in account.
+  const operator = person.operator_id ?? newId()
   const statements = []
   if (!person.operator_id) {
     insist(!person.email, 'invite_workplace_account_first', 409)

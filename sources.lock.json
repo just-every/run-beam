@@ -404,7 +404,7 @@
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "f1078f51ffeed0bf96867e3de854a6ce21054c8d40fe87adc3ee279689af92b0",
+      "sha256": "65a73550aa7a36e91e5ae0b4a38dfc2ff422c5dcf9f668a7868c0bf9f2bc0798",
       "executable": false
     },
     "docs/courses.md": {
@@ -2664,7 +2664,7 @@
       "executable": false
     },
     "src/beam/frontline-auth.ts": {
-      "sha256": "f10157054ea54ff9961059d35258945421ab9962f85e7773fd6d7599b40dbb9f",
+      "sha256": "7316ce5bec0afcc4896e271a7945a89240c5c20e847403c89c3fff52be8afdfb",
       "executable": false
     },
     "src/beam/history.ts": {
@@ -6272,7 +6272,7 @@
       "executable": false
     },
     "tests/beam/regression-archive.mjs": {
-      "sha256": "31b32e8ec8d05ad1460b008c640db2ba66ea3df548aa19560c5a89ad690319b4",
+      "sha256": "90b1c895fc164e20ebee248702caed7dbd66351c10a345f1f717b5aee0c1481f",
       "executable": false
     },
     "tests/beam/regression-attendance.mjs": {

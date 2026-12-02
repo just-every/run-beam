@@ -91,7 +91,13 @@ The import checks the archive and restores it all at once, or not at all; it ref
 
 ## Let your staff back in
 
-Because archives carry no sign-in accounts, every restored staff member shows **Needs an invitation** on **People**. Press **Restore access** for each person: Beam sends them an ordinary invitation, and when they sign in their assignments, completions and certificates are all there.
+Archives omit sign-in accounts. For staff with a work email, choose **Restore
+access** on **People** to send a fresh invitation. For staff who use frontline
+sign-in without email, the owner enables the needed method again using
+`frontline.policy` and issues each person a fresh setup secret using
+`frontline.issue` on their existing People record. For a shared tablet, register
+the tablet again. After signing in, staff can open their original assignments,
+completions and certificates.
 
 ## Start over
 

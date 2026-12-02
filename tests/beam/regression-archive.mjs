@@ -66,6 +66,16 @@ export async function archiveCheck(f) {
   const app = await api('owner', 'app.issue', { name: 'Payroll report sync', audience: 'reports.read', expiresInDays: 30 })
   const bearer = (worker, token) => worker.fetch('/api/beam/v1/report', { headers: { authorization: `Bearer ${token}` } })
   assert.equal((await bearer(h, app.token)).status, 200)
+  const { created: [emailLessMember] } = await api('owner', 'people.import', {
+    file: file('roster.csv', 'Employee ID,Name\nbeam-archive-frontline,Receiving learner\n', 'text/csv'),
+  })
+  assert.ok(emailLessMember)
+  const username = 'beam-archive-frontline'
+  const archivedLogin = await api('owner', 'frontline.issue', { member: emailLessMember, username })
+  const frontlineCourse = await course('Frontline archive course')
+  const { created: [frontlineAssignment] } = await api('owner', 'assignment.create', {
+    course: frontlineCourse.id, learners: [emailLessMember], dueDate: '2030-10-01',
+  })
   const c = await course('Archive certificate course')
   const folder = 'Workshop induction'
   await api('owner', 'course.catalog', { course: c.id, folder })
@@ -173,6 +183,18 @@ export async function archiveCheck(f) {
         assert.equal((await t.db.prepare('SELECT count(*) AS count FROM beam_saml_links').first()).count, 0)
         assert.equal((await t.raw('/auth/frontline', { body: { username: frontline.username, secret: frontline.initialSecret, newPassword: 'synthetic-beam-2-password' } })).status, 403, 'restored installs require explicit fresh authentication provisioning')
         assert.equal((await t.raw('/auth/tablet/pair', { form: new URLSearchParams({ code: pendingTablet.code }) })).status, 403, 'pending pairing cannot be completed on a restored installation')
+        await t.api('frontline.policy', owner, { enabled: true })
+        const frontlineLogin = secret => t.raw('/auth/frontline', {
+          body: { username, secret, newPassword: 'synthetic-frontline-restored-password' },
+        })
+        assert.equal((await frontlineLogin(archivedLogin.initialSecret)).status, 401, 'old credentials stay excluded after enabling the method')
+        const replacement = await t.api('frontline.issue', owner, { member: emailLessMember, username })
+        assert.equal((await frontlineLogin(archivedLogin.initialSecret)).status, 401, 'a fresh issue does not revive the old credential')
+        const signedIn = await frontlineLogin(replacement.initialSecret)
+        assert.equal(signedIn.status, 200, 'the owner can reprovision the original email-less learner')
+        const learner = signedIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
+        assert.equal((await t.api('me', learner)).id, emailLessMember)
+        assert.ok((await t.api('records/me', learner)).assignments.some(record => record.id === frontlineAssignment), 'the new sign-in reaches the original assignment')
         await t.api(`tutor/${tutor.id}`,owner,undefined,404)
         assert.equal((await t.raw(`/app/tutor/${tutor.id}/citation?passage=${tutor.citation}`,{cookie:owner})).status,404,'Restored answered caches cannot disclose citations')
         const restoredData=await (await t.raw('/app/data-export.json',{cookie:owner})).json()
