@@ -140,6 +140,11 @@ revision for human review and assigns it after publication. Staff see the
 assigned revision in **My learning**. Company setup leaves existing settings
 and courses intact. It does not create staff accounts or publish learning.
 Rer also saves the shared locale, currency and contact metadata in branding.
+If the employer's name exceeds the 80-character sign-in limit, set a shorter
+`APP_NAME` alongside the full `company.name`. Use a named IANA time zone for
+`company.timeZone`. The overview and offering descriptions must fit Beam's
+50,000-character lesson limit. Setup reports how to correct answers that
+exceed either limit.
 
 - **Installation name and colour.** Supply `APP_NAME` and `PRIMARY_COLOR`
   (six-digit hex) in the private setup answers. Setup writes `src/branding.json`

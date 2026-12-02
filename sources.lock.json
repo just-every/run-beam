@@ -349,7 +349,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "7660b57a9572d9bdf6a1118b0c06f33dc069750fb850c9f3d7191afa4356836b",
+      "sha256": "fdc98e05517efa873892c7a2b2f8199ba2afc0daf4bcb531a8beade1e07ae1b6",
       "executable": false
     },
     "agent-surface.json": {
@@ -377,7 +377,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "c170db4f7c67326cbe7f45a13675d4e842feaa3b94102a14d61e2e32add26e4c",
+      "sha256": "54767ce5287564cb05614c39fa2379d409c441c7cc94e801e823a81057013c77",
       "executable": false
     },
     "DEMO.md": {
@@ -1349,7 +1349,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "b44e3b9e470a9e6813f3d45d1d5532fcab88e1d025fc24739b8fada6a66b74d3",
+      "sha256": "0941f3c444c68631c62f94701f6bd7a3b32c1fe899de8cf2a0358fa58c596b97",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -2125,7 +2125,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "155121c01c5ddcefd055ed4435c33c68b242774f8025d84742862d30d49b84a5",
+      "sha256": "1a1affc0518e938dfc3722b1c5ec453175abd9de29a8da892f2707c4de5f1535",
       "executable": false
     },
     "scripts/installer/portability-policy.mjs": {
@@ -2664,8 +2664,16 @@
       "sha256": "f5a6f618487b0c60994b26f81ba643e32ead506ee8d54e65c3d4903d57cb8a93",
       "executable": false
     },
+    "src/beam/first-run-content.d.mts": {
+      "sha256": "ca7abaf2963211e6daa8a7859eb554a13aff186a0c59ead11c68b15330728035",
+      "executable": false
+    },
+    "src/beam/first-run-content.mjs": {
+      "sha256": "5b13506005ea00465bb24b15e72b2c04ee5bd10f5c2ebe61aa9a12c073ae9f12",
+      "executable": false
+    },
     "src/beam/first-run.ts": {
-      "sha256": "66fab8fb0ae8b7c7aaa3fe1e94a736d7f7d24f11088db9ef580018d356ac5e34",
+      "sha256": "5d18202b5a6cff0155ff789fd74bac16a4b83993ea56028069df263b4ed35bd9",
       "executable": false
     },
     "src/beam/frontline-auth.ts": {
@@ -6005,7 +6013,7 @@
       "executable": false
     },
     "tests/beam/company-first-run.mjs": {
-      "sha256": "a89d55b442053df6137425b38f9744547f3e2622d98937a20f06b83c09af0a4b",
+      "sha256": "6ece3c94812189ba34a65961214a9e8aa2251ae1aed4e9e0db740faf35e07b34",
       "executable": false
     },
     "tests/beam/dev-personas.mjs": {

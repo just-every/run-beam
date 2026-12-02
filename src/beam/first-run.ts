@@ -3,6 +3,7 @@ import type { Bindings } from '../auth.server'
 import { ensureMember, ROLES } from './actor'
 import { insist, now, one, stmt } from './core'
 import { emptyDraft } from './courses'
+import { ONBOARDING_BODY_LIMIT, onboardingLesson } from './first-run-content.mjs'
 import { validTimezone } from './time'
 
 export const ONBOARDING_COURSE = 'first-run-onboarding'
@@ -22,19 +23,10 @@ export async function applyFirstRun(env: Bindings, content: FirstRunContent) {
   const name = companyText(content.name, 120)
   const timezone = companyText(content.timeZone, 64)
   insist(name && validTimezone(timezone), 'invalid_first_run_company')
-  const about = companyText(content.about, 500)
-  const offers = (Array.isArray(content.offers) ? content.offers : []).slice(0, 50).flatMap(offer => {
-    const title = companyText(offer?.name, 160)
-    if (!title) return []
-    const description = companyText(offer.description, 500)
-    return [description ? `${title}: ${description}` : title]
-  })
+  const { body, inputFields } = onboardingLesson(name, content)
+  insist(body.length <= ONBOARDING_BODY_LIMIT, 'first_run_lesson_too_long')
   const draft = emptyDraft(`Getting started at ${name}`, `An introduction to ${name} for new staff.`)
-  draft.lessons.push({
-    id: 'welcome', title: 'Welcome and what we do', sources: [],
-    body: [`Welcome to ${name}.`, about, offers.length ? `What we offer:\n${offers.join('\n')}` : '',
-      'Ask your manager which procedures you should learn first and where to find their current instructions.'].filter(Boolean).join('\n\n'),
-  })
+  draft.lessons.push({ id: 'welcome', title: 'Welcome and what we do', sources: [], body })
 
   const member = await one<{ id: string }>(env, 'SELECT id FROM beam_members WHERE operator_id=?', owner.id)
     ?? await ensureMember(env, owner.email.toLowerCase(), owner.name, [...ROLES])
@@ -49,7 +41,7 @@ export async function applyFirstRun(env: Bindings, content: FirstRunContent) {
       SELECT ?, ?, ?, ?, ?, ?, 1 WHERE changes()=1`, ONBOARDING_COURSE, draft.title, member.id, member.id, at, JSON.stringify(draft)),
     stmt(env, `INSERT INTO beam_audit (at, actor, action, subject, detail)
       SELECT ?, 'installer', 'course.first_run', ?, ? WHERE changes()=1`,
-    at, ONBOARDING_COURSE, JSON.stringify({ title: draft.title, reviewer: member.id, inputFields: ['name', ...(about ? ['about'] : []), ...(offers.length ? ['offers'] : [])] })),
+    at, ONBOARDING_COURSE, JSON.stringify({ title: draft.title, reviewer: member.id, inputFields })),
     // The configured owner has already claimed the installation through native auth.
     stmt(env, `INSERT INTO oa_first_run (singleton, completed_by, completed_at)
       SELECT 1, ?, ? WHERE changes()=1 ON CONFLICT(singleton) DO NOTHING`, owner.id, at),

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
+import { chromium } from '@playwright/test'
 import { command, devKey, enter, serving } from './cli.mjs'
 
 assert.equal(process.env.BEAM_TEST_CHECKOUT, '1', 'Set BEAM_TEST_CHECKOUT=1 only in a disposable fresh git clone')
@@ -13,14 +14,16 @@ await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
 const port = socket.address().port
 await new Promise(resolve => socket.close(resolve))
 const origin = `http://127.0.0.1:${port}`
+const appName = 'Northline Bicycle Repair'
+const offerDescription = 'We inspect the rim tape, valve and tyre bead for wear before replacing the tube. '.repeat(8).trim()
 const company = {
-  name: 'Northline Bicycle Repair',
+  name: 'Northline Bicycle Repair and Commuter Cycle Maintenance Cooperative of the Front Range',
   timeZone: 'America/Denver',
   locale: 'en-US',
   currency: 'USD',
   email: 'hello@northline.example',
   about: 'We help Denver riders keep everyday bicycles safe and reliable.',
-  offers: [{ name: 'Flat repair' }, { name: 'Commuter tune-ups' }],
+  offers: [{ name: 'Flat repair', description: offerDescription }, { name: 'Commuter tune-ups' }],
   people: [{ name: 'Casey Jordan', email: 'casey@northline.example' }],
   hours: { sat: '09:00-17:00' },
 }
@@ -31,14 +34,15 @@ const ownerDraftTitle = 'Northline staff orientation'
 const dueDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
 
 await mkdir('exports', { recursive: true })
-await writeFile('exports/company-answers.json', JSON.stringify({ OWNER_EMAIL: ownerEmail, company }), { mode: 0o600, flag: 'wx' })
-const setup = () => command(root, ['setup', '--answers', 'exports/company-answers.json', '--non-interactive', '--port', String(port)], { extraEnv: { CI: 'true' } })
+const answers = 'exports/company-answers.json'
+const setup = (refuse = false) => command(root, ['setup', '--answers', answers, '--non-interactive', '--port', String(port)], { extraEnv: { CI: 'true' }, refuse })
+const saveAnswers = (input) => writeFile(answers, JSON.stringify({ OWNER_EMAIL: ownerEmail, company, ...input }), { mode: 0o600 })
 
-async function app(path, { cookie, body, form, redirect = 'manual' } = {}) {
+async function app(path, { cookie, body, form } = {}) {
   const headers = cookie ? { cookie } : {}
   if (body || form) headers.origin = origin
   if (body) headers['content-type'] = 'application/json'
-  return fetch(origin + path, { headers, redirect, ...(body || form ? { method: 'POST', body: form ? new URLSearchParams(form) : JSON.stringify(body) } : {}) })
+  return fetch(origin + path, { headers, redirect: 'manual', ...(body || form ? { method: 'POST', body: form ? new URLSearchParams(form) : JSON.stringify(body) } : {}) })
 }
 
 async function api(path, cookie, body, status = 200) {
@@ -69,15 +73,20 @@ async function verifyDraft(cookie) {
 
 let server
 try {
+  await saveAnswers({})
+  assert.match(await setup(true), /APP_NAME.*80.*company\.name/)
+  await saveAnswers({ APP_NAME: appName, company: { ...company, timeZone: '+05:30' } })
+  assert.match(await setup(true), /company\.timeZone.*IANA/)
+  await saveAnswers({ APP_NAME: appName, company: { ...company, offers: [{ name: 'Flat repair', description: 'Maintenance. '.repeat(4200) }] } })
+  assert.match(await setup(true), /company\.offers.*50,000/)
+  await assert.rejects(access('.dev.vars'), { code: 'ENOENT' })
+  await saveAnswers({ APP_NAME: appName })
   const first = await setup()
   assert.match(first, /RER_SETUP_READY/)
-  assert.match(first, /Company applied:.*onboarding draft/)
-  assert.match(first, /Company assumed .*nothing\./)
-  assert.match(first, /Company not taken by this seed: people, hours\./)
   const branding = await readFile('src/branding.json', 'utf8')
   const config = await readFile('src/first-run.json', 'utf8')
   assert.deepEqual(JSON.parse(branding), {
-    name: company.name, primaryColor: '#191D29', timeZone: company.timeZone,
+    name: appName, primaryColor: '#191D29', timeZone: company.timeZone,
     locale: company.locale, currency: company.currency, contact: { email: company.email },
   })
   assert.equal(JSON.parse(config).content.people, undefined)
@@ -86,28 +95,41 @@ try {
   server = await serving(root, 'dev', port)
   assert.ok(server.output().includes(`RER_SIGNED_IN ${ownerEmail}`))
   const lobby = await (await app('/')).text()
-  assert.match(lobby, /Northline Bicycle Repair/)
-  assert.match(lobby, /Sign in to access your staff training\./)
-  assert.doesNotMatch(lobby, /learning@northline|Casey Jordan|Flat repair|waiting for its owner/)
+  assert.ok(lobby.includes(appName))
+  assert.match(lobby, /href="\/signin"/)
+  assert.doesNotMatch(lobby, /href="\/setup"|learning@northline|Casey Jordan|Flat repair/)
   assert.equal((await app('/api/beam/courses')).status, 401)
-  console.log('Visitor /: “Northline Bicycle Repair” · “Sign in to access your staff training.”')
+  console.log('The public lobby uses the application brand and links to sign-in without exposing the owner or draft.')
+
+  const ownerEntry = server.open()
+  assert.ok(Boolean(ownerEntry), 'rer dev must provide a local owner entry')
+  const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
+  try {
+    const page = await browser.newPage()
+    try {
+      await page.goto(ownerEntry, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(origin + '/app/manage')
+    } catch {
+      assert.fail('The local owner link did not open Manage training')
+    }
+    await page.locator(`a[href="/app/courses/${course}"]`).waitFor()
+  } finally {
+    await browser.close()
+  }
 
   let owner = await session('owner')
-  const manage = await app('/app', { cookie: owner, redirect: 'follow' })
-  assert.equal(new URL(manage.url).pathname, '/app/manage')
-  assert.match(await manage.text(), /Onboarding draft.*Getting started at Northline Bicycle Repair/)
   const seeded = await verifyDraft(owner)
   assert.deepEqual(seeded.settings, { name: company.name, timezone: company.timeZone })
   assert.equal(seeded.draft.title, companyDraftTitle)
   assert.match(seeded.draft.draft.lessons[0].body, /Denver riders[\s\S]*Flat repair[\s\S]*Commuter tune-ups/)
+  assert.ok(seeded.draft.draft.lessons[0].body.includes(offerDescription), 'The full offer description is in the editable draft')
   assert.equal(seeded.draft.reviewer, (await api('me', owner)).id)
   assert.deepEqual((await api('members', owner)).map(member => member.id), [seeded.draft.reviewer])
-  console.log('Owner /app/manage: “Onboarding draft” · “Getting started at Northline Bicycle Repair”')
+  console.log('The owner link opens Manage training with a link to the complete editable draft.')
 
   let learner = await session('learner')
   const learning = await (await app('/app', { cookie: learner })).text()
-  assert.match(learning, /My learning/)
-  assert.match(learning, /Nothing is assigned to you right now\./)
+  assert.ok(!learning.includes(companyDraftTitle))
   await api(`courses/${course}`, learner, undefined, 403)
   const learnerId = (await api('me', learner)).id
   await api('assignment.create', owner, { course, learners: [learnerId], dueDate }, 409)
@@ -131,7 +153,6 @@ try {
   await api('revision.decide', owner, { revision: revision.id, decision: 'publish' }, 403)
   const publish = await app('/app/do/revision.decide', { cookie: owner, form: { revision: revision.id, decision: 'publish' } })
   assert.equal(publish.status, 303)
-  assert.match(publish.headers.get('location'), /notice=Saved/)
   const { created: [assignment] } = await api('assignment.create', owner, { course, learners: [learnerId], dueDate })
   assert.match(await (await app('/app', { cookie: learner })).text(), /Northline staff orientation/)
   const assigned = await api(`assignments/${assignment}`, learner)

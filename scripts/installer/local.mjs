@@ -3,8 +3,11 @@ import { join } from 'node:path';
 import { operatorInstaller, developmentTarget, previewTarget } from '@runeditrun/rer/operator-installer';
 import { selectLocalState } from '@runeditrun/rer/local/state';
 import { commandAdapter as createCommandAdapter } from '@runeditrun/rer/adapter';
+import { commandFailure } from '@runeditrun/rer/failures';
 import { ownerDeploy } from '@runeditrun/rer/deploy';
 import { localPortability } from '@runeditrun/rer/portability';
+import { ONBOARDING_BODY_LIMIT, onboardingLesson } from '../../src/beam/first-run-content.mjs';
+import { configureBranding } from '../../src/modules/operator-auth/branding.mjs';
 import * as model from './ui/seed.mjs';
 
 export { selectLocalState };
@@ -17,9 +20,23 @@ const lifecycle = operatorInstaller({
   const path = join(root, 'src/branding.json');
   const previous = await readFile(path, 'utf8');
   const branding = JSON.parse(previous);
+  const name = input.APP_NAME ?? branding.name;
+  try {
+   configureBranding({ productName: name });
+  } catch (error) {
+   if (error.code !== 'invalid_configuration') throw error;
+   throw commandFailure('Set APP_NAME to a visible single-line sign-in name of at most 80 characters. Keep the full employer name in company.name.');
+  }
+  const { content } = JSON.parse(await readFile(join(root, 'src/first-run.json'), 'utf8'));
+  if (content) {
+   if (/^[+-]/.test(content.timeZone)) throw commandFailure('Set company.timeZone to a named IANA time zone such as America/Denver.');
+   if (onboardingLesson(content.name, content).body.length > ONBOARDING_BODY_LIMIT) {
+    throw commandFailure('Shorten company.offers or company.about so the onboarding lesson fits Beam\'s 50,000-character limit.');
+   }
+  }
   const next = JSON.stringify({
    ...branding,
-   name: input.APP_NAME ?? branding.name,
+   name,
    primaryColor: input.PRIMARY_COLOR ?? branding.primaryColor,
   }, null, 2) + '\n';
   if (next !== previous) await writeFile(path, next);
