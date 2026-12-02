@@ -7,7 +7,7 @@ import { access, chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { command, serving } from './cli.mjs'
+import { command, privateDevLink, serving } from './cli.mjs'
 import { procedureV1 } from './fixtures.mjs'
 import { restoreJourney } from './restore.mjs'
 
@@ -195,7 +195,7 @@ try {
   server = await serving(root, 'dev', port)
   const ownerOpen = server.open()
   assert.ok(ownerOpen && server.output().includes('RER_SIGNED_IN owner@example.test'))
-  const personaOpen = async as => (await command(root, ['dev', '--port', String(port), '--as', as])).match(/RER_OPEN (\S+)/)[1]
+  const personaOpen = async as => privateDevLink(await command(root, ['dev', '--port', String(port), '--as', as]))
   browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
   for (const [width, persona, name] of [[1440, 'learner', 'Sam Lee (new staff)'], [390, 'author', 'Ana Ruiz (author)']]) {
     try { await journey(width, ownerOpen, await personaOpen(persona), name) } catch (error) {
