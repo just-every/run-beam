@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url'
 
 const rer = fileURLToPath(new URL('../../node_modules/.bin/rer', import.meta.url))
 const env = () => ({ ...process.env, WRANGLER_SEND_METRICS: 'false' })
+/** The dedicated sign-in line, not the explanatory text that also names RER_OPEN. */
+export const privateDevLink = output => output.match(/^RER_OPEN (https?:\/\/\S+)\r?$/m)?.[1]
 const redact = output => output.replace(/(rer-dev=|token=|RER_DEV_KEY=)[^&\s"']+/g, '$1[redacted]').slice(-4000)
 
 export async function command(root, args, { refuse = false, extraEnv = {} } = {}) {
@@ -38,10 +40,10 @@ export async function serving(root, verb, port, extra = []) {
   for (let attempt = 0; attempt < 1200; attempt++) {
     if (spawnError) throw spawnError
     if (child.exitCode !== null || child.signalCode !== null) throw new Error(`${verb} stopped before readiness (exit ${child.exitCode ?? child.signalCode}):\n${redact(output)}`)
-    if (output.includes('RER_READY')) {
+    if (output.includes('RER_READY') && (verb !== 'dev' || privateDevLink(output))) {
       return {
         output: () => output,
-        open: () => output.match(/RER_OPEN (\S+)/)?.[1],
+        open: () => privateDevLink(output),
         stop,
       }
     }
