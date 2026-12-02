@@ -5857,7 +5857,7 @@
       "executable": false
     },
     "src/routes/__root.tsx": {
-      "sha256": "dbe0fff5c7299577552de9250a02a038147d3959e768a8e5ddc1f92d56921fba",
+      "sha256": "5a0fd7a89ad359016b4855f3f7971406ae3294cd39d7c3d6d8fb3534f99237ee",
       "executable": false
     },
     "src/routeTree.gen.ts": {
@@ -6013,7 +6013,7 @@
       "executable": false
     },
     "tests/beam/company-first-run.mjs": {
-      "sha256": "6ece3c94812189ba34a65961214a9e8aa2251ae1aed4e9e0db740faf35e07b34",
+      "sha256": "1ed9bff57670f46aeacd5456f7c827fb9451045bfbd2b87ec4795e30543ad333",
       "executable": false
     },
     "tests/beam/dev-personas.mjs": {

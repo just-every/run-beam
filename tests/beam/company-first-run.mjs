@@ -1,6 +1,6 @@
 // Run in a disposable fresh clone with its pinned dependencies installed.
 import assert from 'node:assert/strict'
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { chromium } from '@playwright/test'
 import { command, devKey, enter, serving } from './cli.mjs'
@@ -91,6 +91,13 @@ try {
   })
   assert.equal(JSON.parse(config).content.people, undefined)
   assert.equal(JSON.parse(config).content.hours, undefined)
+  const clientAssets = (await readdir('dist/client/assets')).filter(path => /\.js(?:\.map)?$/.test(path))
+  assert.ok(clientAssets.length > 0)
+  const privateAnswers = [ownerEmail, company.email, company.about, offerDescription, company.people[0].email]
+  for (const path of clientAssets) {
+    const asset = await readFile(`dist/client/assets/${path}`, 'utf8')
+    assert.ok(privateAnswers.every(value => !asset.includes(value)), 'The browser bundle must keep contact metadata and draft inputs private')
+  }
 
   server = await serving(root, 'dev', port)
   assert.ok(server.output().includes(`RER_SIGNED_IN ${ownerEmail}`))
