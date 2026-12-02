@@ -106,7 +106,7 @@ export async function changeAccess(env: Bindings, request: Request, actor: Actor
   const operator = await accountOf(env, member.id)
   if (!operator && status === 'active') {
     // No sign-in account yet (restored from an archive, or added from a roster): restoring access sends an ordinary
-    // invitation to the work email. Someone without one signs in under ORG-011, which Beam does not offer yet.
+    // invitation to the work email. People without work email use frontline setup.
     insist(member.email, 'no_work_email', 409)
     await auth.invite(request, { email: member.email, displayName: member.name, role: 'member', returnTo: '/app' })
     await commit(env, [stmt(env, 'UPDATE beam_members SET operator_id = (SELECT id FROM oa_operators WHERE lower(email) = ?) WHERE id = ?', member.email, member.id)], { actor, action: 'person.reinvite', subject: member.id })

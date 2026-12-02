@@ -91,13 +91,23 @@ The import checks the archive and restores it all at once, or not at all; it ref
 
 ## Let your staff back in
 
-Archives omit sign-in accounts. For staff with a work email, choose **Restore
-access** on **People** to send a fresh invitation. For staff who use frontline
-sign-in without email, the owner enables the needed method again using
-`frontline.policy` and issues each person a fresh setup secret using
-`frontline.issue` on their existing People record. For a shared tablet, register
-the tablet again. After signing in, staff can open their original assignments,
-completions and certificates.
+Archives omit sign-in accounts. Restore access for the staff who should still
+have it.
+
+- For email sign-in, choose **Restore access** on **People** to send a fresh
+  invitation.
+- For frontline sign-in, open **Frontline sign-in settings** from the person's
+  row on **People**, or go to **Access → Shared tablets**. Turn on frontline
+  sign-in and the method you use.
+- For a shared tablet, register and pair the tablet again. Issue each learner a
+  fresh PIN setup code from the same settings page.
+- For password sign-in, use the owner API `POST /api/beam/frontline.issue` with
+  the existing person's `member` ID and `mode` set to `password`. Omit
+  `username` to reuse the saved username. Staff with a work email need to
+  accept their fresh invitation before password setup.
+
+After signing in, staff can open their original assignments, completions and
+certificates.
 
 ## Start over
 

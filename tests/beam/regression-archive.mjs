@@ -183,12 +183,22 @@ export async function archiveCheck(f) {
         assert.equal((await t.db.prepare('SELECT count(*) AS count FROM beam_saml_links').first()).count, 0)
         assert.equal((await t.raw('/auth/frontline', { body: { username: frontline.username, secret: frontline.initialSecret, newPassword: 'synthetic-beam-2-password' } })).status, 403, 'restored installs require explicit fresh authentication provisioning')
         assert.equal((await t.raw('/auth/tablet/pair', { form: new URLSearchParams({ code: pendingTablet.code }) })).status, 403, 'pending pairing cannot be completed on a restored installation')
+        const people = await t.raw(`/app/people?q=${username}`, { cookie: owner })
+        assert.equal(people.status, 200)
+        const access = (await people.text()).match(/<td class="cell-access">([\s\S]*?)<\/td>/)?.[1] ?? ''
+        assert.ok(!access.includes('/app/do/person.access'), 'a learner without work email cannot receive a restore invitation')
+        const recoveryPath = access.match(/href="([^"]+)"/)?.[1]
+        assert.ok(recoveryPath, 'the owner can get to the frontline setup controls from the restored person’s row')
+        const settings = await t.raw(recoveryPath, { cookie: owner })
+        assert.equal(settings.status, 200)
+        const settingsHtml = await settings.text()
+        assert.ok(settingsHtml.includes('/app/tablets/issue-pin') && settingsHtml.includes(`value="${emailLessMember}"`), 'the recovery page can issue a setup code for the original learner')
         await t.api('frontline.policy', owner, { enabled: true })
         const frontlineLogin = secret => t.raw('/auth/frontline', {
           body: { username, secret, newPassword: 'synthetic-frontline-restored-password' },
         })
         assert.equal((await frontlineLogin(archivedLogin.initialSecret)).status, 401, 'old credentials stay excluded after enabling the method')
-        const replacement = await t.api('frontline.issue', owner, { member: emailLessMember, username })
+        const replacement = await t.api('frontline.issue', owner, { member: emailLessMember })
         assert.equal((await frontlineLogin(archivedLogin.initialSecret)).status, 401, 'a fresh issue does not revive the old credential')
         const signedIn = await frontlineLogin(replacement.initialSecret)
         assert.equal(signedIn.status, 200, 'the owner can reprovision the original email-less learner')
