@@ -1966,7 +1966,16 @@
         "modules/agent-door/transport.ts",
         "modules/agent-door/types.ts",
         "modules/agent-door/wire.ts"
-      ]
+      ],
+      "adapted": {
+        "src/modules/agent-door/credentials.ts": "c2efb501cbc148c2aee4d5e1107ebdba81469006"
+      },
+      "acknowledged": {
+        "src/modules/agent-door/credentials.ts": {
+          "sha256": "114ba1725c10ba1f3b4dbb1fc37e58b2f1da5e0508d25961b5743d63beff5041",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/business-settings",
