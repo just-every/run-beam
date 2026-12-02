@@ -3,7 +3,7 @@
 import { inflateRawSync } from 'node:zlib'
 import { insist } from '../core'
 
-export type Table = { name: string; rows: string[][]; rowNumbers?: number[]; hyperlinks?: { reference: string; target: string }[] }
+export type Table = { name: string; rows: string[][]; date1904?: boolean; rowNumbers?: number[]; hyperlinks?: { reference: string; target: string }[] }
 
 export function readCsv(bytes: Uint8Array, name = 'csv', { strict = false, keepBlankRows = false } = {}): Table {
   let text: string
@@ -89,6 +89,8 @@ export function readXlsx(bytes: Uint8Array, {includeLocations = false} = {}): Ta
   const text = (name: string) => { const entry = entries.get(name); return entry ? new TextDecoder().decode(entry()) : null }
   const workbook = text('xl/workbook.xml')
   insist(workbook, 'xlsx_no_workbook')
+  const properties = workbook.match(/<workbookPr\b[^>]*>/)?.[0] ?? ''
+  const date1904 = ['true', '1'].includes(attribute(properties, 'date1904') ?? '')
   const relations = new Map([...(text('xl/_rels/workbook.xml.rels') ?? '').matchAll(/<Relationship\b[^>]*>/g)].map(match => [attribute(match[0], 'Id'), attribute(match[0], 'Target')]))
   const shared = [...(text('xl/sharedStrings.xml') ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map(match => texts(match[1]))
   const tables: Table[] = []
@@ -119,6 +121,7 @@ export function readXlsx(bytes: Uint8Array, {includeLocations = false} = {}): Ta
       insist(++rowCount <= 100_000, 'xlsx_too_many_rows')
     }
     const table: Table = {name: decodeXml(attribute(sheet[0], 'name') ?? ''), rows}
+    if (date1904) table.date1904 = true
     if (includeLocations) {
       const slash = path.lastIndexOf('/')
       const relationships = text(path.slice(0, slash + 1) + '_rels/' + path.slice(slash + 1) + '.rels') ?? ''

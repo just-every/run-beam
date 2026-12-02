@@ -1,6 +1,9 @@
 // Both the owner screen and RER enter the same retained, reviewed import pipeline.
 import { operatorAuth, runtimeBindings, type Bindings } from '../../auth.server'
 import { createImportDoorHandler } from '../../modules/import-kit/src/door/index'
+import { createDoorHandler } from '../../modules/import-kit/src/door/handler'
+import { sizeLimitError } from '../../modules/import-kit/src/door/limits'
+import type { reconcile } from '../../modules/import-kit/src/door/jobs'
 import { admit, enabled } from '../../modules/import-kit/src/door/admission'
 import { createImportOperatorHandler, readImportDoorHistory, writeImportDoorSettings } from '../../modules/import-kit/src/door/operator'
 import type { D1Database, D1Sql } from '../../modules/import-kit/src/d1/index'
@@ -18,7 +21,7 @@ import { historyTargets } from './target'
 import { activatePortalPeople, portalReconciliation } from './portal-access'
 import { portalMaxBytes, talentLmsPortalNamespace, talentLmsPortalSource } from './talentlms-portal'
 import { legacyHistory, undoLegacyImport } from './legacy'
-import { authorized, doorFence, erasures, loadSnapshot, planRow, sql, transact } from '../../modules/import-kit/src/door/store'
+import { authorized, schemaCurrent, doorFence, erasures, loadSnapshot, planRow, sql, transact } from '../../modules/import-kit/src/door/store'
 
 // A fixed seed key survives later claim configuration and remains the door's
 // permanent settings/history key. Grants still bind to the configured claim id.
@@ -100,25 +103,25 @@ export async function beamImportDoor(request: Request, original: Bindings): Prom
   }
   const result = async (response: Promise<Response | null>) => {
     const handled = await response
-    if (erasedUpload) return json({error: 'source_erased'}, 409)
-    if (!handled?.ok || !path.endsWith('/reconcile')) return handled
-    const receipt = await handled.clone().json() as {planId: string; ok: boolean; counts: {present: number; explained: number; nativeTargets: number; byKind: Record<string, number>}; sourceIds: {kind: string; sourceId: string; status: string; reason?: string}[]}
-    const portal = await one(env, 'SELECT 1 FROM ik_door_plans WHERE id=? AND namespace=?', receipt.planId, talentLmsPortalNamespace)
-    if (!portal) return handled
-    const {accounts, problems} = await portalReconciliation(database(env), receipt.sourceIds)
-    for (const source of receipt.sourceIds) {
-      const reason = problems.get(source.sourceId)
-      if (source.kind === 'user' && reason) {
-        if (source.status === 'explained') receipt.counts.explained--
-        else receipt.counts.present--
-        receipt.counts.nativeTargets--
-        receipt.counts.byKind['portal-user']--
-        source.status = 'mismatched'
-        source.reason = reason
-        receipt.ok = false
-      }
+    return erasedUpload ? json({error: 'source_erased'}, 409) : handled
+  }
+  // Keep the kit's transport validation, nonce and native reconciliation.
+  // Inspect learner access with the very same admitted authority and D1 budget.
+  const reconcileAccounts = async (prefix: string, available: (db: D1Database) => Promise<boolean>,
+    authority: (db: D1Database) => Promise<DoorRequest>) => {
+    const admission: {current?: DoorRequest} = {}
+    const handler = createDoorHandler(prefix, database(env), async (_request, _action, db) =>
+      admission.current = await authority(db), undefined, available)
+    const response = await handler(request)
+    if (!response?.ok || admission.current?.access.namespace !== talentLmsPortalNamespace) return response
+    try {
+      const receipt = await response.json() as Awaited<ReturnType<typeof reconcile>>
+      return json(await portalReconciliation(admission.current, receipt))
+    } catch (error) {
+      const refusal = sizeLimitError(error) ?? error
+      if (refusal instanceof DoorError) return json({error: refusal.code, details: refusal.details}, refusal.status)
+      return json({error: 'import_door_conflict'}, 409)
     }
-    return json({...receipt, accounts})
   }
   // Both authorities use this allow-list with request-local parser state.
   const source = (name: string) => {
@@ -138,6 +141,8 @@ export async function beamImportDoor(request: Request, original: Bindings): Prom
     const options: ImportDoorOptions = {...runtime, source, installationId: importInstallationId,
       claim: {issuer: env.RER_OWNER_CLAIM_ISSUER, installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID,
         appOrigin: env.RER_OWNER_CLAIM_APP_ORIGIN ?? env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys}}
+    if (path === '/api/rer/import/reconcile') return reconcileAccounts('/api/rer/import/',
+      db => enabled({...options, database: db}), db => admit({...options, database: db}, request, 'reconcile'))
     if (activation) return activate(async () => {
       if (!await enabled(options)) throw new DoorError('not_found', 404)
       return admit({...options, database: requestDatabase(options.database)}, request, 'apply')
@@ -157,18 +162,26 @@ export async function beamImportDoor(request: Request, original: Bindings): Prom
     if (request.headers.get('cookie')?.split(/;\s*/).some(part => part.startsWith('beam_view=') && part !== 'beam_view=')) return null
     return ownerPredicate({id: owner.id, sessionId: session.id, email: env.OWNER_EMAIL.toLowerCase()})
   }
-  if (activation) return activate(async () => {
+  const portalAuthority = async (db: D1Database, action: 'apply' | 'reconcile'): Promise<DoorRequest> => {
     if (namespace !== talentLmsPortalNamespace || listed.format !== 'raw') throw new DoorError('unknown_import_source', 400)
     if (new URL(request.url).origin !== env.AUTH_ORIGIN || request.headers.get('Origin') !== env.AUTH_ORIGIN) throw new DoorError('origin_required')
     const principal = await ownerAuthority()
     if (!principal) throw new DoorError('owner_required', 401)
-    const db = requestDatabase(runtime.database), epoch = await erasures(db, destination)
+    const epoch = await erasures(db, destination)
     const fence = doorFence(importInstallationId, namespace, destination, epoch)
     return {options: {...runtime, ...listed, database: db}, via: 'operator', epoch,
       authority: sql(`(${principal.sql}) AND (${fence.sql})`, ...principal.params ?? [], ...fence.params ?? []),
-      access: {action: 'apply', namespace, installationId: importInstallationId, email: env.OWNER_EMAIL,
+      access: {action, namespace, installationId: importInstallationId, email: env.OWNER_EMAIL,
         maxBytes: portalMaxBytes, maxChunks: 1024, maxRecords: 100_000}}
+  }
+  if (activation) return activate(async () => {
+    const db = requestDatabase(runtime.database)
+    await schemaCurrent(db)
+    return portalAuthority(db, 'apply')
   })
+  if (namespace === talentLmsPortalNamespace && path === '/api/operator/import/reconcile') {
+    return reconcileAccounts('/api/operator/import/', schemaCurrent, db => portalAuthority(db, 'reconcile'))
+  }
   return result(createImportOperatorHandler({...runtime, ...listed, namespace,
     limits: {...runtime.limits, maxBytes: namespace === trainualNamespace ? 10_000_000
       : namespace === doceboNamespace ? doceboMaxBytes : namespace === talentLmsPortalNamespace ? portalMaxBytes : runtime.limits.maxBytes},

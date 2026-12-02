@@ -36,9 +36,10 @@ type Outcome = { rejection: string } | { targetKind: string; targetId: string; v
 type PortalUser = { member: string; operator: string; email: string; name: string; username: string; status: 'active' | 'inactive'; language: string | null; timeZone: string | null }
 type PortalEnrollment = { source: string; sourceCourse: string; sourceCourseName: string; member: string; name: string; email: string; score: string; reportedStatus: string; reportedEnrolledOn: string; reportedCompletionDate: string; completedOn: string | null; origin: string; historical: true; mappedCourse: null; accepted: null }
 
-function date(value: string) {
+function date(value: string, date1904 = false) {
   // The export uses portal locale. Accept numeric Excel dates and unambiguous
   // text dates. Preserve the original local timestamp separately in all cases.
+  if (date1904 && /^\d+(\.\d+)?$/.test(value)) value = String(Number(value) + 1462)
   const dmy = parseDate(value, 'DMY'), mdy = parseDate(value, 'MDY')
   return dmy && mdy && dmy !== mdy ? null : dmy ?? mdy
 }
@@ -51,7 +52,7 @@ export function talentLmsPortalSource(env: Bindings, ownerPrincipalId: string, d
       insist(/\.xlsx$/i.test(name) && bytes.length <= portalMaxBytes, 'talentlms_portal_workbook_required')
       const sheets = readXlsx(bytes, {includeLocations: true})
       const [people, accounts, imported, refuse] = await Promise.all([
-        all<{id: string; email: string | null; username: string | null}>(env, 'SELECT id,lower(email) AS email,lower(username) AS username FROM beam_members'),
+        all<{id: string; email: string | null; username: string | null; operator_id: string | null}>(env, 'SELECT id,lower(email) AS email,lower(username) AS username,operator_id FROM beam_members'),
         all<{id: string; email: string}>(env, 'SELECT id,lower(email) AS email FROM oa_operators'),
         all<{id: string; payload: string}>(env, 'SELECT id,payload FROM beam_imported_history WHERE kind=?', portalUserKind),
         importIdentityGuard(env),
@@ -95,17 +96,34 @@ export function talentLmsPortalSource(env: Bindings, ownerPrincipalId: string, d
           })
         }
       }
-      insist(rows.some(row => row.kind === 'user'), 'talentlms_portal_users_required')
+      insist(sheets.some(sheet => headings.has(key(sheet.rows[0]?.[0] ?? ''))), 'talentlms_portal_sheet_required')
       const byEmail = new Map(people.filter(person => person.email).map(person => [person.email, person.id]))
       const byUsername = new Map(people.filter(person => person.username).map(person => [person.username, person.id]))
+      const peopleById = new Map(people.map(person => [person.id, person]))
+      const accountsById = new Map(accounts.map(account => [account.id, account]))
       const accountByEmail = new Map(accounts.map(account => [account.email, account.id]))
       const priorUsers = new Map(imported.map(row => [row.id, JSON.parse(row.payload) as PortalUser]))
       const emailLogins = new Map<string, Set<string>>()
       const registries = new Map<string, Row[]>()
+      // Relationships may use the plain title or TalentLMS's "Title (Code)".
+      // A label shared by two courses cannot identify an enrollment.
+      const courseTitles = new Map<string, Set<string>>()
+      for (const row of rows.filter(row => row.kind === 'course')) {
+        const title = row.get('course'), code = row.get('code')
+        for (const label of code ? [title, `${title} (${code})`] : [title]) {
+          const titles = courseTitles.get(label) ?? new Set<string>()
+          titles.add(title)
+          courseTitles.set(label, titles)
+        }
+      }
+      const enrollmentTitle = (row: Row) => {
+        const titles = courseTitles.get(row.get('course'))
+        return titles?.size === 1 ? [...titles][0] : undefined
+      }
       for (const row of rows) {
         if (!['user', 'course', 'enrollment'].includes(row.kind)) continue
         const login = folded(row.get(row.kind === 'enrollment' ? 'usertocourses' : 'login'))
-        const title = row.get('course')
+        const title = (row.kind === 'enrollment' && enrollmentTitle(row)) || row.get('course')
         const id = row.kind === 'user' ? digest('user', login) : row.kind === 'course' ? digest('course', title) : digest('enrollment', login, title)
         const siblings = registries.get(id) ?? []
         siblings.push(row)
@@ -155,6 +173,14 @@ export function talentLmsPortalSource(env: Bindings, ownerPrincipalId: string, d
         const user: PortalUser = {member: id, operator: digest('account', username), username, email, name,
           status: ['yes', 'true', '1'].includes(active) ? 'active' : 'inactive', language: row.get('language') || null,
           timeZone: validTimezone(row.get('timezone')) ? row.get('timezone') : null}
+        if (user.status === 'active' && row.get('deactivationdate')) {
+          reject('Scheduled TalentLMS deactivation requires owner review before granting Beam access.'); continue
+        }
+        const member = peopleById.get(id), account = accountsById.get(user.operator)
+        if ((member || account) && (member?.operator_id !== user.operator || member.email !== email
+          || member.username !== username || account?.email !== email)) {
+          reject('The TalentLMS login belongs to a different existing Beam identity.'); continue
+        }
         const saved = priorUsers.get(id)
         if (emailLogins.get(folded(email))!.size > 1 || (byEmail.has(email) && byEmail.get(email) !== id)
           || (byUsername.has(username) && byUsername.get(username) !== id)
@@ -169,18 +195,19 @@ export function talentLmsPortalSource(env: Bindings, ownerPrincipalId: string, d
         const extra = row.fields.filter(field => field.value.trim() && !installed.has(key(field.label))).map(field => field.label)
         const notes = [
           ...(extra.length ? [`Retained workbook fields with no automatic Beam mapping: ${extra.join(', ')}.`] : []),
+          ...(row.get('excludefromemails').toLowerCase() === 'yes' ? ['This learner was excluded from TalentLMS emails. Beam has no equivalent notification preference.'] : []),
           ...(user.language && !supportedLanguage(user.language) ? ['Preferred language is stored; Beam does not offer that interface language.'] : []),
         ]
         add(row.kind, row.pointer, row.fields, {targetKind: portalUserKind, targetId: id, value: {source: 'TalentLMS', ...user}, notes}, id)
       }
       for (const [id, row] of enrollments) {
-        const user = users.get(folded(row.get('usertocourses'))), title = row.get('course'), course = courses.get(title)
-        if (!user || !course || !row.get('status')) {
-          add(row.kind, row.pointer, row.fields, {rejection: 'Enrollment lacks a carried user, a carried course, or a source status.'}, id)
+        const user = users.get(folded(row.get('usertocourses'))), title = enrollmentTitle(row), course = title && courses.get(title)
+        if (!user || !title || !course) {
+          add(row.kind, row.pointer, row.fields, {rejection: 'Enrollment lacks a carried user or an unambiguous carried course.'}, id)
           continue
         }
         const reportedStatus = row.get('status'), reportedCompletionDate = row.get('completiondate')
-        const complete = /^completed$/i.test(reportedStatus), completedOn = complete ? date(reportedCompletionDate) : null
+        const complete = /^completed$/i.test(reportedStatus), completedOn = complete ? date(reportedCompletionDate, sheets[0]?.date1904) : null
         const value: PortalEnrollment = {source: 'TalentLMS', sourceCourse: course, sourceCourseName: title, member: user.member, name: user.name,
           email: user.email, score: row.get('score'), reportedStatus, reportedCompletionDate, reportedEnrolledOn: row.get('enrolledondate'),
           completedOn, origin: 'portal workbook: user to courses', historical: true, mappedCourse: null, accepted: null}
