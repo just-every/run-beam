@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5 — 2026-12-04
+
+- Use rer 0.2.193 and record the shared agent door from the matching Base source.
+
+No database migrations are required from 0.1.4.
+
 ## 0.1.4 — 2026-12-04
 
 - Set up Beam with a company name, time zone and an editable onboarding draft built from the company's overview and offerings.

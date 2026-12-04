@@ -1,8 +1,8 @@
 {
-  "version": "0.1.4",
-  "previousVersion": "0.1.3",
-  "publicReleaseNotes": "Set up a company-branded Beam workspace with an editable onboarding draft. Includes rer 0.2.191, its refreshed agent door, shared agent instructions and deployed owner-mail proof.",
+  "version": "0.1.5",
+  "previousVersion": "0.1.4",
+  "publicReleaseNotes": "Refresh the Run Edit Run CLI to 0.2.193 and record the shared agent door from the matching Base source.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Use the hosted setup fields for the selected mail provider. Preserve the existing project identity and applied migration bytes; follow OPERATIONS.md for recovery."
+  "agentUpdateInstructions": "Follow AGENTS.md to update from v0.1.4. Preserve the existing project identity, applied migration bytes, and owner settings. Follow OPERATIONS.md for recovery."
 }

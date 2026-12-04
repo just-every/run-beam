@@ -365,11 +365,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "781c98fbfc6cc53439826df17b8378c9124c58d54fef2b336d12184900b325d5",
+      "sha256": "375739025c923d4058e74bd93e77807228fcd5bca48b9595bdedd623e14c07d1",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "60893ed3cb323da5cd7bf6420c3b9bafe71f8549f776103db5e747de7b4e2f8c",
+      "sha256": "aba6c040a6e293573e5a2c6bb6acf6eb044c5d5f2ce3e9525f27b6c5dd45f74c",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1077,7 +1077,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "dfcda15b80cd2647895ce74ed03e6cc868933a5c8deca2aa5338322ae12ac1aa",
+      "sha256": "5b047868653bcccdeb1190dc0bb690ebde92c96a552f6a55dc67959d7c404116",
       "executable": false
     },
     "packaging.json": {
@@ -1085,7 +1085,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "1b805e4b26bbf95e9fe37f8da0a439973471048e71f0fb21c0057ae0fddc0b68",
+      "sha256": "c776235545276322c95585a6db8d846057e7cdeeff59214d87728832be189102",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1357,7 +1357,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "5825ebee1546403da85540702963889372fc5015754474dc3f96a8983ee35149",
+      "sha256": "12116e0b726fb5f5759891c4208c46a1b1a12e6b6dd5affeea3dc80b224bc0b3",
       "executable": false
     },
     "rer-project.json": {
@@ -2177,7 +2177,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "11a41a75c7ae824309d9061d1cbd6c188cc4b597d62bbf727ea6f4a93a378fa4",
+      "sha256": "83b6db7f2626925629aeb8b09732ef5aeacbc000e10bdf763c2522f18e9b1164",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -3813,7 +3813,7 @@
       "executable": false
     },
     "src/modules/agent-door/conformance/policy-phases.mjs": {
-      "sha256": "e3f6b7fd4321ce7435cb9ee6078114ba57366ae11c4adca553ccdb8be884f96d",
+      "sha256": "279d15f5296e5a722b70f4f594237f70bd7ee5ae152906bd4874d11fe05c4c3e",
       "executable": false
     },
     "src/modules/agent-door/conformance/protocol.mjs": {
@@ -3853,7 +3853,7 @@
       "executable": false
     },
     "src/modules/agent-door/conformance/surface.mjs": {
-      "sha256": "40cac36fdd04ef9fca8ffec84ee61c71c546f9e583d26b39b9d65d76d2cae1bb",
+      "sha256": "161e67cdbf9becec98693d204bb2d1cb45d2f18c424f21a1bfd3f40b01722ed3",
       "executable": false
     },
     "src/modules/agent-door/conformance/target.mjs": {
