@@ -6,6 +6,7 @@ import { runCompliancePrograms, runRenewals } from './beam/renewals'
 import { runEscalations } from './beam/escalations'
 import { REPORT_CRON, runScheduledReports } from './beam/scheduled-reports'
 import { withDemo } from './modules/demo/index.mjs'
+import { withFirstRun, type FirstRunContent } from '@runeditrun/rer/modules/first-run'
 import start from '@tanstack/react-start/server-entry'
 import { Hono } from 'hono'
 import { dispatch } from './base/dispatch'
@@ -13,7 +14,7 @@ import { rejectedResponse } from './base/rejected-response'
 import { staticAssetResponse } from './base/static-assets'
 import { deploymentHealth } from './base/deployment-health'
 import { lobbyResponse } from './base/lobby'
-import { setupStateResponse } from './base/setup-state'
+import { baseOwnerClaim, setupStateResponse } from './base/setup-state'
 import { authResponse, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
 import { beamResponse } from './beam/http'
@@ -22,6 +23,12 @@ import { seedDemo } from './demo'
 import { scheduledInactivity } from './beam/inactivity-scheduled'
 import { runUpkeep } from './beam/upkeep'
 import { beamImportDoor } from './beam/movein/door'
+import { applyFirstRun } from './beam/first-run'
+import firstRun from './first-run.json'
+import branding from './branding.json'
+
+const { content } = firstRun as typeof firstRun & { content?: FirstRunContent }
+const hasCompany = (env: Bindings) => !!content && env.RER_DEMO !== '1'
 
 const api = new Hono<{ Bindings: Bindings }>()
 api.get('/health', (context) => context.json({ status: 'ok', ...deploymentHealth(context.env) }))
@@ -34,7 +41,7 @@ function noTransform(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
-export default withDemo({
+const worker = {
   async scheduled(controller, env) {
     const bindings = runtimeBindings(env)
     if (controller.cron === REPORT_CRON) return runScheduledReports(bindings, controller.scheduledTime)
@@ -66,11 +73,31 @@ export default withDemo({
     // The installed variant: the Lobby at / and the public claim state it reads.
     const state = await setupStateResponse(request, runtimeBindings(env))
     if (state) return state
-    const lobby = await lobbyResponse(request, runtimeBindings(env), identity)
+    const lobby = hasCompany(env)
+      ? await lobbyResponse(request, bindings, identity, baseOwnerClaim, req => operatorAuth(bindings).getSession(req),
+        { name: branding.name, signInLine: 'Sign in to access your staff training.' })
+      : await lobbyResponse(request, bindings, identity)
     if (lobby) return themeDocument(runtimeBindings(env), lobby)
     const beam = await beamResponse(request, env)
     if (beam && ['/portal/', '/app/portal/', '/app/offline/'].some(prefix => new URL(request.url).pathname.startsWith(prefix))) return beam
     if (beam) return request.headers.has('authorization') && beam.status >= 400 ? rejectedResponse(request, beam) : themeDocument(runtimeBindings(env), beam)
     return dispatch(request, () => api.fetch(request, env, execution), async () => noTransform(await start.fetch(request)))
+  },
+} satisfies ExportedHandler<Bindings>
+
+const companyWorker = withFirstRun<Bindings, typeof worker>(worker, { content, apply: applyFirstRun })
+
+// The installer reaches the Worker before the owner claim exists. Wait for
+// that durable claim so first-run never records a no-op for a new company.
+async function workerFor(env: Bindings) {
+  return hasCompany(env) && await baseOwnerClaim(env.DB) ? companyWorker : worker
+}
+
+export default withDemo({
+  async fetch(request, env, execution) {
+    return (await workerFor(env)).fetch(request, env, execution)
+  },
+  async scheduled(controller, env) {
+    return (await workerFor(env)).scheduled(controller, env)
   },
 } satisfies ExportedHandler<Bindings>, { seed: seedDemo })

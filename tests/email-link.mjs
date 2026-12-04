@@ -7,6 +7,7 @@ const queued=await queuedEntrypoint(import.meta.url,'verify:email-link');if(queu
 import assert from 'node:assert/strict'
 import { emittedWorker } from './runtime.mjs'
 import { configurationCheck } from './configuration.mjs'
+import { standalonePolicy } from './beam/door/local-policy.mjs'
 
 const clock = Date.now()
 const worker = await emittedWorker(process.env.BEAM_WORKER_CHECKOUT ? undefined : { clock })
@@ -75,7 +76,10 @@ try {
   assert.equal((await worker.fetch('/auth/session', { headers: { cookie } })).status, 401, 'OPS-007: replaying the old cookie is refused')
   assert.equal((await worker.fetch('/auth/session', { headers: { cookie: freshCookie } })).status, 200, 'OPS-007: signing out the old session leaves the fresh session live')
   console.log('Email-link sign-in passed against the emitted Worker: claim, mailed link, confirmation, session; OPS-007 partial qualification: mail refusal, safe fresh-link recovery, isolated session revocation')
-  if (!process.env.BEAM_WORKER_CHECKOUT) await languageCheck(freshCookie)
+  if (!process.env.BEAM_WORKER_CHECKOUT) {
+    await standalonePolicy(worker, freshCookie)
+    await languageCheck(freshCookie)
+  }
 } finally {
   await worker.close()
 }

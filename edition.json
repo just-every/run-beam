@@ -42,6 +42,7 @@
           "src/auth.server.ts",
           "src/identity.ts",
           "src/server.ts",
+          "src/first-run.json",
           "src/site",
           "docs",
           "vite.site.config.ts",

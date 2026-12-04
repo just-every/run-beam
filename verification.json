@@ -88,6 +88,14 @@
   ],
   "nightly": [
     {
+      "name": "company-first-run",
+      "browser": true,
+      "hosted": false,
+      "commands": [
+        "BEAM_TEST_CHECKOUT=1 node tests/beam/company-first-run.mjs"
+      ]
+    },
+    {
       "name": "clone-journey",
       "browser": true,
       "hosted": false,

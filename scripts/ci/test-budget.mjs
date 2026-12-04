@@ -24,11 +24,12 @@ const siteCount = count(site, /^\s*test\s*\(/gm);
 if (!flowCount || !regressionNames.length || !siteCount) throw Error('Could not read Beam test registrations');
 
 // These scripts cover one journey each, with two exceptions. Email-link also
-// runs offline diagnostics and mail-off sign-in. Model-browser runs locale
+// runs offline diagnostics, mail-off sign-in and standalone agent policy.
+// Model-browser runs locale
 // approval and source-grounded course preparation.
 const standalone = new Map([
   ['node tests/beam/dev-personas.mjs', 1],
-  ['pnpm run test:email-link', 3],
+  ['pnpm run test:email-link', 4],
   ['node tests/beam/microsoft-browser.mjs', 1],
   ['node tests/beam/model-browser.mjs', 2],
   ['node tests/beam/erasure-browser.mjs', 1],
@@ -36,6 +37,7 @@ const standalone = new Map([
   ['node tests/beam/offline-learning-browser.mjs', 1],
   ['node tests/beam/shared-tablet-browser.mjs', 1],
   ['pnpm run test:journey', 1],
+  ['node tests/beam/company-first-run.mjs', 1],
 ]);
 
 function commandCount(command) {

@@ -114,6 +114,36 @@ and pnpm 10.12.4, selected automatically. `RUN-LOCALLY.md` and
 
 ## Adapt Beam to your business
 
+Use `rer setup --answers exports/answers.json --non-interactive` with a
+private mode-0600 JSON file. Include the approved owner mailbox in
+`OWNER_EMAIL` and the workplace details in `company`. For example:
+
+```json
+{
+  "OWNER_EMAIL": "training@sample-workshop.example",
+  "company": {
+    "name": "Sample Workshop",
+    "timeZone": "America/Denver",
+    "about": "We repair and service commuter bicycles.",
+    "offers": [{ "name": "Flat repair", "description": "We patch and replace inner tubes." }]
+  }
+}
+```
+
+For a new workspace, setup saves the employer name and due-date time zone.
+Open the private `RER_OPEN` URL from `rer dev`, confirm the owner account if
+prompted, then open the onboarding draft from **Manage training**. Review the
+company details and add your procedures. The named reviewer publishes the
+course before it can be assigned to learners.
+
+Use a named IANA time zone and set `APP_NAME` to a shorter display name if
+the company name exceeds 80 characters. `company.about` and `company.offers`
+are optional and must fit in a 50,000-character lesson. Setup writes the
+approved company content to `src/first-run.json` and the branding to
+`src/branding.json` for the company's build. Keep private answers and secrets
+out of Git. Existing settings and courses take precedence over first-run
+content.
+
 - **Installation name and colour.** Supply `APP_NAME` and `PRIMARY_COLOR`
   (six-digit hex) in the private setup answers. Setup writes `src/branding.json`
   before building the app. Use a separate checkout to try a customer brand and
