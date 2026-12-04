@@ -1,3 +1,4 @@
+import { createOwnerMailProofHandler } from '@runeditrun/rer/modules/operator-auth'
 import { entraAuth, entraSessionAllowed } from './beam/entra'
 import { entraProviderConfig } from './beam/entra/oidc'
 import { frontlineResponse } from './beam/frontline-auth'
@@ -83,6 +84,10 @@ export interface Bindings {
 
 export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN && env.AUTH_LOCAL === 'true' ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env
 export const authConfig = (env: Bindings): AuthConfig => ({ dependencies: true, origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_PROVIDER === 'none' ? undefined : env.MAIL_FROM, branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href } })
+const ownerMailProof = createOwnerMailProofHandler((env: Bindings) => ({
+ db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env,
+}))
+
 // ORG-002: a learning administrator under an active grant may invite members, as Base's admin role may. Their only door
 // for it is Beam's People form (src/beam/people.ts), which places each invitee in their units' teams; an invitation
 // they sent stops admitting once their grant ends, because Base checks the issuer again when it is used.
@@ -140,6 +145,8 @@ export async function authResponse(request: Request, original: Bindings): Promis
 
 async function configuredAuthResponse(request: Request, original: Bindings): Promise<Response | null> {
  const env = runtimeBindings(original), url = new URL(request.url)
+ const proof = await ownerMailProof(request, env)
+ if (proof) return proof
  const tablet = await sharedTabletResponse(env, request)
  if (tablet) return tablet
  const settings = await businessSettings(env).handle(request)

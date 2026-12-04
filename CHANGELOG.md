@@ -3,7 +3,8 @@
 ## 0.1.4 — 2026-12-04
 
 - Set up Beam with a company name, time zone and an editable onboarding draft built from the company's overview and offerings.
-- Use rer 0.2.190 and the refreshed shared MCP door. Standalone installations apply the default policy to already scoped credentials. Paired installations use signed Business policy.
+- Use rer 0.2.191 and the refreshed shared MCP door. Standalone installations apply the default policy to already scoped credentials. Paired installations use signed Business policy.
+- Check deployed owner mail through `rer smoke` with the configured sender.
 - Follow the shared agent instructions for first setup, adaptation, deployment and later updates.
 
 No database migrations are required from 0.1.3.
