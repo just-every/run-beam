@@ -130,7 +130,11 @@
           "migrations/core/0138_beam_practical_checklists.sql",
           "migrations/core/0139_beam_shared_tablets.sql",
           "migrations/core/0140_beam_assignment_notifications.sql",
-          "migrations/core/0141_beam_saml.sql"
+          "migrations/core/0141_beam_saml.sql",
+          "migrations/core/0142_agent_installer_grants.sql",
+          "migrations/core/0143_agent_access_revocations.sql",
+          "migrations/core/0144_owner_mailboxes.sql",
+          "migrations/core/0145_local_mail_authority.sql"
         ]
       }
     },
@@ -149,6 +153,7 @@
           "src/modules/demo",
           "src/modules/d1-transport",
           "src/modules/agent-door",
+          "src/modules/agent-access-revocation",
           "src/modules/business-settings",
           "src/foundation/runtime"
         ],

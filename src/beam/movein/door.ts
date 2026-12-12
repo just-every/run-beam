@@ -135,7 +135,7 @@ export async function beamImportDoor(request: Request, original: Bindings): Prom
     destination, format: 'json' as const, reversalPolicy: 'preserve-conflicts' as const,
     limits: {maxBytes: 64 * 1024 * 1024, maxRecords: 100_000, maxRecordBytes: 64 * 1024 * 1024}}
   if (path.startsWith('/api/rer/import/')) {
-    if (!env.RER_OWNER_CLAIM_PUBLIC_KEYS || !env.RER_OWNER_CLAIM_ISSUER || !env.RER_OWNER_CLAIM_INSTALLATION_ID) return notFound()
+    if (env.RER_IMPORT_DOOR === 'off' || !env.RER_OWNER_CLAIM_PUBLIC_KEYS || !env.RER_OWNER_CLAIM_ISSUER || !env.RER_OWNER_CLAIM_INSTALLATION_ID) return notFound()
     let publicKeys: Record<string, JsonWebKey>
     try { publicKeys = JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) } catch { return notFound() }
     const options: ImportDoorOptions = {...runtime, source, installationId: importInstallationId,

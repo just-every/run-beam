@@ -69,7 +69,7 @@
           "originVariable": "AUTH_ORIGIN",
           "signIn": {
             "path": "/signin",
-            "loginHint": false
+            "loginHint": true
           }
         }
       },

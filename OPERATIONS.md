@@ -222,3 +222,7 @@ mixed media and package resume. It prints the exact candidate SHA and workload
 receipt. Run it outside push Verify. It does not establish production media
 sizes, sustained hosted throughput, provider quota exhaustion or actual billing;
 OPS-008 remains partial until those named qualification gaps are closed.
+
+## Agent access after recovery
+
+Backups exclude installer grants and local mailbox proof. If a backup predates a token revocation, keep agent access closed until later denials are restored or the affected tokens expire.

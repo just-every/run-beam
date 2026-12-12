@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5 — 2026-12-12
+
+Business can verify the active Beam owner and revoke individual agent tokens. Open can prefill the sign-in email. Owner verification follows the Beam history import switch and respects revoked keys.
+
+Apply migrations 0142 through 0145 in order. The deployment setting RER_IMPORT_DOOR=off closes Business imports even when the saved switch is on.
+
 ## 0.1.4 — 2026-12-04
 
 - Set up Beam with a company name, time zone and an editable onboarding draft built from the company's overview and offerings.

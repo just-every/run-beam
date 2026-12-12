@@ -5,6 +5,7 @@ import { runWebhooks } from './beam/webhooks'
 import { runCompliancePrograms, runRenewals } from './beam/renewals'
 import { runEscalations } from './beam/escalations'
 import { REPORT_CRON, runScheduledReports } from './beam/scheduled-reports'
+import { OWNER_CLAIM_STATUS_PATH } from './modules/demo/owner-claim-status.mjs'
 import { withDemo } from './modules/demo/index.mjs'
 import { withFirstRun, type FirstRunContent } from '@runeditrun/rer/modules/first-run'
 import start from '@tanstack/react-start/server-entry'
@@ -22,7 +23,7 @@ import { tabletCookie } from './beam/shared-tablets'
 import { seedDemo } from './demo'
 import { scheduledInactivity } from './beam/inactivity-scheduled'
 import { runUpkeep } from './beam/upkeep'
-import { beamImportDoor } from './beam/movein/door'
+import { beamImportDoor, importInstallationId } from './beam/movein/door'
 import { applyFirstRun } from './beam/first-run'
 import firstRun from './first-run.json'
 import branding from './branding.json'
@@ -95,9 +96,11 @@ async function workerFor(env: Bindings) {
 
 export default withDemo({
   async fetch(request, env, execution) {
+    // Leave the signed read to withDemo before any onboarding or member provisioning.
+    if (new URL(request.url).pathname === OWNER_CLAIM_STATUS_PATH) return new Response(null, { status: 404 })
     return (await workerFor(env)).fetch(request, env, execution)
   },
   async scheduled(controller, env) {
     return (await workerFor(env)).scheduled(controller, env)
   },
-} satisfies ExportedHandler<Bindings>, { seed: seedDemo })
+} satisfies ExportedHandler<Bindings>, { seed: seedDemo, importDoor: () => ({ key: importInstallationId }) })
