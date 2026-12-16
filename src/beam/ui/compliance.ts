@@ -1,5 +1,5 @@
 // Manage training (/app/manage), the manager's main screen: team chips, the four count cards, the agent strip, one
-// status's queue, course coverage and the decision panel for the selected record; then assigning and offline training.
+// status's queue, course coverage and the decision panel for the selected record.
 import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
 import { permits } from '../scope'
@@ -45,14 +45,20 @@ export async function managePage(env: Bindings, actor: Actor, request: Request, 
   const teamName = view.teams.find(team => team.id === filters.team)?.name
   const tools = h`<details class="pop"><summary>${teamName ?? 'All teams'}${raw(icon('chevron', { size: 16, className: 'pop-chevron' }))}</summary><ul><li><a href="${link({ team: '' })}"${filters.team ? '' : raw(' aria-current="true"')}>All teams</a></li>${view.teams.map(team => h`<li><a href="${link({ team: team.id })}"${team.id === filters.team ? raw(' aria-current="true"') : ''}>${team.name}</a></li>`)}</ul></details>`
 
-  const head = h`<div class="page-head"><h1>Manage training</h1>${view.teams.length ? h`<ul class="chips" aria-label="Teams">${view.teams.map(team => h`<li><a href="${link({ team: team.id === filters.team ? '' : team.id })}"${team.id === filters.team ? raw(' aria-current="true"') : ''}>${team.name}<b>${count(team.people)}</b></a></li>`)}</ul>` : ''}</div>`
+  const head = h`<div class="page-head"><div class="manage-title"><h1>Manage training</h1>
+    <div class="training-actions">
+      <button type="button" commandfor="assign-course" command="show-modal">Assign a course</button>
+      <button type="button" class="secondary" commandfor="record-offline" command="show-modal">Record offline training</button>
+    </div>
+  </div>${view.teams.length ? h`<ul class="chips" aria-label="Teams">${view.teams.map(team => h`<li><a href="${link({ team: team.id === filters.team ? '' : team.id })}"${team.id === filters.team ? raw(' aria-current="true"') : ''}>${team.name}<b>${count(team.people)}</b></a></li>`)}</ul>` : ''}</div>`
   const cards = h`<ul class="counts" aria-label="Training records by status">${CARDS.map(item => h`<li><a class="count-card tone-${item.tone}" href="${link({ status: item.status })}"${item.status === filters.status ? raw(' aria-current="true"') : ''}><strong>${count(view.counts[item.status])}</strong><span>${label(item, view.window.days)}</span><i class="disc">${raw(icon(item.icon, { size: 22 }))}</i></a></li>`)}</ul>`
   const courseList = courses.filter(course => course.publishedRevision).map(course => ({ id: course.id, title: course.title }))
   const onboarding = actor.owner && courses.find(course => course.id === ONBOARDING_COURSE && !course.publishedRevision && !course.retiredAt && !course.archivedAt)
   const starter = onboarding ? card('Onboarding draft', h`<p><a href="/app/courses/${onboarding.id}">${onboarding.title}</a></p><p>Review the company details and add your procedures. Publish the reviewed revision before assigning it to staff.</p>`) : ''
   const body = h`<div class="manage">${head}${starter}${cards}${agentStrip(view, zone)}${queue(view, link, zone, courseList)}${decision(view, link, zone)}
 ${coverage(view)}${manageExceptions(view, zone)}
-<div class="manage-forms">${assignCard(courses, list, zone)}${offlineCard(courses, list, attestedRevisions, zone)}</div></div>`
+</div>
+${assignCard(courses, list, zone)}${offlineCard(courses, list, attestedRevisions, zone)}`
   return page('Manage', actor, body, { current: '/app/manage', url, tools, wide: true })
 }
 
@@ -155,7 +161,14 @@ ${message ? h`<section class="draft-message"><h3>Message to ${firstName(row.lear
 
 function coverage(view: ComplianceView): Html {
   const n = (value: number, tone: string) => h`<strong class="n n-${value ? tone : 'zero'}">${count(value)}</strong>`
-  return card('Course coverage', view.coverage.length ? h`<div class="table-wrap"><table class="coverage-table stacked"><thead><tr><th scope="col">Course</th><th scope="col">Total</th><th scope="col">Completed</th><th scope="col">Expiring in 30 days</th><th scope="col">Overdue</th><th scope="col">Open</th></tr></thead><tbody>${view.coverage.map(row => h`<tr><th scope="row"><a href="/app/reports?course=${row.course}">${row.title}</a></th><td>${cellLabel('Total')}${n(row.total, 'ink')}</td><td>${cellLabel('Completed')}${n(row.completed, 'done')}</td><td>${cellLabel('Expiring in 30 days')}${n(row.expiring, 'waiting')}</td><td>${cellLabel('Overdue')}${n(row.overdue, 'late')}</td><td>${cellLabel('Open')}${n(row.open, 'ink')}</td></tr>`)}</tbody></table></div>` : h`<p class="muted">Nothing is assigned yet. Publish a course, then assign it below.</p>`, { className: 'coverage' })
+  return card('Course coverage', view.coverage.length ? h`<div class="table-wrap"><table class="coverage-table stacked"><thead><tr><th scope="col">Course</th><th scope="col">Total</th><th scope="col">Completed</th><th scope="col">Expiring in 30 days</th><th scope="col">Overdue</th><th scope="col">Open</th></tr></thead><tbody>${view.coverage.map(row => h`<tr><th scope="row"><a href="/app/reports?course=${row.course}">${row.title}</a></th><td>${cellLabel('Total')}${n(row.total, 'ink')}</td><td>${cellLabel('Completed')}${n(row.completed, 'done')}</td><td>${cellLabel('Expiring in 30 days')}${n(row.expiring, 'waiting')}</td><td>${cellLabel('Overdue')}${n(row.overdue, 'late')}</td><td>${cellLabel('Open')}${n(row.open, 'ink')}</td></tr>`)}</tbody></table></div>` : h`<p class="muted">Nothing is assigned yet. Publish a course, then select “Assign a course”.</p>`, { className: 'coverage' })
+}
+
+function trainingDialog(id: string, title: string, body: Html): Html {
+  return h`<dialog class="training-dialog" id="${id}" aria-labelledby="${id}-title">
+    <header><h2 id="${id}-title">${title}</h2><button type="button" class="secondary small" commandfor="${id}" command="close" autofocus>Close</button></header>
+    ${body}
+  </dialog>`
 }
 
 function assignCard(courses: Awaited<ReturnType<typeof listCourses>>, list: Awaited<ReturnType<typeof people>>, zone: string): Html {
@@ -164,12 +177,12 @@ function assignCard(courses: Awaited<ReturnType<typeof listCourses>>, list: Awai
   const memberOptions = list.members.map(member => ({ value: member.id, label: member.name }))
   const teamOptions = list.teams.map(team => ({ value: team.id, label: team.name }))
   const zones = Intl.supportedValuesOf('timeZone').map(value => ({ value, label: value }))
-  return card('Assign a course', published.length ? form('assignment.create', '/app/manage', h`<div class="form-row"><div>${select('Course', 'course', published)}</div><div>${field('Due date', 'dueDate', { type: 'date', value: localDate(Date.now() + 14 * 86_400_000, zone) })}</div><div>${field('Due time', 'dueTime', { type: 'time', value: '17:00' })}</div><div>${select('Time zone', 'timezone', zones, zone)}</div></div>${teamOptions.length ? checks('Teams', 'teams', teamOptions) : ''}${checks('People', 'learners', memberOptions, [], { scroll: true })}`, 'Assign') : h`<p class="muted">Publish a course first.</p>`)
+  return trainingDialog('assign-course', 'Assign a course', published.length ? form('assignment.create', '/app/manage', h`<div class="form-row"><div>${select('Course', 'course', published)}</div><div>${field('Due date', 'dueDate', { type: 'date', value: localDate(Date.now() + 14 * 86_400_000, zone) })}</div><div>${field('Due time', 'dueTime', { type: 'time', value: '17:00' })}</div><div>${select('Time zone', 'timezone', zones, zone)}</div></div>${teamOptions.length ? checks('Teams', 'teams', teamOptions) : ''}${checks('People', 'learners', memberOptions, [], { scroll: true })}`, 'Assign') : h`<p class="muted">Publish a course first.</p>`)
 }
 
 function offlineCard(courses: Awaited<ReturnType<typeof listCourses>>, list: Awaited<ReturnType<typeof people>>, revisions: any[], zone: string): Html {
   // A retired course is never offered for new assignment (AUTHOR-005).
   const published = courses.filter(course => course.publishedRevision && !course.retiredAt).map(course => ({ value: course.id, label: course.title }))
   const memberOptions = list.members.map(member => ({ value: member.id, label: member.name }))
-  return card('Record offline training', published.length ? form('offline.record', '/app/manage', h`${hidden('submission', crypto.randomUUID())}<div class="form-row"><div>${select('Course', 'course', published)}</div><div>${select('Revision', 'revision', revisions.map(revision => ({ value: revision.id, label: `Revision ${revision.number}`, group: revision.title })), '', { hint: 'Must match the course.' })}</div><div>${field('Held on', 'heldOn', { type: 'date', value: localDate(Date.now(), zone) })}</div><div>${field('Instructor', 'instructor')}</div><div>${field('Location', 'location')}</div></div>${checks('Attendees', 'learners', memberOptions, [], { scroll: true })}${area('Attestation', 'attestation')}${fileField('Evidence file (optional, for example a signed attendance sheet)', 'file')}`, 'Record attendance', { multipart: true }) : h`<p class="muted">Publish a course first.</p>`)
+  return trainingDialog('record-offline', 'Record offline training', published.length ? form('offline.record', '/app/manage', h`${hidden('submission', crypto.randomUUID())}<div class="form-row"><div>${select('Course', 'course', published)}</div><div>${select('Revision', 'revision', revisions.map(revision => ({ value: revision.id, label: `Revision ${revision.number}`, group: revision.title })), '', { hint: 'Must match the course.' })}</div><div>${field('Held on', 'heldOn', { type: 'date', value: localDate(Date.now(), zone) })}</div><div>${field('Instructor', 'instructor')}</div><div>${field('Location', 'location')}</div></div>${checks('Attendees', 'learners', memberOptions, [], { scroll: true })}${area('Attestation', 'attestation')}${fileField('Evidence file (optional, for example a signed attendance sheet)', 'file')}`, 'Record attendance', { multipart: true }) : h`<p class="muted">Publish a course first.</p>`)
 }

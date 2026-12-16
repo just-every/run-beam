@@ -1134,7 +1134,7 @@
       "executable": false
     },
     "public/beam.css": {
-      "sha256": "e269bb48f35f1e290859514c8b32273e379948c8a2eb9e88934c55967db185ba",
+      "sha256": "e397795543ed894e6a6f6909af433254165b91d1e72fa230237ec8b4f54ae25e",
       "executable": false
     },
     "public/brand/favicon-16.png": {
@@ -2794,7 +2794,7 @@
       "executable": false
     },
     "src/beam/messages.ts": {
-      "sha256": "6d5854c9a63a51919cab3169a5d9127a57198050c2b245490e4a97150030bac4",
+      "sha256": "c61cf0127e6ec5b712bf193fef93e9274b0f1f38dd6bece3c8474444a751350c",
       "executable": false
     },
     "src/beam/microlearning.ts": {
@@ -3346,7 +3346,7 @@
       "executable": false
     },
     "src/beam/ui/compliance.ts": {
-      "sha256": "20939d770524d0ef19d4063a2cc0fa894738e66aa864fb3a940de593086cbb27",
+      "sha256": "daf5a32742e8b0dee3279ead54ed94eaefc14929a615514299b3e2635a65afc3",
       "executable": false
     },
     "src/beam/ui/course-access.ts": {
@@ -3430,7 +3430,7 @@
       "executable": false
     },
     "src/beam/ui/html.ts": {
-      "sha256": "80333c9f050ff4cc7473331c3eac159169a70e1bdf1d0f20e5b59cc44d7acead",
+      "sha256": "f959eae5cdeb2411a3fbc38d5c10ebe559a522ebfba22e120d2cc762c2dce9ff",
       "executable": false
     },
     "src/beam/ui/icons.ts": {
@@ -6266,7 +6266,7 @@
       "executable": false
     },
     "tests/beam/journey.mjs": {
-      "sha256": "1fd930e1c43c7ad7799993796b48a01cd761038a3f48990a3703d3903dc93625",
+      "sha256": "7960de476507128dfe93e61ff5df4d6bd91fa026a76a7e875396ac9b49b0957a",
       "executable": false
     },
     "tests/beam/legacy-archive-data.mjs": {

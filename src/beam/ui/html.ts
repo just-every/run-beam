@@ -36,32 +36,41 @@ const administrator = (actor: Actor) => actor.adminUnits.length > 0
 // A course's own author (ORG-003) opens Courses for those courses.
 const courseAuthor = (actor: Actor) => actor.authorOf.length > 0
 type NavItem = { href: string; label: string; icon: IconName; show: (actor: Actor) => boolean; count?: (shell: Shell) => number }
-const LEARNING: NavItem = { href: '/app/learning', label: 'My learning', icon: 'home', show: () => true }
-const NAV: NavItem[] = [
-  { href: '/app/manage', label: 'Manage', icon: 'document', show: actor => manager(actor) || !!actor.grants.reports },
-  { href: '/app/people', label: 'People', icon: 'people', show: actor => manager(actor) || administrator(actor) || !!actor.grants.people, count: shell => shell.people },
-  { href: '/app/courses', label: 'Courses', icon: 'book', show: actor => preparer(actor) || administrator(actor) || courseAuthor(actor) || !!actor.grants.courses },
-  { href: '/app/programs', label: 'Programs', icon: 'clipboard', show: canReviewPrograms },
-  { href: '/app/paths', label: 'Paths', icon: 'route', show: manager },
-  { href: '/app/automation', label: 'Automation', icon: 'route', show: actor => actor.owner || administrator(actor) },
-  { href: '/app/sources', label: 'Sources', icon: 'database', show: preparer },
-  { href: '/app/agent', label: 'Agent work', icon: 'spark', show: preparer, count: shell => shell.waiting },
-  { href: '/app/notifications', label: 'Notification rules', icon: 'bell', show: actor => actor.owner || administrator(actor) || !!actor.grants.notifications },
-  { href: '/app/announcements', label: 'Announcements', icon: 'bell', show: actor => manager(actor) || administrator(actor) || !!actor.instructor },
-  { href: '/app/reports', label: 'Reports', icon: 'chart', show: actor => manager(actor) || administrator(actor) || !!actor.grants.reports },
-  LEARNING,
-  { href: '/app/catalog', label: 'Catalog', icon: 'book', show: () => true },
-  { href: '/app/skills', label: 'Skills', icon: 'route', show: actor => !!actor.business },
-  { href: '/app/sessions', label: 'Sessions', icon: 'calendar', show: () => true },
-  { href: '/app/recognition', label: 'Recognition', icon: 'rosette', show: actor => !!actor.business },
-  { href: '/app/external', label: 'Certificates', icon: 'clipboard', show: actor => !!actor.business },
-  { href: '/app/evidence', label: 'Shared evidence', icon: 'document', show: actor => actor.auditor },
-  { href: '/app/integrations', label: 'Integrations', icon: 'plug', show: actor => actor.owner },
-  { href: '/app/access', label: 'Access', icon: 'database', show: actor => actor.owner },
-  { href: '/app/audit', label: 'Audit', icon: 'clipboard', show: actor => actor.owner || administrator(actor) || actor.auditor },
-  { href: '/app/import', label: 'Move in', icon: 'plug', show: actor => actor.owner },
-  { href: '/app/business', label: 'Settings', icon: 'gear', show: actor => actor.owner },
-]
+const NAV: Record<string, NavItem[]> = {
+  'Team': [
+    { href: '/app/manage', label: 'Manage', icon: 'document', show: actor => manager(actor) || !!actor.grants.reports },
+    { href: '/app/people', label: 'People', icon: 'people', show: actor => manager(actor) || administrator(actor) || !!actor.grants.people, count: shell => shell.people },
+    { href: '/app/agent', label: 'Agent work', icon: 'spark', show: preparer, count: shell => shell.waiting },
+    { href: '/app/reports', label: 'Reports', icon: 'chart', show: actor => manager(actor) || administrator(actor) || !!actor.grants.reports },
+  ],
+  'Course library': [
+    { href: '/app/courses', label: 'Courses', icon: 'book', show: actor => preparer(actor) || administrator(actor) || courseAuthor(actor) || !!actor.grants.courses },
+    { href: '/app/programs', label: 'Programs', icon: 'clipboard', show: canReviewPrograms },
+    { href: '/app/paths', label: 'Paths', icon: 'route', show: manager },
+    { href: '/app/sources', label: 'Sources', icon: 'database', show: preparer },
+  ],
+  'Learning': [
+    { href: '/app/learning', label: 'My learning', icon: 'home', show: () => true },
+    { href: '/app/catalog', label: 'Catalog', icon: 'book', show: () => true },
+    { href: '/app/skills', label: 'Skills', icon: 'route', show: actor => !!actor.business },
+    { href: '/app/sessions', label: 'Sessions', icon: 'calendar', show: () => true },
+    { href: '/app/recognition', label: 'Recognition', icon: 'rosette', show: actor => !!actor.business },
+    { href: '/app/external', label: 'Certificates', icon: 'clipboard', show: actor => !!actor.business },
+  ],
+  'Operations': [
+    { href: '/app/automation', label: 'Automation', icon: 'route', show: actor => actor.owner || administrator(actor) },
+    { href: '/app/notifications', label: 'Notification rules', icon: 'bell', show: actor => actor.owner || administrator(actor) || !!actor.grants.notifications },
+    { href: '/app/announcements', label: 'Announcements', icon: 'bell', show: actor => manager(actor) || administrator(actor) || !!actor.instructor },
+  ],
+  'Administration': [
+    { href: '/app/evidence', label: 'Shared evidence', icon: 'document', show: actor => actor.auditor },
+    { href: '/app/integrations', label: 'Integrations', icon: 'plug', show: actor => actor.owner },
+    { href: '/app/access', label: 'Access', icon: 'database', show: actor => actor.owner },
+    { href: '/app/audit', label: 'Audit', icon: 'clipboard', show: actor => actor.owner || administrator(actor) || actor.auditor },
+    { href: '/app/import', label: 'Move in', icon: 'plug', show: actor => actor.owner },
+    { href: '/app/business', label: 'Settings', icon: 'gear', show: actor => actor.owner },
+  ],
+}
 
 /** What the frame shows around every page: active people, decisions waiting at Agent work, and the business's clock. */
 export interface Shell { people: number; waiting: number; now: number; zone: string }
@@ -80,11 +89,21 @@ const roleLine = (actor: Actor) => actor.owner ? 'Owner' : [...(administrator(ac
 
 function rail(actor: Actor, current: string, shell?: Shell): Html {
   // Until the owner names the business every /app page leads to it, so the rail shows only the brand and the person.
-  const items = !actor.business ? [] : manager(actor) ? NAV.filter(item => item.show(actor)) : [LEARNING, ...NAV.filter(item => item !== LEARNING && item.show(actor))]
-  return h`<nav class="nav" aria-label="${t(actor, 'Main')}"><ul>${items.map(item => {
+  const leadsTeam = manager(actor)
+  const groups = Object.keys(NAV)
+  const order = leadsTeam ? groups : ['Learning', ...groups.filter(group => group !== 'Learning')]
+  const links = (items: NavItem[]) => h`<ul>${items.map(item => {
     const count = shell && item.count ? item.count(shell) : 0
     return h`<li><a href="${item.href}"${item.href === current ? raw(' aria-current="page"') : ''}>${raw(icon(item.icon, { size: 22 }))}<span>${t(actor, item.label)}</span>${count ? h`<span class="count">${count.toLocaleString(actor.locale)}</span>` : ''}</a></li>`
-  })}</ul></nav>
+  })}</ul>`
+  return h`<nav id="main-nav" class="nav" aria-label="${t(actor, 'Main')}">${!actor.business ? '' : order.map(group => {
+    const items = NAV[group].filter(item => item.show(actor))
+    if (!items.length) return ''
+    const expanded = items.some(item => item.href === current)
+      || (leadsTeam ? group === 'Team' || group === 'Course library' : group === 'Learning')
+      || (shell && items.some(item => item.count?.(shell)))
+    return h`<details${expanded ? raw(' open') : ''}><summary>${t(actor, group)}${raw(icon('chevron', { size: 16 }))}</summary>${links(items)}</details>`
+  })}</nav>
 <div class="who">${raw(icon('person', { size: 26 }))}<p><strong>${actor.name}</strong><span>${t(actor, roleLine(actor))}</span>${actor.business && shell ? h`<span>${shell.people.toLocaleString(actor.locale)} ${t(actor, 'active people')}</span>` : ''}</p></div>`
 }
 
@@ -98,7 +117,7 @@ export function page(title: string, actor: Actor | null, body: Html, { current =
   const brand = h`<a class="brand" href="${brandHref}"><img src="/brand/mark.svg" alt="" width="30" height="35"><span data-rer-name>${branding.name}</span></a>`
   const clock = shell ? h`<p class="clock"><span>${formatWeekday(shell.now, shell.zone, actor?.locale)}</span><span>${formatClock(shell.now, shell.zone, actor?.locale)}</span></p>` : ''
   const document = h`<!doctype html><html lang="${locale ?? actor?.locale ?? 'en-US'}"${actor?.tabletSessionId ? h` data-tablet-session="${actor.tabletSessionId}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${actor?.tabletSessionId ? t(actor, 'Shared tablet') : title} · ${branding.name}</title><link rel="icon" href="/brand/mark.svg"><link rel="stylesheet" href="/site/fonts.css"><link rel="stylesheet" href="/site/theme.css"><link rel="stylesheet" href="/beam.css">${scripts.map(src => h`<script src="${src}" defer></script>`)}</head><body>
-<div class="app${actor ? '' : ' bare'}">${actor ? h`<input type="checkbox" id="menu-toggle" class="menu-toggle" aria-hidden="true" tabindex="-1"><aside class="rail">${brand}<label for="menu-toggle" class="menu-button">${raw(icon('menu', { size: 22 }))}<span>${t(actor, 'Menu')}</span></label>${rail(actor, current, shell)}</aside>` : h`<aside class="rail">${brand}</aside>`}
+<div class="app${actor ? '' : ' bare'}">${actor ? h`<aside class="rail">${brand}<input type="checkbox" id="menu-toggle" class="menu-toggle" aria-controls="main-nav"><label for="menu-toggle" class="menu-button">${raw(icon('menu', { size: 22 }))}<span>${t(actor, 'Menu')}</span></label>${rail(actor, current, shell)}</aside>` : h`<aside class="rail">${brand}</aside>`}
 <header class="topbar">${clock}${tools ?? ''}${actor?.tabletSessionId ? h`<form method="post" action="${TABLET_SIGNIN}/signout">${hidden('session', actor.tabletSessionId)}<button type="submit" class="secondary">${actor.locale === 'es-US' ? 'Cambiar de cuenta' : 'Switch account'}</button></form>` : ''}</header>
 <main class="work${wide ? ' wide' : ''}">${actor?.viewAs ? viewBanner(actor) : ''}${notice ? h`<p class="flash" role="status">${t(actor, notice)}</p>` : ''}${error ? h`<p class="flash error" role="alert">${t(actor, 'That did not work:')} ${t(actor, describeError(error))}</p>` : ''}${body}</main></div></body></html>`
   const directives = [headers['content-security-policy']]

@@ -69,6 +69,7 @@ const spanish: Record<string, string> = {
  'Credited until {date}': 'Crédito válido hasta el {date}',
  'Decision by {name} on {date}: {reason}': 'Decisión de {name} del {date}: {reason}',
  'Saved.': 'Guardado.',
+ 'Team': 'Equipo', 'Course library': 'Biblioteca de cursos', 'Learning': 'Aprendizaje', 'Operations': 'Operaciones', 'Administration': 'Administración',
  'My learning': 'Mi aprendizaje', 'Menu': 'Menú', 'Main': 'Principal', 'Learner': 'Estudiante',
  'Skills': 'Habilidades', 'Recognition': 'Reconocimiento', 'Certificates': 'Certificados',
  'question': 'pregunta', 'questions': 'preguntas', 'point': 'punto', 'points': 'puntos',
