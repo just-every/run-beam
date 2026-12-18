@@ -1,14 +1,9 @@
 {
-  "version": "0.1.5",
-  "previousVersion": "0.1.4",
-  "publicReleaseNotes": "Business can verify the active Beam owner and revoke individual agent tokens. Open can prefill the sign-in email. Owner verification follows the Beam history import switch and respects revoked keys.",
-  "migrations": [
-    "0142_agent_installer_grants.sql",
-    "0143_agent_access_revocations.sql",
-    "0144_owner_mailboxes.sql",
-    "0145_local_mail_authority.sql"
-  ],
+  "version": "0.1.6",
+  "previousVersion": "0.1.5",
+  "publicReleaseNotes": "Manage training opens on its counts, the overdue list and the decision panel. Assign a course and Record offline training open from two buttons in the page header instead of two long forms below. The side menu groups its links under Team, Course library, Learning, Operations and Administration, and opens the group that holds the current page.",
+  "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Preserve the database, settings and migration history. Apply the listed migrations in order and rebuild. Backups exclude installer grants and local mailbox proof. If a backup predates a token revocation, keep agent access closed until later denials are restored or the affected tokens expire.",
-  "date": "2026-12-12"
+  "agentUpdateInstructions": "Update from 0.1.5 without database migrations. Keep existing settings, pairing, access denials and the history import switch. Check that both training buttons open their forms and that every menu link you could reach before is still listed.",
+  "date": "2026-12-18"
 }
