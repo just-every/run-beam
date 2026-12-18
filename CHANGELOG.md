@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6 — 2026-12-18
+
+Manage training opens on its counts, the overdue list and the decision panel. Assign a course and Record offline training open from two buttons in the page header instead of two long forms below. The side menu groups its links under Team, Course library, Learning, Operations and Administration, and opens the group that holds the current page.
+
+Update from 0.1.5 without database migrations. Keep existing settings, pairing, access denials and the history import switch. Check that both training buttons open their forms and that every menu link you could reach before is still listed.
+
 ## 0.1.5 — 2026-12-12
 
 Business can verify the active Beam owner and revoke individual agent tokens. Open can prefill the sign-in email. Owner verification follows the Beam history import switch and respects revoked keys.
