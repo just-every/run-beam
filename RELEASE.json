@@ -1,9 +1,9 @@
 {
-  "version": "0.1.6",
-  "previousVersion": "0.1.5",
-  "publicReleaseNotes": "Manage training opens on its counts, the overdue list and the decision panel. Assign a course and Record offline training open from two buttons in the page header instead of two long forms below. The side menu groups its links under Team, Course library, Learning, Operations and Administration, and opens the group that holds the current page.",
+  "version": "0.1.7",
+  "previousVersion": "0.1.6",
+  "publicReleaseNotes": "When a learner moves to a new course revision, the history on their earlier assignment now shows the lessons they had finished. Beam 0.1.6 showed zero there. It separates lessons done in that revision from lessons carried in, names the next lesson, and says when the history is unavailable instead of showing zero. A reset keeps its own history. Each learner keeps the instructions of the revision they were assigned, with a notice when a newer one is published. Drafts no longer supply the title of published or past training. If the assessment stays the same, a move keeps quiz attempts, granted retries and a running quiz with its saved answers and original deadline. Reports, transcripts and certificates link to the revision and attempts behind each result.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Update from 0.1.5 without database migrations. Keep existing settings, pairing, access denials and the history import switch. Check that both training buttons open their forms and that every menu link you could reach before is still listed.",
-  "date": "2026-12-18"
+  "agentUpdateInstructions": "Update from 0.1.6 without database migrations. Keep the rer version, settings, pairing, access denials and the history import switch. Existing assignments, lessons, attempts and certificates stay as they are and the corrected history appears when you open them. Check one learner who was moved to a new revision: open the earlier assignment and compare its history with the transcript. Reports now count quiz attempts carried over by a move, and offer Canceled as a status. In the CSV, workbook and report feed, Quiz passed can also read awaiting grading or in progress. Update anything that expects only yes or no. To go back, serve 0.1.6 on the same database, files and settings. Courses, assignments, progress, attempts and certificates stay, but moved learners show zero earlier lessons again until you return. Let running timed quizzes finish first. On 0.1.6 a quiz that was moved while running disappears from the new assignment, and the learner can start a second one with a new deadline.",
+  "date": "2026-12-27"
 }
