@@ -22,7 +22,7 @@ import { accessBanner, accessCard, accessNote } from './access'
 import { accommodationCard, accommodationLabel, questionFields, timedQuiz, timedStart } from './timing'
 import { accommodations } from '../timing'
 import { listCourses } from '../courses'
-import { all, BeamError } from '../core'
+import { all, BeamError, type Row } from '../core'
 import { listProposals } from '../agent-work'
 import { assignmentView, lessonVideoCheckpoints } from '../learning'
 import { acknowledgmentList } from '../acknowledgments'
@@ -37,6 +37,7 @@ import { announcements } from '../announcements'
 import { receivedCard } from './announcements'
 import { business, memberNames } from '../people'
 import { certificate, learnerRecord, queues, reminders } from '../records'
+import { STATUS_LABELS as STATUS } from '../report'
 import { formatDate } from '../time'
 import { recognitionCard } from './recognition'
 import { notificationCard } from './notifications'
@@ -49,7 +50,6 @@ import { icon } from './icons'
 import { directoryCard } from './directory'
 import { learningSave, learningSavePage, offlineDownloadCard, OFFLINE_CLIENT } from './learning-connectivity'
 
-const STATUS: Record<string, string> = { open: 'Open', completed: 'Completed', expiring: 'Expiring', overdue: 'Overdue', cancelled: 'Canceled', replaced: 'Replaced', deferred: 'Deferred', exempt: 'Exempt' }
 const statusLabel = (row: any, actor: Actor) => row.state === 'overdue' ? `${t(actor, 'Overdue')}, ${counted(actor, 'day', 'days', row.daysOverdue)}` : t(actor, STATUS[row.state] ?? row.state)
 const METHOD: Record<string, string> = { lessons: 'lessons', assessed: 'lessons and assessment', offline: 'attested offline training' }
 const attemptState = (state: string) => ({ awaiting_review: 'waiting for the assessor', accepted: 'accepted', rejected: 'returned for resubmission' } as Record<string, string>)[state] ?? state.replace(/_/g, ' ')
@@ -78,9 +78,10 @@ export async function dashboard(env: Bindings, actor: Actor, url: URL) {
   ]), { id: 'review' }) : ''
   const assess = work.assessments.length ? card('Evidence and written answers to assess', rows(work.assessments.map(row => ({ title: `${row.learnerName} — ${row.courseTitle}`, href: `/app/attempts/${row.id}` }))), { id: 'assess' }) : ''
   const assigned = card(t(actor, 'Assigned to me'), open.length ? rows(open.map(row => ({ title: row.courseTitle, meta: [t(actor, 'Revision {revision}', { revision: row.revisionNumber }), t(actor, '{done} of {total} lessons', { done: row.lessonsDone, total: row.lessonsTotal }), t(actor, 'Due {date}', { date: formatDate(row.dueAt, row.timezone, actor.locale) }), accessNote({ state: row.access, opensAt: row.accessOpensAt, closesAt: row.accessClosesAt }, zone, actor.locale)].filter(Boolean).join(' · '), aside: progress(row.lessonsDone, row.lessonsTotal), href: `/app/learn/${row.id}` }))) : h`<p>${t(actor, 'Nothing is assigned to you right now.')}</p>${raw(bookStack)}`, { id: 'assigned', className: open.length ? '' : 'empty' })
-  const completed = card(t(actor, 'Completed'), record.completions.length ? rows(record.completions.map(row => ({ title: `${row.courseTitle} (${t(actor, 'revision')} ${localeNumber(actor, row.revisionNumber)})`, meta: h`${formatDate(row.completedAt, zone, actor.locale)}${row.expiresAt ? h` · ${t(actor, 'renew by')} ${formatDate(row.expiresAt, zone, actor.locale)}` : ''} · <a href="/app/certificates/${row.certificate}">${t(actor, 'Certificate')}</a>` }))) : h`<p>${t(actor, 'No completions yet.')}</p>${raw(documentSheet)}`, { id: 'done', className: record.completions.length ? '' : 'empty' })
+  const completed = card(t(actor, 'Completed'), record.completions.length ? rows(record.completions.map(row => ({ title: `${row.courseTitle} (${t(actor, 'revision')} ${localeNumber(actor, row.revisionNumber)})`, meta: h`${formatDate(row.completedAt, zone, actor.locale)}${row.expiresAt ? h` · ${t(actor, 'renew by')} ${formatDate(row.expiresAt, zone, actor.locale)}` : ''}${row.assignment ? h` · <a href="/app/learn/${row.assignment}">${t(actor, 'Assignment')}</a>` : ''} · <a href="/app/certificates/${row.certificate}">${t(actor, 'Certificate')}</a>` }))) : h`<p>${t(actor, 'No completions yet.')}</p>${raw(documentSheet)}`, { id: 'done', className: record.completions.length ? '' : 'empty' })
   const side = [review, assess].filter(Boolean)
   const body = h`<h1>${t(actor, 'My learning')}</h1>
+<p><a href="/app/records/${actor.id}/transcript">${t(actor, 'Transcript')}</a></p>
 ${actor.viewAs ? '' : form('language.change', '/app/learning', [select(t(actor, 'Language'), 'language', [{ value: 'default', label: t(actor, 'Use employer default') }, { value: 'en-US', label: 'English (US)' }, { value: 'es-US', label: 'Español (EE. UU.)' }], (await one(env, 'SELECT language FROM beam_members WHERE id=?', actor.id))?.language ?? 'default')], t(actor, 'Save language'), { secondary: true })}
 ${await notificationCard(env, actor, zone)}${await noticeCard(env, actor, zone)}${offerCard}${reminderCard}${externalCard(external, actor)}${await recognitionCard(env, actor)}${await discussionCard(env, actor)}${receivedCard(notices.received, actor, zone)}${acknowledgmentCard(acknowledgments.mine, actor.locale)}${asks}${agent}
 ${open.length ? assigned : ''}
@@ -103,19 +104,39 @@ export async function learnOverview(env: Bindings, actor: Actor, id: string, url
   const lessons = view.lessons.length ? card(t(actor, 'Lessons'), h`<ol class="rows numbered">${view.lessons.map(lesson => h`<li><a class="row row-link" href="/app/learn/${id}/lessons/${lesson.id}"><span class="row-text"><span class="row-title">${lesson.title}</span></span>${lesson.completed ? h`<span class="tag done">${t(actor, 'done')}</span>` : ''}${raw(icon('chevron', { size: 20, className: 'chevron' }))}</a></li>`)}</ol>`) : ''
   const timeLimit = view.quiz?.timeLimitMinutes ? ` ${t(actor, 'Time limit {n} minutes.', { n: localeNumber(actor, view.quiz.timeLimitMinutes) })}${view.quiz.extraMinutes ? t(actor, ' plus {n} minutes extra time ({accommodation})', { n: localeNumber(actor, view.quiz.extraMinutes), accommodation: accommodationLabel(view.quiz.accommodation!, undefined, actor.locale) }) : ''}` : ''
   const drawn = view.quiz?.draw ? ` ${t(actor, 'Each attempt draws {n} of {bank} questions.', { n: localeNumber(actor, view.quiz.draw), bank: localeNumber(actor, view.quiz.bank) })}` : ''
-  const quiz = view.quiz ? card(t(actor, 'Quiz'), h`<p>${t(actor, 'Pass mark {percent}%.', { percent: view.quiz.passPercent })}${drawn} ${view.quiz.passed ? t(actor, 'Passed.') : view.quiz.grading ? t(actor, 'Your written answers are waiting for the assessor.') : t(actor, '{n} attempts left.', { n: view.quiz.attemptsLeft })}${timeLimit}</p>${!view.quiz.passed && !view.quiz.grading && launchable && a.learner === actor.id ? (view.lessonsComplete ? h`<a class="button" href="/app/learn/${id}/quiz">${view.quiz.session ? t(actor, 'Return to the timed quiz') : t(actor, 'Take the quiz')}</a>` : h`<p class="muted">${t(actor, 'Available after every lesson is done.')}</p>`) : ''}`) : ''
+  const running = view.quiz?.session && launchable ? h`<p>${t(actor, 'Timed quiz')} · ${t(actor, 'ends {date}', { date: when(view.quiz.session.deadline, zone, zone, actor.locale) })}</p>` : ''
+  const quiz = view.quiz ? card(t(actor, 'Quiz'), h`<p>${t(actor, 'Pass mark {percent}%.', { percent: view.quiz.passPercent })}${drawn} ${view.quiz.passed ? t(actor, 'Passed.') : view.quiz.grading ? t(actor, 'Your written answers are waiting for the assessor.') : t(actor, view.quiz.attemptsLeft === 1 ? '1 attempt left.' : '{n} attempts left.', { n: view.quiz.attemptsLeft })}${timeLimit}</p>${running}${!view.quiz.passed && !view.quiz.grading && launchable && !view.blocked && a.learner === actor.id ? (!view.quiz.attemptsLeft ? h`<p>${t(actor, 'Ask your manager for another attempt.')}</p>` : view.lessonsComplete ? h`<a class="button" href="/app/learn/${id}/quiz">${view.quiz.session ? t(actor, 'Return to the timed quiz') : t(actor, 'Take the quiz')}</a>` : h`<p class="muted">${t(actor, 'Available after every lesson is done.')}</p>`) : ''}`) : ''
   // AUTHOR-003: the learner's own feedback on this course and each outcome.
   const feedbackCard = view.assignment.learner === actor.id && !actor.viewAs ? myFeedbackCard(await myFeedback(env, actor, view.assignment.course), zone, actor.locale) : ''
   // AUTHOR-010: each move to a newer revision, with what it kept and reopened.
-  const moved = view.moves.length ? card(t(actor, 'Moved to a newer revision'), rows(view.moves.map((move: any) => ({ title: t(actor, 'Revision {from} to revision {to}', { from: move.fromRevision, to: move.toRevision }), meta: `${move.movedByName}, ${when(move.movedAt, zone, zone, actor.locale)} · ${t(actor, '{kept} kept, {n} to do', { kept: counted(actor, 'lesson', 'lessons', move.kept.length), n: move.reopened.length })}${move.assessment === 'unchanged' ? ` · ${t(actor, 'your attempts carried over')}` : move.assessment === 'changed' ? ` · ${t(actor, 'the assessment changed')}` : ''}` })))) : ''
+  const moved = view.moves.length ? card(t(actor, 'Moved to a newer revision'), rows(view.moves.map((move: any) => ({ href: `/app/learn/${move.fromAssignment}`, title: t(actor, 'Revision {from} to revision {to}', { from: move.fromRevision, to: move.toRevision }), meta: `${move.movedByName}, ${when(move.movedAt, zone, zone, actor.locale)} · ${t(actor, '{kept} kept, {n} to do', { kept: counted(actor, 'lesson', 'lessons', move.kept.length), n: move.reopened.length })}${move.assessment === 'unchanged' ? ` · ${t(actor, 'your attempts carried over')}` : move.assessment === 'changed' ? ` · ${t(actor, 'the assessment changed')}` : ''}` })))) : ''
   // LIVE-003: the revision also requires attending a session; the instructor's roster decides it.
   const attendance = view.attendance ? card(t(actor, 'Session attendance'), h`<p>${t(actor, 'Attend a session of this course for at least {percent}% of its scheduled time.', { percent: view.attendance.percent })} ${t(actor, view.attendance.met ? 'Met.' : view.attendance.record ? 'Recorded, not yet met.' : 'Not yet recorded.')}</p>${view.attendanceRecords.length ? rows(view.attendanceRecords.map((item: any) => ({ title: `${item.sessionTitle}: ${t(actor, item.status)}, ${t(actor, '{n} min', { n: item.minutes })}, ${t(actor, item.decision)}${item.supersededAt ? t(actor, ' (superseded)') : ''}`, meta: h`${item.amends ? `${t(actor, 'Amendment: {reason}', { reason: item.reason })} · ` : ''}${item.recordedByName}, ${when(item.recordedAt, zone, zone, actor.locale)}${item.attachment ? h` · <a href="/app/files/attachment/${item.attachment}">${t(actor, 'Evidence')}</a>` : ''}` }))) : ''}<p><a href="/app/sessions">${t(actor, 'Sessions')}</a></p>`) : ''
-  const practical = view.practical ? card(t(actor, 'Practical assessment'), h`<p>${t(actor, 'Assessor:')} ${names.get(view.practical.assessor ?? '')}</p>${view.practical.accepted || view.practical.pending ? h`<p>${view.practical.accepted ? t(actor, 'Accepted.') : t(actor, 'Submitted and waiting for the assessor.')}</p>` : ''}${!view.practical.accepted && !view.practical.pending && launchable && a.learner === actor.id ? (view.lessonsComplete ? h`<a class="button" href="/app/learn/${id}/practical">${t(actor, 'Submit evidence')}</a>` : h`<p class="muted">${t(actor, 'Available after every lesson is done.')}</p>`) : ''}`) : ''
-  const attempts = view.attempts.length ? card(t(actor, 'Attempts'), rows(view.attempts.map(attempt => ({ title: h`<a href="/app/attempts/${attempt.id}">${t(actor, '{kind} attempt {n}', { kind: t(actor, attempt.kind === 'quiz' ? 'Quiz' : 'Practical'), n: localeNumber(actor, attempt.number) })}</a>`, meta: `${attempt.kind === 'quiz' ? attempt.state === 'awaiting_review' ? t(actor, '{score} of {total} so far', { score: localeNumber(actor, attempt.score), total: localeNumber(actor, attempt.maxScore) }) : `${t(actor, '{score} of {total}', { score: localeNumber(actor, attempt.score), total: localeNumber(actor, attempt.maxScore) })}${attempt.closeReason === 'expired' ? `, ${t(actor, 'time ran out')}` : ''}` : t(actor, attemptState(attempt.state))}; ${quizDecision(actor, attempt.retryDecision)}` })))) : ''
+  const practical = view.practical ? card(t(actor, 'Practical assessment'), h`<p>${t(actor, 'Assessor:')} ${names.get(view.practical.assessor ?? '')}</p>${view.practical.accepted || view.practical.pending ? h`<p>${view.practical.accepted ? t(actor, 'Accepted.') : t(actor, 'Submitted and waiting for the assessor.')}</p>` : ''}${!view.practical.accepted && !view.practical.pending && launchable && !view.blocked && a.learner === actor.id ? (view.lessonsComplete ? h`<a class="button" href="/app/learn/${id}/practical">${t(actor, 'Submit evidence')}</a>` : h`<p class="muted">${t(actor, 'Available after every lesson is done.')}</p>`) : ''}`) : ''
+  const attemptRow = (attempt: Row) => {
+    const label = t(actor, '{kind} attempt {n}', { kind: t(actor, attempt.kind === 'quiz' ? 'Quiz' : 'Practical'), n: localeNumber(actor, attempt.number) })
+    const revision = t(actor, 'Revision {revision}', { revision: localeNumber(actor, attempt.revisionNumber) })
+    const score = { score: localeNumber(actor, attempt.score), total: localeNumber(actor, attempt.maxScore) }
+    const result = attempt.closedByReset ? t(actor, 'closed by the reset before a decision')
+      : attempt.kind !== 'quiz' ? t(actor, attemptState(attempt.state))
+      : attempt.state === 'awaiting_review' ? t(actor, '{score} of {total} so far', score)
+      : t(actor, '{score} of {total}', score) + (attempt.closeReason === 'expired' ? `, ${t(actor, 'time ran out')}` : '')
+    const decision = attempt.closedByReset ? '' : attempt.reset ? t(actor, 'before the reset') : quizDecision(actor, attempt.retryDecision)
+    return { title: h`<a href="/app/attempts/${attempt.id}">${label}</a>`, meta: `${revision} · ${when(attempt.submittedAt, zone, zone, actor.locale)} · ${result}${decision ? ` · ${decision}` : ''}` }
+  }
+  const attempts = view.attempts.length ? card(t(actor, 'Attempts'), rows(view.attempts.map(attemptRow))) : ''
   const practiceCard = practice.length ? card(t(actor, 'Practice'), h`<p class="muted">${t(actor, 'Optional. Practice does not count toward completion and nobody scores it.')}</p><ul class="rows">${practice.map(row => h`<li class="row"><a href="/app/practice/${row.id}">${row.title}</a></li>`)}</ul>`) : ''
-  const latestReset = view.resets.at(-1)
+  const latestReset = view.resets.filter(reset => reset.assignment === id).at(-1)
   const resetNotice = latestReset && a.status === 'open' ? h`<p class="flash" role="status">${t(actor, a.learner === actor.id ? 'Your progress on this course was reset' : 'Progress was reset')} ${t(actor, '{date} by {name}: {reason}', { date: when(latestReset.resetAt, zone, zone, actor.locale), name: latestReset.resetByName, reason: latestReset.reason })} ${t(actor, 'Lessons start again from the first one, with a fresh set of attempts; the earlier work is kept in the history below.')}</p>` : ''
-  const history = view.resets.length ? card(t(actor, 'History before a reset'), view.resets.map(reset => h`<section><h3>${reset.kind === 'move' ? t(actor, 'Moved to a new revision') : t(actor, 'Reset')} ${t(actor, '{date} by {name}', { date: when(reset.resetAt, zone, zone, actor.locale), name: reset.resetByName })}</h3><p>${t(actor, 'Reason:')} ${reset.reason}</p><p class="muted">${t(actor, 'Before it: {lessons} done', { lessons: counted(actor, 'lesson', 'lessons', reset.lessons.length) })}${reset.extraAttempts ? `, ${t(actor, '{attempts} granted', { attempts: counted(actor, 'extra attempt', 'extra attempts', reset.extraAttempts) })}` : ''}.</p>${reset.attempts.length ? rows(reset.attempts.map(attempt => ({ title: h`<a href="/app/attempts/${attempt.id}">${t(actor, '{kind} attempt {n}', { kind: t(actor, attempt.kind === 'quiz' ? 'Quiz' : 'Practical'), n: localeNumber(actor, attempt.number) })}</a>`, meta: `${attempt.kind === 'quiz' ? t(actor, '{score} of {total}', { score: attempt.score, total: attempt.maxScore }) : attempt.closedByReset ? t(actor, 'closed by the reset before a decision') : t(actor, attemptState(attempt.state))}; ${t(actor, 'before the reset')}` }))) : ''}</section>`)) : ''
+  const history = view.resets.length ? card(t(actor, 'History before a reset'), view.resets.map(reset => h`<section>
+    <h3>${reset.kind === 'move' ? t(actor, 'Moved to a new revision') : t(actor, 'Reset')} ${t(actor, '{date} by {name}', { date: when(reset.resetAt, zone, zone, actor.locale), name: reset.resetByName })}</h3>
+    ${reset.assignment === id ? '' : h`<a href="/app/learn/${reset.assignment}">${t(actor, 'Revision {revision}', { revision: localeNumber(actor, reset.revisionNumber) })}</a>`}
+    <p>${t(actor, 'Reason:')} ${reset.reason}</p><p class="muted">${t(actor, 'Before it: {lessons} done', { lessons: counted(actor, 'lesson', 'lessons', reset.lessons.length) })}${reset.extraAttempts ? `, ${t(actor, '{attempts} granted', { attempts: counted(actor, 'extra attempt', 'extra attempts', reset.extraAttempts) })}` : ''}.</p>
+    ${reset.attempts.length ? rows(reset.attempts.map(attemptRow)) : ''}
+    ${reset.sessions.map(session => h`<p>${t(actor, 'Timed quiz')} · ${t(actor, 'Revision {revision}', { revision: localeNumber(actor, session.revision) })}
+      · ${t(actor, 'Saved answers ({n})', { n: localeNumber(actor, session.saved) })}
+      · ${t(actor, 'Closed without a score on {date}', { date: when(session.closedAt, zone, zone, actor.locale) })}</p>`)}
+    </section>`)) : ''
   const manage = a.learner !== actor.id && (actor.owner || actor.roles.has('manager')) ? a.status === 'open'
     ? h`${card('Due date exception', h`<p>Moves the due date for this person only, with a reason. The earlier due date stays in the history.</p>${form('assignment.due', `/app/learn/${id}`, [hidden('assignment', id), field('New due date', 'dueDate', { type: 'date' }), area('Reason', 'reason')], 'Move the due date', { secondary: true })}`)}${card('Reset progress', h`<p>Starts the lessons again from the first one and gives a fresh set of attempts. Earlier lessons, attempts and evidence stay in this assignment's history; the learner sees why.</p>${form('assignment.reset', `/app/learn/${id}`, [hidden('assignment', id), area('Reason', 'reason')], 'Reset progress', { secondary: true })}`)}`
     : a.status === 'completed' ? card('Assign again', h`<p>A completed assignment is not reset: its completion and certificate stay with revision ${a.revisionNumber}. Assign the course again to train this person once more.</p>${form('assignment.create', `/app/records/${a.learner}`, [hidden('course', a.course), hidden('learners', a.learner), field('Due date', 'dueDate', { type: 'date' })], 'Assign the course again', { secondary: true })}`) : '' : ''
@@ -126,7 +147,9 @@ export async function learnOverview(env: Bindings, actor: Actor, id: string, url
   const blockers = a.learner === actor.id ? blockerCard(view, id, zone, actor.locale) : ''
   const exceptions = a.learner !== actor.id && permits(actor, 'enrollment') ? exceptionCard(view, id, zone) : ''
   const completion = view.completion ? card(t(actor, 'Completion'), h`<p><mark class="hl">${t(actor, 'Completed')}</mark> ${when(view.completion.completedAt, a.timezone, zone, actor.locale)} ${t(actor, 'against revision {n}.', { n: localeNumber(actor, a.revisionNumber) })}${view.completion.scormRoute ? h` ${scormRouteLabel(view.completion.scormRoute)}.` : ''} <a href="/app/certificates/${view.completion.certificate}">${t(actor, 'Certificate')}</a></p>`) : ''
-  const body = h`${backLink('/app/learning', t(actor, 'My learning'))}${await courseLanguageNote(env, actor, a.revision)}<h1>${a.courseTitle}</h1>
+  const body = h`${a.learner === actor.id ? backLink('/app/learning', t(actor, 'My learning')) : backLink(`/app/records/${a.learner}`, names.get(a.learner) ?? t(actor, 'Learner'))}${await courseLanguageNote(env, actor, a.revision)}<h1>${a.courseTitle}</h1>
+${revisionNotice(actor, view)}
+${view.movedTo ? h`<p class="flash">${t(actor, 'Moved to a newer revision')} · <a href="/app/learn/${view.movedTo.id}">${view.movedTo.title} — ${t(actor, 'Revision {revision}', { revision: localeNumber(actor, view.movedTo.revisionNumber) })}</a></p>` : ''}
 ${view.refresher ? h`<p class="flash" role="status">${t(actor, 'Revision refresher. Your earlier completion covers unchanged work. Complete the updated lessons and quiz questions below.')}</p>` : ''}
 <p class="subtitle">${t(actor, 'Revision {revision}', { revision: localeNumber(actor, a.revisionNumber) })} · ${t(actor, STATUS[a.status] ?? a.status)} · ${t(actor, 'Due {date}', { date: formatDate(a.dueAt, a.timezone, actor.locale) })}${a.status === 'open' && accessNote(view.access, zone, actor.locale) ? ` · ${accessNote(view.access, zone, actor.locale)}` : ''}${a.learner !== actor.id ? h` · ${t(actor, 'Learner')} ${names.get(a.learner)}` : ''}</p>
 ${view.compliance ? h`<p>${view.compliance.state} compliance program${view.compliance.minutes ? h` · ${localeNumber(actor, view.compliance.minutes)} minutes required` : ''}${view.compliance.interactive ? ' · Interactive training required' : ''}</p>` : ''}
@@ -150,6 +173,18 @@ ${completion}${view.microlearning ? card('Five-day microlearning', h`<p>Short, s
   return response
 }
 
+function revisionNotice(actor: Actor, view: Awaited<ReturnType<typeof assignmentView>>) {
+  if (!view.newerRevision) return ''
+  return h`<p class="banner" role="status">${t(actor, 'This assignment stays on revision {assigned}. Revision {published} is now published. Check with the instructor before using these steps at work.', {
+    assigned: localeNumber(actor, view.assignment.revisionNumber), published: localeNumber(actor, view.newerRevision),
+  })}</p>`
+}
+
+function revisionLabel(actor: Actor, view: Awaited<ReturnType<typeof assignmentView>>) {
+  const { revisionNumber, status } = view.assignment
+  return t(actor, 'Revision {revision}', { revision: localeNumber(actor, revisionNumber) }) + (status === 'open' ? '' : ` · ${t(actor, STATUS[status] ?? status)}`)
+}
+
 export async function lessonPage(env: Bindings, actor: Actor, id: string, lessonId: string, url: URL) {
   const view = await assignmentView(env, actor, id)
   const index = view.lessons.findIndex(lesson => lesson.id === lessonId)
@@ -166,12 +201,17 @@ export async function lessonPage(env: Bindings, actor: Actor, id: string, lesson
   const videoAllowed = !view.blocked && ['open', 'completed'].includes(view.assignment.status)
   const checkpoints = ownLesson && videoAllowed && view.assignment.status === 'open' && lesson.blocks?.some(block => block.kind === 'video')
     ? await lessonVideoCheckpoints(env, id, lessonId) : undefined
-  const video = ownLesson ? videoAllowed ? { assignment: id, lesson: lessonId, resets: view.resets.length, checkpoints } : null : undefined
-  const body = h`${backLink(`/app/learn/${id}`, view.assignment.courseTitle)}<p class="muted">${t(actor, 'Lesson {n} of {total}', { n: index + 1, total: view.lessons.length })}</p><h1>${lesson.title}</h1><article class="card lesson-card"><p class="muted lesson-label">${t(actor, 'Lesson reading')}</p><div class="lesson-body">${await courseLanguageNote(env, actor, view.assignment.revision)}${lessonText(lesson.body, { lead: true })}${renderBlocks(lesson.blocks, (await embedPolicy(env)).hosts, actor.locale, undefined, video)}</div></article>${sources}${action}${ownLesson ? h`${feedbackForm(id, lessonId, `/app/learn/${id}/lessons/${lessonId}`, actor.locale)}<p><a href="/app/discussions/${view.assignment.course}?lesson=${lessonId}">${t(actor, 'Ask about this lesson or discuss it')}</a></p>` : ''}`
+  const video = ownLesson ? videoAllowed ? { assignment: id, lesson: lessonId, resets: view.resets.filter(reset => reset.assignment === id).length, checkpoints } : null : undefined
+  const body = h`${backLink(`/app/learn/${id}`, view.assignment.courseTitle)}<p class="muted">${revisionLabel(actor, view)} · ${t(actor, 'Lesson {n} of {total}', { n: index + 1, total: view.lessons.length })}</p><h1>${lesson.title}</h1>${revisionNotice(actor, view)}<article class="card lesson-card"><p class="muted lesson-label">${t(actor, 'Lesson reading')}</p><div class="lesson-body">${await courseLanguageNote(env, actor, view.assignment.revision)}${lessonText(lesson.body, { lead: true })}${renderBlocks(lesson.blocks, (await embedPolicy(env)).hosts, actor.locale, undefined, video)}</div></article>${sources}${action}${ownLesson ? h`${feedbackForm(id, lessonId, `/app/learn/${id}/lessons/${lessonId}`, actor.locale)}<p><a href="/app/discussions/${view.assignment.course}?lesson=${lessonId}">${t(actor, 'Ask about this lesson or discuss it')}</a></p>` : ''}`
   const scripts = []
   if (action) scripts.push('/app/learning-connectivity.js')
   if (checkpoints) scripts.push('/beam-video-checkpoint.js')
   return mediaPage(env, learningSavePage(page(lesson.title, actor, body, { current: '/app/learning', url, script: scripts })))
+}
+
+// An old bookmark should lead to the result or the next available step, not a form that can only fail.
+function backToAssignment(id: string) {
+  return new Response(null, { status: 303, headers: { location: `/app/learn/${id}`, 'cache-control': 'no-store' } })
 }
 
 export async function quizPage(env: Bindings, actor: Actor, id: string, url: URL) {
@@ -179,14 +219,14 @@ export async function quizPage(env: Bindings, actor: Actor, id: string, url: URL
   if (!view.quiz || view.assignment.learner !== actor.id) throw new BeamError('not_found', 404)
   requireAccess({ access_opens_at: view.access.opensAt, access_closes_at: view.access.closesAt })
   const quiz = view.quiz, zone = (await business(env))!.timezone
-  const intro = h`<p class="subtitle">${t(actor, 'Pass mark {percent}%.', { percent: quiz.passPercent })} ${t(actor, '{n} attempts left.', { n: quiz.attemptsLeft })} ${t(actor, '{questions} worth {points}.', { questions: counted(actor, 'question', 'questions', quiz.questions.length), points: counted(actor, 'point', 'points', quiz.points) })}${quiz.draw ? t(actor, ', drawn from a bank of {n}', { n: quiz.bank }) : ''} ${t(actor, 'Each question earns its points only when every choice, blank, position or pair is right; written answers earn what the assessor awards.')}</p>`
+  if (view.assignment.status !== 'open' || !view.lessonsComplete || view.blocked || quiz.passed || quiz.grading || !quiz.attemptsLeft) return backToAssignment(id)
+  const intro = h`${revisionNotice(actor, view)}<p class="subtitle">${revisionLabel(actor, view)} · ${t(actor, 'Pass mark {percent}%.', { percent: quiz.passPercent })} ${t(actor, quiz.attemptsLeft === 1 ? '1 attempt left.' : '{n} attempts left.', { n: quiz.attemptsLeft })} ${t(actor, '{questions} worth {points}.', { questions: counted(actor, 'question', 'questions', quiz.questions.length), points: counted(actor, 'point', 'points', quiz.points) })}${quiz.draw ? t(actor, ', drawn from a bank of {n}', { n: quiz.bank }) : ''} ${t(actor, 'Each question earns its points only when every choice, blank, position or pair is right; written answers earn what the assessor awards.')}</p>`
   const back = backLink(`/app/learn/${id}`, view.assignment.courseTitle)
   // LEARN-015: matching questions add their drag-and-drop layer.
   const matching = quiz.questions.some(question => question.kind === 'match') ? ['/beam-match.js'] : []
   // LEARN-018: a timed quiz starts on the server; while it runs the page counts down to the server's deadline.
   if (quiz.timeLimitMinutes) {
-    const running = !!quiz.session && view.assignment.status === 'open' && !quiz.passed
-    return page(t(actor, 'Timed quiz'), actor, h`${back}<h1>${t(actor, 'Timed quiz')}</h1>${intro}${running ? timedQuiz(id, quiz, zone, Date.now(), actor.locale) : timedStart(id, quiz, actor.locale)}`, { current: '/app/learning', url, script: running ? ['/beam-countdown.js', ...matching] : undefined })
+    return page(t(actor, 'Timed quiz'), actor, h`${back}<h1>${t(actor, 'Timed quiz')}</h1>${intro}${quiz.session ? timedQuiz(id, quiz, zone, Date.now(), actor.locale) : timedStart(id, quiz, actor.locale)}`, { current: '/app/learning', url, script: quiz.session ? ['/beam-countdown.js', ...matching] : undefined })
   }
   const body = h`${back}<h1>${t(actor, 'Quiz')}</h1>${intro}<div class="card narrow">${form('quiz.submit', `/app/learn/${id}`, [hidden('assignment', id), questionFields(quiz, {}, actor.locale)], t(actor, 'Submit answers'))}</div>`
   return page(t(actor, 'Quiz'), actor, body, { current: '/app/learning', url, script: matching })
@@ -196,8 +236,9 @@ export async function practicalPage(env: Bindings, actor: Actor, id: string, url
   const view = await assignmentView(env, actor, id)
   if (!view.practical || view.assignment.learner !== actor.id) throw new BeamError('not_found', 404)
   requireAccess({ access_opens_at: view.access.opensAt, access_closes_at: view.access.closesAt })
+  if (view.assignment.status !== 'open' || !view.lessonsComplete || view.blocked || view.practical.accepted || view.practical.pending) return backToAssignment(id)
   const names = await memberNames(env)
-  const body = h`${backLink(`/app/learn/${id}`, view.assignment.courseTitle)}<h1>${t(actor, 'Practical assessment')}</h1><div class="narrow">${card(t(actor, 'Instructions'), lessonText(view.practical.instructions ?? ''))}
+  const body = h`${backLink(`/app/learn/${id}`, view.assignment.courseTitle)}<h1>${t(actor, 'Practical assessment')}</h1>${revisionNotice(actor, view)}<p class="subtitle">${revisionLabel(actor, view)}</p><div class="narrow">${card(t(actor, 'Instructions'), lessonText(view.practical.instructions ?? ''))}
 ${view.practical.checklist.length ? card(t(actor, 'Observed checklist'), h`<p>${t(actor, 'Every item must be met to pass.')}</p><ol>${view.practical.checklist.map(item => h`<li>${item}</li>`)}</ol>`) : ''}
 <section class="card"><p>${t(actor, 'Your evidence goes to {name}, who decides it.', { name: names.get(view.practical.assessor ?? '') ?? '' })}</p>${learningSave(actor, form('practical.submit', `/app/learn/${id}`, [hidden('assignment', id), hidden('submission', crypto.randomUUID()), area(t(actor, 'What you did'), 'evidence'), fileField(t(actor, 'Evidence file (optional)'), 'file')], t(actor, 'Submit for assessment'), { multipart: true }), actor.locale === 'es-US' ? 'Todavía no se enviaron pruebas desde esta página.' : 'No evidence submitted from this page yet.')}</section></div>`
   return learningSavePage(page(t(actor, 'Practical assessment'), actor, body, { current: '/app/learning', url, script: '/app/learning-connectivity.js' }))
@@ -206,13 +247,13 @@ ${view.practical.checklist.length ? card(t(actor, 'Observed checklist'), h`<p>${
 export async function recordPage(env: Bindings, actor: Actor, memberId: string, url: URL) {
   const record = await learnerRecord(env, actor, memberId)
   const zone = (await business(env))!.timezone
-  const extraTime = actor.owner || actor.roles.has('manager') ? accommodationCard(memberId, await accommodations(env, memberId), await listCourses(env) as { id: string; title: string }[], zone) : ''
+  const extraTime = actor.owner || actor.roles.has('manager') ? accommodationCard(memberId, await accommodations(env, memberId), (await listCourses(env)).map(course => ({ id: course.id, title: course.publishedTitle ?? `${course.title} (draft)` })), zone) : ''
   // ORG-012: the owner, their manager or their unit's learning administrator can open their pages read-only (not a custom
   // role); the server refuses the rest.
   const viewAs = memberId !== actor.id && !actor.viewAs && manages(actor, memberId) ? h`<form method="post" action="/app/view/start">${hidden('learner', memberId)}${hidden('returnTo', `/app/records/${memberId}`)}<button type="submit" class="secondary">View as ${record.member.name}</button></form>` : ''
   const body = h`${backLink(memberId === actor.id ? '/app/learning' : '/app/manage', t(actor, memberId === actor.id ? 'My learning' : 'Manage'))}<h1>${record.member.name}</h1><p class="subtitle">${record.member.email ?? t(actor, 'No work email')} · <a href="/app/records/${memberId}/transcript">${t(actor, 'Transcript')}</a></p>${viewAs}
 <section class="card table-card" aria-labelledby="assignments"><h2 class="card-title table-title" id="assignments">${t(actor, 'Assignments')}</h2>${record.assignments.length ? h`<div class="table-wrap"><table class="stacked"><thead><tr><th scope="col">${t(actor, 'Course')}</th><th scope="col">${t(actor, 'Revision')}</th><th scope="col">${t(actor, 'Status')}</th><th scope="col">${t(actor, 'Due')}</th><th scope="col">${t(actor, 'Lessons')}</th></tr></thead><tbody>${record.assignments.map(row => h`<tr><td>${cellLabel(t(actor, 'Course'))}<a href="/app/learn/${row.id}">${row.courseTitle}</a></td><td>${cellLabel(t(actor, 'Revision'))}${localeNumber(actor, row.revisionNumber)}</td><td class="cell-status">${cellLabel(t(actor, 'Status'))}${pill(row.state, statusLabel(row, actor))}</td><td>${cellLabel(t(actor, 'Due'))}${when(row.dueAt, row.timezone, zone, actor.locale)}</td><td>${cellLabel(t(actor, 'Lessons'))}${t(actor, '{done} of {total} lessons', { done: localeNumber(actor, row.lessonsDone), total: localeNumber(actor, row.lessonsTotal) })}</td></tr>`)}</tbody></table></div>` : h`<p class="muted table-empty">${t(actor, 'Nothing assigned.')}</p>`}</section>
-${card(t(actor, 'Completions'), record.completions.length ? rows(record.completions.map(row => ({ title: `${row.courseTitle} ${t(actor, 'revision')} ${localeNumber(actor, row.revisionNumber)}`, meta: h`${t(actor, 'Completed')} ${formatDate(row.completedAt, zone, actor.locale)} (${t(actor, METHOD[row.method] ?? row.method)})${row.evidence.scormRoute ? h` · ${scormRouteLabel(row.evidence.scormRoute)}` : ''} · <a href="/app/certificates/${row.certificate}">${t(actor, 'Certificate')}</a>` }))) : h`<p class="muted">${t(actor, 'No completions yet.')}</p>`)}
+${card(t(actor, 'Completions'), record.completions.length ? rows(record.completions.map(row => ({ title: `${row.courseTitle} ${t(actor, 'revision')} ${localeNumber(actor, row.revisionNumber)}`, meta: h`${t(actor, 'Completed')} ${formatDate(row.completedAt, zone, actor.locale)} (${t(actor, METHOD[row.method] ?? row.method)})${row.evidence.scormRoute ? h` · ${scormRouteLabel(row.evidence.scormRoute)}` : ''}${row.assignment ? h` · <a href="/app/learn/${row.assignment}">${t(actor, 'Assignment')}</a>` : ''} · <a href="/app/certificates/${row.certificate}">${t(actor, 'Certificate')}</a>` }))) : h`<p class="muted">${t(actor, 'No completions yet.')}</p>`)}
 ${historyCredits(actor, record.credits, zone)}
 ${extraTime}
 ${await directoryCard(env, actor, memberId, zone)}

@@ -2,7 +2,7 @@ import { assertMicrosoftRevision } from './microsoft/rights'
 import { localizedRevision } from './course-locales'
 // Flows 4, 5 and renewals: role paths with prerequisites and renewal intervals,
 // assignments to individuals and teams with due dates in an explicit time zone.
-import { ACTIVE_GRADUATE, COMPLETION_ORDER, moveOpenAssignments, refresherPreview } from './moves'
+import { ACTIVE_GRADUATE, COMPLETION_ORDER, moveOpenAssignments, quizExhausted, refresherPreview } from './moves'
 import type { Bindings } from '../auth.server'
 import { accessRule, enrolmentWindow, type Window } from './access'
 import { isManager, requireRole, type Actor } from './actor'
@@ -269,9 +269,7 @@ export async function grantAttempt(env: Bindings, actor: Actor, input: Input) {
   // Only when the attempts are used up and the quiz is not passed, so a retried form grants one attempt, not two.
   const result = await env.DB.batch([
     stmt(env, `UPDATE beam_assignments SET extra_attempts = extra_attempts + 1 WHERE id = ? AND status = 'open'
-      AND EXISTS (SELECT 1 FROM beam_assessment_revisions s WHERE s.course_revision_id = beam_assignments.course_revision_id AND s.max_attempts IS NOT NULL
-        AND (SELECT COUNT(*) FROM beam_attempts t WHERE t.assignment_id = beam_assignments.id AND t.kind = 'quiz' AND t.reset_id IS NULL) >= s.max_attempts + beam_assignments.extra_attempts)
-      AND NOT EXISTS (SELECT 1 FROM beam_attempts t WHERE t.assignment_id = beam_assignments.id AND t.kind = 'quiz' AND t.passed = 1 AND t.reset_id IS NULL)`, assignment.id),
+      AND ${quizExhausted('beam_assignments')}`, assignment.id),
     stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE changes() = 1', now(), actor.id, 'attempt.grant', assignment.id, JSON.stringify({ reason })),
   ])
   insist(result[0].meta.changes === 1, 'attempts_remaining', 409)

@@ -4,7 +4,7 @@ Everything a staff member needs is on **My learning**. Training that is part of 
 
 - **Reminders**: training due soon or overdue, and messages a manager approved.
 - **Assigned to me**: each course with its revision, lessons done and due date.
-- **Completed**: every completion with its certificate.
+- **Completed** links each completion to its certificate and, when available, the assignment that earned it.
 - **Questions for you**: optional questions from a manager, when there are any.
 
 Reviewers and assessors also see **Waiting for my review** and **Evidence and written answers to assess**.
@@ -13,9 +13,13 @@ Reviewers and assessors also see **Waiting for my review** and **Evidence and wr
 
 Open a course and press **Start**, or **Resume** to carry on. Progress is saved as each lesson is marked done, so a person can start on a computer and finish on a phone. Each lesson links its **Source material**. **Mark done and continue** moves to the next lesson.
 
+If a procedure changed while you were away, check the revision number on the lesson. **Catalog** opens the assignment you already have. If Beam flags a newer publication, check with the instructor before applying the earlier instructions at work. If your reviewer moved it, follow **Moved to a newer revision** from the old assignment to find the updated work.
+
 ## Quiz and practical
 
 When every lesson is done, **Take the quiz** opens. The pass mark, attempts left and each question's points are shown before starting. A question earns its points only when its whole answer is right. Written answers go to the named assessor, and the attempt is scored once they are graded. Depending on the course, an attempt may draw a different set of questions from the course's question bank, and which answers were right may show only once you pass or have used every attempt.
+
+Under **Attempts**, open an attempt to check the revision, the question and the answer you gave. If you used all your attempts, ask your manager for another one. Return to the open assignment after they grant it.
 
 Some courses add an optional **Course survey**. Your answers are kept without your name and never affect passing or completion.
 
@@ -33,7 +37,7 @@ The owner proposes skills, a reviewer reviews them, and the owner maps courses (
 
 ## Certificates
 
-Every completion issues a numbered certificate from your business, naming the course revision. Use the browser's print command to save a copy. A certificate records completion of your own training; it is not an accreditation or a statement of competence.
+Your business issues a numbered certificate for every completion. It names the course revision. Under **Completion evidence**, follow the links to the assignment and any passing attempts. Use the browser's print command to save a copy. The certificate records completion of your training. It provides no accreditation or assessment of competence.
 
 ## The course catalog
 

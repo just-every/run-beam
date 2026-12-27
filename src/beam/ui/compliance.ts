@@ -52,7 +52,7 @@ export async function managePage(env: Bindings, actor: Actor, request: Request, 
     </div>
   </div>${view.teams.length ? h`<ul class="chips" aria-label="Teams">${view.teams.map(team => h`<li><a href="${link({ team: team.id === filters.team ? '' : team.id })}"${team.id === filters.team ? raw(' aria-current="true"') : ''}>${team.name}<b>${count(team.people)}</b></a></li>`)}</ul>` : ''}</div>`
   const cards = h`<ul class="counts" aria-label="Training records by status">${CARDS.map(item => h`<li><a class="count-card tone-${item.tone}" href="${link({ status: item.status })}"${item.status === filters.status ? raw(' aria-current="true"') : ''}><strong>${count(view.counts[item.status])}</strong><span>${label(item, view.window.days)}</span><i class="disc">${raw(icon(item.icon, { size: 22 }))}</i></a></li>`)}</ul>`
-  const courseList = courses.filter(course => course.publishedRevision).map(course => ({ id: course.id, title: course.title }))
+  const courseList = courses.filter(course => course.publishedRevision).map(course => ({ id: course.id, title: course.publishedTitle }))
   const onboarding = actor.owner && courses.find(course => course.id === ONBOARDING_COURSE && !course.publishedRevision && !course.retiredAt && !course.archivedAt)
   const starter = onboarding ? card('Onboarding draft', h`<p><a href="/app/courses/${onboarding.id}">${onboarding.title}</a></p><p>Review the company details and add your procedures. Publish the reviewed revision before assigning it to staff.</p>`) : ''
   const body = h`<div class="manage">${head}${starter}${cards}${agentStrip(view, zone)}${queue(view, link, zone, courseList)}${decision(view, link, zone)}
@@ -77,7 +77,7 @@ ${view.activity.length > 1 ? h`<ol class="activity" aria-label="Recent agent wor
 }
 
 function columns(status: Queue, zone: string, now: number): { head: string; cell: (row: any) => unknown; className?: string }[] {
-  const course = { head: 'Course', cell: (row: any) => h`${row.courseTitle}${row.method === 'offline' && !row.assignment ? h`<br><span class="muted">offline attendance</span>` : ''}` }
+  const course = { head: 'Course', cell: (row: any) => h`${row.courseTitle}${row.revisionNumber ? h`<br><span class="muted">Revision ${row.revisionNumber}</span>` : ''}${row.method === 'offline' && !row.assignment ? h`<br><span class="muted">offline attendance</span>` : ''}` }
   const team = { head: 'Team', cell: (row: any) => row.team ?? '—' }
   const daysLeft = (days: number | null) => days === null ? '—' : -days
   const lessons = { head: 'Lessons', cell: (row: any) => row.lessonsTotal ? `${row.lessonsDone} of ${row.lessonsTotal}` : '—', className: 'cell-number' }
@@ -116,9 +116,10 @@ function decision(view: ComplianceView, link: Link, zone: string): Html {
   const row: any = view.selected, detail: any = view.detail
   if (!row) return h`<aside class="card decision empty-panel" id="decision"><h2 class="card-title">Nothing selected</h2><p class="muted">Choose a record in the queue to see what it is waiting on.</p></aside>`
   const allowed = detail.maxAttempts ? detail.maxAttempts + detail.extra : null
-  const quizUsed = row.quizAttempts ? `${allowed ? `${row.quizAttempts} of ${allowed}` : row.quizAttempts} ${(allowed ?? row.quizAttempts) === 1 ? 'attempt' : 'attempts'} used, ${row.quizPassed === 1 ? 'passed' : 'not passed'}` : allowed ? 'Not taken' : '—'
-  const practical = row.practical ? (row.practical.state === 'awaiting_review' ? `Waiting for ${detail.assessorName}` : `${row.practical.state === 'accepted' ? 'Accepted' : 'Returned'} by ${row.practical.assessor}`) : detail.assessor ? `Not submitted (${detail.assessorName} assesses)` : '—'
-  const banner = row.practical?.state === 'awaiting_review' ? ['Waiting on the assessor', `${firstName(row.learnerName)} sent practical evidence. ${detail.assessorName} decides it; nobody can accept their own evidence.`]
+  const quizUsed = row.quizGrading ? 'Awaiting grading' : row.quizRunning ? 'In progress' : row.quizAttempts ? `${allowed ? `${row.quizAttempts} of ${allowed}` : row.quizAttempts} ${(allowed ?? row.quizAttempts) === 1 ? 'attempt' : 'attempts'} used, ${row.quizPassed === 1 ? 'passed' : 'not passed'}` : allowed ? 'Not taken' : '—'
+  const practical = row.practical ? (row.practical.state === 'awaiting_review' ? `Waiting for ${detail.assessorName}` : `${row.practical.state === 'accepted' ? 'Accepted' : 'Returned'} by ${row.practical.assessor}`) : detail.hasPractical ? `Not submitted (${detail.assessorName} assesses)` : '—'
+  const banner = row.quizGrading ? ['Waiting on the assessor', `${firstName(row.learnerName)} submitted written answers for ${detail.assessorName} to grade.`]
+    : row.practical?.state === 'awaiting_review' ? ['Waiting on the assessor', `${firstName(row.learnerName)} sent practical evidence. ${detail.assessorName} decides it; nobody can accept their own evidence.`]
     : detail.exhausted ? ['Out of quiz attempts', `${row.quizAttempts} quiz attempts used without a pass. A manager can grant one more attempt below.`]
     : detail.blocked ? ['Prerequisite not done', `${detail.prerequisiteTitle} has to be completed first; this course stays locked until then.`]
     : row.status === 'expiring' && !row.plan ? ['Renewal not assigned', `The certificate expires ${formatWeekday(row.expiresAt, zone)}. Assign all renewals from the expiring queue.`]
@@ -161,7 +162,7 @@ ${message ? h`<section class="draft-message"><h3>Message to ${firstName(row.lear
 
 function coverage(view: ComplianceView): Html {
   const n = (value: number, tone: string) => h`<strong class="n n-${value ? tone : 'zero'}">${count(value)}</strong>`
-  return card('Course coverage', view.coverage.length ? h`<div class="table-wrap"><table class="coverage-table stacked"><thead><tr><th scope="col">Course</th><th scope="col">Total</th><th scope="col">Completed</th><th scope="col">Expiring in 30 days</th><th scope="col">Overdue</th><th scope="col">Open</th></tr></thead><tbody>${view.coverage.map(row => h`<tr><th scope="row"><a href="/app/reports?course=${row.course}">${row.title}</a></th><td>${cellLabel('Total')}${n(row.total, 'ink')}</td><td>${cellLabel('Completed')}${n(row.completed, 'done')}</td><td>${cellLabel('Expiring in 30 days')}${n(row.expiring, 'waiting')}</td><td>${cellLabel('Overdue')}${n(row.overdue, 'late')}</td><td>${cellLabel('Open')}${n(row.open, 'ink')}</td></tr>`)}</tbody></table></div>` : h`<p class="muted">Nothing is assigned yet. Publish a course, then select “Assign a course”.</p>`, { className: 'coverage' })
+  return card('Course coverage', view.coverage.length ? h`<div class="table-wrap"><table class="coverage-table stacked"><thead><tr><th scope="col">Course</th><th scope="col">Total records</th><th scope="col">Completed</th><th scope="col">Expiring in 30 days</th><th scope="col">Overdue</th><th scope="col">Open</th></tr></thead><tbody>${view.coverage.map(row => h`<tr><th scope="row"><a href="/app/reports?course=${row.course}">${row.title}</a>${row.revisions.length > 1 ? h`<br><span class="muted">Revisions ${row.revisions.join(', ')}</span>` : ''}</th><td>${cellLabel('Total records')}${n(row.total, 'ink')}<br><span class="muted">${plural(row.learners, 'learner')}</span></td><td>${cellLabel('Completed')}${n(row.completed, 'done')}</td><td>${cellLabel('Expiring in 30 days')}${n(row.expiring, 'waiting')}</td><td>${cellLabel('Overdue')}${n(row.overdue, 'late')}</td><td>${cellLabel('Open')}${n(row.open, 'ink')}</td></tr>`)}</tbody></table></div>` : h`<p class="muted">Nothing is assigned yet. Publish a course, then select “Assign a course”.</p>`, { className: 'coverage' })
 }
 
 function trainingDialog(id: string, title: string, body: Html): Html {
@@ -173,16 +174,16 @@ function trainingDialog(id: string, title: string, body: Html): Html {
 
 function assignCard(courses: Awaited<ReturnType<typeof listCourses>>, list: Awaited<ReturnType<typeof people>>, zone: string): Html {
   // A retired course is never offered for new assignment (AUTHOR-005).
-  const published = courses.filter(course => course.publishedRevision && !course.retiredAt).map(course => ({ value: course.id, label: course.title }))
+  const published = courses.filter(course => course.publishedRevision && !course.retiredAt).map(course => ({ value: course.id, label: course.publishedTitle, group: `Published revision ${course.publishedNumber}` }))
   const memberOptions = list.members.map(member => ({ value: member.id, label: member.name }))
   const teamOptions = list.teams.map(team => ({ value: team.id, label: team.name }))
-  const zones = Intl.supportedValuesOf('timeZone').map(value => ({ value, label: value }))
-  return trainingDialog('assign-course', 'Assign a course', published.length ? form('assignment.create', '/app/manage', h`<div class="form-row"><div>${select('Course', 'course', published)}</div><div>${field('Due date', 'dueDate', { type: 'date', value: localDate(Date.now() + 14 * 86_400_000, zone) })}</div><div>${field('Due time', 'dueTime', { type: 'time', value: '17:00' })}</div><div>${select('Time zone', 'timezone', zones, zone)}</div></div>${teamOptions.length ? checks('Teams', 'teams', teamOptions) : ''}${checks('People', 'learners', memberOptions, [], { scroll: true })}`, 'Assign') : h`<p class="muted">Publish a course first.</p>`)
+  const zones = [...new Set([zone, ...Intl.supportedValuesOf('timeZone')])].map(value => ({ value, label: value }))
+  return trainingDialog('assign-course', 'Assign a course', published.length ? form('assignment.create', '/app/manage?status=open', h`<p>New assignments use the published course. Existing open assignments keep their revision, progress and due date.</p><div class="form-row"><div>${select('Course', 'course', published)}</div><div>${field('Due date', 'dueDate', { type: 'date', value: localDate(Date.now() + 14 * 86_400_000, zone) })}</div><div>${field('Due time', 'dueTime', { type: 'time', value: '17:00' })}</div><div>${select('Time zone', 'timezone', zones, zone)}</div></div>${teamOptions.length ? checks('Teams', 'teams', teamOptions) : ''}${checks('People', 'learners', memberOptions, [], { scroll: true })}`, 'Assign') : h`<p class="muted">Publish a course first.</p>`)
 }
 
 function offlineCard(courses: Awaited<ReturnType<typeof listCourses>>, list: Awaited<ReturnType<typeof people>>, revisions: any[], zone: string): Html {
   // A retired course is never offered for new assignment (AUTHOR-005).
-  const published = courses.filter(course => course.publishedRevision && !course.retiredAt).map(course => ({ value: course.id, label: course.title }))
+  const published = courses.filter(course => course.publishedRevision && !course.retiredAt).map(course => ({ value: course.id, label: course.publishedTitle, group: `Published revision ${course.publishedNumber}` }))
   const memberOptions = list.members.map(member => ({ value: member.id, label: member.name }))
   return trainingDialog('record-offline', 'Record offline training', published.length ? form('offline.record', '/app/manage', h`${hidden('submission', crypto.randomUUID())}<div class="form-row"><div>${select('Course', 'course', published)}</div><div>${select('Revision', 'revision', revisions.map(revision => ({ value: revision.id, label: `Revision ${revision.number}`, group: revision.title })), '', { hint: 'Must match the course.' })}</div><div>${field('Held on', 'heldOn', { type: 'date', value: localDate(Date.now(), zone) })}</div><div>${field('Instructor', 'instructor')}</div><div>${field('Location', 'location')}</div></div>${checks('Attendees', 'learners', memberOptions, [], { scroll: true })}${area('Attestation', 'attestation')}${fileField('Evidence file (optional, for example a signed attendance sheet)', 'file')}`, 'Record attendance', { multipart: true }) : h`<p class="muted">Publish a course first.</p>`)
 }

@@ -427,9 +427,10 @@ export const catalogOf = (row: Row) => ({ folder: row.folder ?? null, tags: JSON
 export async function listCourses(env: Bindings, within: { units: string[]; courses?: string[] } | null = null) {
   const units = within && JSON.stringify(within.units), courses = within && JSON.stringify(within.courses ?? [])
   return (await all(env, `SELECT c.id, c.title, c.unit_id AS unit, c.reviewer_id AS reviewer, c.draft_version AS draftVersion, c.published_revision_id AS publishedRevision, c.retired_at AS retiredAt, c.cloned_from AS clonedFrom, c.archived_at AS archivedAt, c.folder, c.tags, c.objectives, c.language, c.duration_minutes AS durationMinutes, c.owner_id AS owner, c.is_template AS template,
-    (SELECT number FROM beam_course_revisions WHERE id = c.published_revision_id) AS publishedNumber,
+    r.number AS publishedNumber, r.title AS publishedTitle,
     (SELECT COUNT(*) FROM beam_course_revisions WHERE course_id = c.id AND state = 'in_review') AS inReview
-    FROM beam_courses c WHERE (? IS NULL OR c.unit_id IN (SELECT value FROM json_each(?)) OR c.id IN (SELECT value FROM json_each(?))) ORDER BY c.title`, units, units, courses)).map(row => ({ ...row, tags: JSON.parse(row.tags), objectives: JSON.parse(row.objectives), template: row.template === 1 }) as Row)
+    FROM beam_courses c LEFT JOIN beam_course_revisions r ON r.id = c.published_revision_id
+    WHERE (? IS NULL OR c.unit_id IN (SELECT value FROM json_each(?)) OR c.id IN (SELECT value FROM json_each(?))) ORDER BY c.title`, units, units, courses)).map(row => ({ ...row, tags: JSON.parse(row.tags), objectives: JSON.parse(row.objectives), template: row.template === 1 }) as Row)
 }
 
 export async function revisionDetail(env: Bindings, id: string) {

@@ -52,6 +52,20 @@ export async function catalogCheck(f) {
   mine = await api('learner', 'catalog')
   assert.deepEqual([mine.requests[0].state, mine.courses.find(row => row.title === 'Allergen lead').standing], ['approved', 'optional'])
 
+  // The same card resumes the enrolled revision or offers the published one. A later draft is neither.
+  const details = async (title, summary) => api('author', 'course.details', {
+    course: knives.id, draftVersion: (await api('author', `courses/${knives.id}`)).draftVersion, title, summary,
+  })
+  await details('Knife handling', 'New cutting board procedure')
+  await f.publish(await f.nextRevision(knives), { reassignment: 'none' })
+  await details('Trial procedure', 'Unreviewed draft')
+  const offer = async role => (await api(role, 'catalog')).courses.find(row => row.id === knives.id)
+  const resume = await offer('learner'), start = await offer('assessor')
+  assert.deepEqual([resume.title, resume.revisionNumber, resume.openAssignment], ['Knife skills', 1, optional])
+  assert.deepEqual([start.title, start.revisionNumber, start.summary], ['Knife handling', 2, 'New cutting board procedure'])
+  assert.deepEqual(await titles('?q=unreviewed'), [])
+  assert.ok(!(await page('/app/manage', 'manager')).includes('Trial procedure'))
+
   // Withdraw from optional work: the assignment ends as cancelled and stays readable with its history; required work cannot be withdrawn.
   assert.equal((await api('learner', 'catalog.withdraw', { assignment: required }, 409)).error, 'required_work')
   assert.equal((await h.submit('catalog.withdraw', cookies.learner, { assignment: optional }, '/app/catalog')).searchParams.get('error'), null)
@@ -59,6 +73,8 @@ export async function catalogCheck(f) {
   assert.deepEqual([history.assignment.status, history.assignment.reason, history.lessons.length], ['cancelled', 'self', 1])
   assert.ok((await api('learner', 'catalog')).withdrawn.some(row => row.id === optional))
   assert.ok((await api('manager', 'report')).rows.some(row => row.assignment === optional && row.status === 'cancelled'))
+  assert.deepEqual([...(await titles('?q=cutting')), (await api('manager', `report?course=${knives.id}`)).summary.cancelled], ['Knife handling', 1])
+  assert.equal((await api('learner', 'catalog')).withdrawn.find(row => row.id === optional).courseTitle, 'Knife skills')
 
   // Favorites and saved searches are personal.
   await api('learner', 'catalog.favorite', { course: knives.id })

@@ -9,6 +9,7 @@ import type { Actor } from './actor'
 import { all, insist, now, one, type Row } from './core'
 import { learnerScope, requireTeamScope } from './scope'
 import { DAY } from './time'
+import { attemptAssignments } from './moves'
 
 export const DEFINITIONS = {
   activity: 'Every figure is learning activity, never a work outcome or a measure of competence.',
@@ -17,7 +18,7 @@ export const DEFINITIONS = {
   completionDays: 'Median elapsed calendar time, in days, from assignment to completion, over completed assignments (n). Completions recorded without an assignment have no start and are counted as missing.',
   lessons: 'For each lesson, the assignments that completed it. Stopped after: assignments not completed whose furthest completed lesson is this one; not started: those with no lesson completed.',
   questions: 'Responses on quiz attempts that were not reset. Full credit means the response earned its whole weight; ungraded responses are written answers still waiting for the assessor.',
-  retries: 'Assignments with at least one quiz attempt; retried means more than one attempt.',
+  retries: 'Assignments with at least one quiz attempt, including attempts carried over with an unchanged assessment. Retried means more than one attempt.',
   feedback: 'Learner feedback and broken-content reports sent on the revision.',
   effort: 'Review cycles from revision records: revisions submitted, returned and published, and the median hours from submission to the reviewer’s decision. Beam does not record time spent writing or reviewing.',
   contentAge: 'Days since the current published revision was approved, with the last upkeep decision and next review date (AUTHOR-006).',
@@ -39,7 +40,7 @@ export async function programQuality(env: Bindings, actor: Actor, url: URL) {
   // ?1 team, ?2 the reader's learners (null for everyone), ?3 the revision.
   const cohort = (column: string) => `(?1 = '' OR ${column} IN (SELECT member_id FROM beam_team_members WHERE team_id = ?1)) AND (?2 IS NULL OR ${column} IN (SELECT value FROM json_each(?2)))`
   const assigned = `a.course_revision_id = ?3 AND a.status != 'replaced' AND ${cohort('a.learner_id')}`
-  const revisions = await all(env, `SELECT r.id, r.course_id, r.number, r.state, r.reviewed_at, s.questions_json FROM beam_course_revisions r
+  const revisions = await all(env, `SELECT r.id, r.course_id, r.number, r.title, r.state, r.reviewed_at, s.questions_json FROM beam_course_revisions r
     LEFT JOIN beam_assessment_revisions s ON s.course_revision_id = r.id WHERE r.state IN ('published', 'superseded') AND (? = '' OR r.course_id = ?) ORDER BY r.course_id, r.number`, course, course)
   const byCourse = new Map<string, Row[]>()
   for (const revision of revisions) {
@@ -53,12 +54,12 @@ export async function programQuality(env: Bindings, actor: Actor, url: URL) {
       FROM beam_lesson_revisions l WHERE l.course_revision_id = ?3 ORDER BY l.position`).all<Row>()).results
     const furthest = (await bind(`SELECT (SELECT MAX(l.position) FROM beam_lesson_progress p JOIN beam_lesson_revisions l ON l.id = p.lesson_revision_id WHERE p.assignment_id = a.id) AS position FROM beam_assignments a WHERE ${assigned} AND a.status != 'completed'`).all<Row>()).results
     const responses = (await bind(`SELECT s.question_id AS question, COUNT(*) AS answered, COALESCE(SUM(s.points IS NOT NULL AND s.points >= s.weight), 0) AS fullCredit, COALESCE(SUM(s.points IS NULL), 0) AS ungraded
-      FROM beam_responses s JOIN beam_attempts t ON t.id = s.attempt_id JOIN beam_assignments a ON a.id = t.assignment_id WHERE t.kind = 'quiz' AND t.reset_id IS NULL AND ${assigned} GROUP BY s.question_id`).all<Row>()).results
-    const attempts = (await bind(`SELECT COUNT(*) AS attempts, MAX(t.passed) AS passed FROM beam_attempts t JOIN beam_assignments a ON a.id = t.assignment_id WHERE t.kind = 'quiz' AND t.reset_id IS NULL AND ${assigned} GROUP BY a.id`).all<Row>()).results
+      FROM beam_assignments a JOIN beam_attempts t ON t.assignment_id IN ${attemptAssignments('a.id')} JOIN beam_responses s ON s.attempt_id = t.id WHERE t.kind = 'quiz' AND t.reset_id IS NULL AND ${assigned} GROUP BY s.question_id`).all<Row>()).results
+    const attempts = (await bind(`SELECT COUNT(*) AS attempts, MAX(t.passed) AS passed FROM beam_assignments a JOIN beam_attempts t ON t.assignment_id IN ${attemptAssignments('a.id')} WHERE t.kind = 'quiz' AND t.reset_id IS NULL AND ${assigned} GROUP BY a.id`).all<Row>()).results
     const feedback = await bind(`SELECT COALESCE(SUM(f.kind = 'feedback'), 0) AS feedback, COALESCE(SUM(f.kind = 'broken'), 0) AS broken FROM beam_content_feedback f WHERE f.course_revision_id = ?3 AND ${cohort('f.learner_id')}`).first<Row>()
     const questions = revision.questions_json ? JSON.parse(revision.questions_json) as { id: string; prompt: string }[] : []
     const figures = {
-      id: revision.id, number: revision.number, state: revision.state,
+      id: revision.id, number: revision.number, title: revision.title, state: revision.state,
       enrollment: count, completionDays: { median: round(median(durations)), n: durations.length, missing: unassigned!.n },
       lessons: lessons.map(lesson => ({ position: lesson.position, title: lesson.title, completed: lesson.completed, of: count!.assigned, stoppedAfter: furthest.filter(row => row.position === lesson.position).length })),
       notStarted: furthest.filter(row => row.position === null).length,
@@ -73,11 +74,11 @@ export async function programQuality(env: Bindings, actor: Actor, url: URL) {
   }
   const courses = []
   for (const [id, figures] of byCourse) {
-    const info = (await one(env, 'SELECT c.title, c.next_review_on, p.reviewed_at FROM beam_courses c LEFT JOIN beam_course_revisions p ON p.id = c.published_revision_id WHERE c.id = ?', id))!
+    const info = (await one(env, 'SELECT p.title, c.next_review_on, p.reviewed_at FROM beam_courses c LEFT JOIN beam_course_revisions p ON p.id = c.published_revision_id WHERE c.id = ?', id))!
     const cycles = await all(env, 'SELECT state, submitted_at, reviewed_at FROM beam_course_revisions WHERE course_id = ?', id)
     const decided = await one(env, `SELECT MAX(at) AS at FROM (SELECT decided_at AS at FROM beam_content_reviews WHERE course_id = ?1 UNION ALL SELECT decided_at FROM beam_source_notices WHERE course_id = ?1)`, id)
     const turnaround = cycles.filter(row => row.reviewed_at).map(row => (row.reviewed_at - row.submitted_at) / 3_600_000)
-    courses.push({ id, title: info.title, revisions: figures,
+    courses.push({ id, title: info.title ?? figures.at(-1)!.title, revisions: figures,
       effort: { submitted: cycles.length, returned: cycles.filter(row => row.state === 'returned').length, published: cycles.filter(row => ['published', 'superseded'].includes(row.state)).length, reviewHours: { median: round(median(turnaround)), n: turnaround.length }, timeSpent: null },
       contentAge: { days: info.reviewed_at ? Math.floor((at - info.reviewed_at) / DAY) : null, lastUpkeepDecisionAt: decided?.at ?? null, nextReviewOn: info.next_review_on ?? null } })
   }

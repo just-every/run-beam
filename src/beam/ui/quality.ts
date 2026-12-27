@@ -15,7 +15,7 @@ export async function qualityPage(env: Bindings, actor: Actor, url: URL) {
   const [view, zone] = await Promise.all([programQuality(env, actor, url), business(env).then(value => value?.timezone ?? 'UTC')])
   const scope = teamScope(actor, 'reports')
   const teams = await all(env, 'SELECT id, name FROM beam_teams WHERE (? IS NULL OR id IN (SELECT value FROM json_each(?))) ORDER BY name', scope, scope)
-  const revision = (figures: any) => h`<h3>Revision ${figures.number}${figures.state === 'published' ? ' (current)' : ''}</h3>
+  const revision = (figures: any) => h`<h3>Revision ${figures.number}${figures.state === 'published' ? ' (current)' : ''} · ${figures.title}</h3>
 <p>Assigned ${figures.enrollment.assigned}: ${figures.enrollment.completed} completed, ${figures.enrollment.open} open, ${figures.enrollment.cancelled} canceled. Median days to complete: ${figures.completionDays.median ?? '—'} (n = ${figures.completionDays.n}${figures.completionDays.missing ? `; ${figures.completionDays.missing} without an assignment, missing` : ''}).</p>
 <div class="table-wrap"><table class="stacked"><thead><tr><th scope="col">Lesson</th><th scope="col">Completed</th><th scope="col">Stopped after</th></tr></thead><tbody>${figures.lessons.map((lesson: any) => h`<tr><td>${lesson.position + 1}. ${lesson.title}</td><td>${of(lesson.completed, lesson.of)}</td><td>${lesson.stoppedAfter}</td></tr>`)}</tbody></table></div>
 <p class="muted">Not started: ${figures.notStarted}.</p>

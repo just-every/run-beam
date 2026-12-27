@@ -167,6 +167,10 @@ export async function questionBankCheck(f) {
   // Attempt 1: every automatic question wrong, the written answer pending: it waits for the named assessor.
   const one = await api('learner', 'quiz.submit', { assignment, ...Object.assign({}, ...first.questions.map(question => answerFor(question, key[question.id].kind === 'text'))) })
   assert.deepEqual([one.pending, one.score, one.passed], [true, 0, false])
+  const transcript = async () => (await api('manager', `transcripts/${ids.learner}`)).entries.filter(entry => entry.references?.assignment === assignment)
+  assert.match((await transcript()).find(entry => entry.record === one.id).detail, /waiting for the assessor/)
+  const pending = (await api('manager', `report?course=${c.id}`)).rows.find(row => row.assignment === assignment)
+  assert.deepEqual([pending.quizAttempts, pending.bestPercent, pending.quizPassed, pending.quizGrading], [1, null, null, 1])
   const weightOf = question => key[question.id].points ?? 1
   assert.equal(one.maxScore, first.questions.reduce((sum, question) => sum + weightOf(question), 0))
   assert.equal((await api('learner', 'quiz.submit', { assignment }, 409)).error, 'attempt_awaiting_grading')
@@ -202,6 +206,9 @@ export async function questionBankCheck(f) {
   assert.equal(done.assignment.status, 'completed')
   assert.deepEqual([done.survey.answered, done.completion.method], [false, 'assessed'])
   assert.equal((await api('learner', `attempts/${one.id}`)).feedback, 'shown')
+  const history = await transcript()
+  assert.deepEqual(history.filter(entry => entry.kind === 'assessor decision').map(entry => entry.references.attempt), [one.id, two.id])
+  assert.equal(history.find(entry => entry.kind === 'completion').references.quizAttempt, two.id)
 
   // The survey: optional, nameless, once per assignment, never a completion; results only from three answers, staff only.
   const learners = [['learner', assignment]]

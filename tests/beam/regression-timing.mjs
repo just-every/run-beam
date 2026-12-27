@@ -107,5 +107,29 @@ export async function timedCheck(f) {
   assert.deepEqual([timing.timeLimitMinutes, timing.extraMinutes, timing.closeReason, timing.accommodation.grantedBy, timing.accommodation.note], [10, 5, 'submitted', ids.owner, 'LEARN-011 extra time'])
   const page = await (await h.raw(`/app/attempts/${submitted.id}`, { cookie: cookies.manager })).text()
   assert.ok(page.includes('50% extra time') && page.includes(`granted by ${timing.accommodation.grantedByName}`))
+  // Publishing a clarification must not restart the retry's clock or lose the saved answer and accommodation.
+  await api('learner', 'quiz.save', { assignment: mine, [`q_${q1}`]: ['0'] })
+  const history = async () => (await api('learner', 'transcripts/me')).entries
+  assert.ok((await history()).some(entry => entry.record === again.id && entry.detail.includes('Saved answers (1)')))
+  const next = await f.nextRevision(c)
+  const move = (await api('reviewer', `revisions/${next}/moves`)).moves.find(row => row.assignment === mine)
+  assert.equal(move.attemptsCarried, 3) // expired quiz, practical and running retry
+  await publish(next, { reassignment: 'open' })
+  const current = (await api('learner', 'records/me')).assignments.find(row => row.course === c.id && row.status === 'open')
+  const session = (await api('learner', `assignments/${current.id}`)).quiz.session
+  assert.deepEqual([session.id, session.deadline, session.extraMinutes, session.answers], [again.id, again.deadline, 3, { [q1]: [0] }])
+  const result = await api('learner', 'quiz.submit', { assignment: current.id, [`q_${q2}`]: ['1'] })
+  assert.deepEqual([result.number, result.score, result.passed], [2, 1, false])
+  assert.ok((await api('manager', 'queues')).attemptsExhausted.some(row => row.id === current.id))
+  await api('manager', 'attempt.grant', { assignment: current.id, reason: 'Rehearsed both steps' })
+  assert.equal((await api('learner', `assignments/${current.id}`)).quiz.attemptsLeft, 1)
+  assert.deepEqual((await history()).filter(entry => entry.references?.timedSession === again.id).map(entry => entry.record), [result.id])
+  // Restart the moved work during that extra try. Both prior scores and the unscored clock stay in history.
+  const last = await api('learner', 'quiz.start', { assignment: current.id })
+  const reset = await api('manager', 'assignment.reset', { assignment: current.id, reason: 'Repeat the demonstration' })
+  const fresh = await api('learner', `assignments/${current.id}`)
+  assert.deepEqual([fresh.quiz.session, fresh.quiz.attemptsLeft, fresh.attempts], [null, 2, []])
+  assert.deepEqual(fresh.resets[0].attempts.filter(row => row.kind === 'quiz').map(row => row.number), [1, 2])
+  assert.equal((await history()).find(entry => entry.record === last.id).references.reset, reset.reset)
   return { started, expired: detail, accommodated: timing }
 }

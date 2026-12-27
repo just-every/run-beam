@@ -29,7 +29,7 @@ export async function movesCheck(f) {
   // Mid-course (one lesson), quiz passed with the practical waiting, and finished.
   await done('learner', 1)
   await done('author', 2)
-  await pass('author')
+  const carried = await pass('author')
   const waiting = (await api('author', 'practical.submit', { assignment: await open('author'), evidence: 'Checked the seal on door 2' })).id
   await done('assessor', 2)
   await pass('assessor')
@@ -58,10 +58,24 @@ export async function movesCheck(f) {
   // The quiz pass and the waiting practical carry over; accepting it completes revision 2.
   moved = await view('author')
   assert.deepEqual([moved.quiz.passed, moved.practical.pending, moved.lessons.map(lesson => lesson.completed)], [true, true, [true, false]])
+  const report = async () => (await api('owner', `report?course=${c.id}`)).rows.find(row => row.assignment === moved.assignment.id)
+  const pending = await report()
+  assert.deepEqual([pending.revision, pending.quizAttempts, pending.quizPassed, pending.practical.state], [second, 1, 1, 'awaiting_review'])
   await done('author', 2)
   const accepted = await api('other', 'practical.decide', { attempt: waiting, decision: 'accepted', note: 'Seal checked properly' })
   const completion = (await api('author', 'records/me')).completions.find(row => row.course === c.id)
   assert.deepEqual([!!accepted.completion, completion.revision, completion.evidence.practicalAttempt], [true, second, waiting])
+  assert.equal((await report()).practical.state, 'accepted')
+  const issued = await api('author', `certificates/${completion.certificate}`)
+  assert.deepEqual([issued.training.assignment, issued.training.quizAttempt, issued.training.practicalAttempt], [moved.assignment.id, carried.id, waiting])
+  const original = await api('author', `attempts/${issued.training.quizAttempt}`)
+  assert.deepEqual([original.revision, original.responses[0].answerLabels], [first, ['4 C']])
+  const transcript = (await api('author', 'transcripts/me')).entries
+  const evidence = transcript.find(entry => entry.record === completion.id).references
+  assert.deepEqual([evidence.courseRevision, evidence.quizAttempt, evidence.practicalAttempt], [second, carried.id, waiting])
+  assert.equal(transcript.find(entry => entry.record === carried.id).references.assessmentRevision, original.assessmentRevision)
+  const revised = (await api('owner', `quality?course=${c.id}`)).courses[0].revisions.find(row => row.id === second)
+  assert.deepEqual([revised.retries.attempts, revised.questions[0].fullCredit], [1, 1])
   assert.equal((await api('assessor', 'records/me')).assignments.filter(row => row.course === c.id && row.status === 'open').length, 0)
 
   // A material change: a new lesson and a changed quiz. The learner submits a practical first, which the move voids.

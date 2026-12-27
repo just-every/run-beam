@@ -2,9 +2,7 @@ Managers and the owner assign training on **Manage** and follow it up from the s
 
 ## Assign a course
 
-Under **Assign a course**, choose the **Course**, tick **People** or whole **Teams**, and set the **Due date**, **Due time** and **Time zone**. Press **Assign**. People who already have an open assignment for the course keep it.
-
-Every assignment names the course revision that was published when it was made.
+Under **Assign a course**, choose the **Course**, tick **People** or whole **Teams**, and set the **Due date**, **Due time** and **Time zone**. Press **Assign**. Check how many assignments Beam created and how many were already open. A new assignment uses the published course. Someone with an open assignment keeps the original revision, due date and progress. Only the [reviewer's publication choice](/docs/review) can move that assignment to a new revision.
 
 ## Deferrals and exemptions
 
@@ -25,7 +23,7 @@ A role path lists the courses a team needs, in order. Open **Paths**, use **New 
 
 ## The queues
 
-The top of **Manage** shows what needs you. Four count cards (**Completed**, **Expiring in 30 days**, **Overdue**, **Open**) count every training record once and pick the queue below them. The team chips and **Filters** narrow the whole page: **Filters** lists the statuses, the teams and the published courses as links, and **Open these records in the report** opens the same records in **Reports**.
+The top of **Manage** shows what needs you. Pick a queue with **Completed**, **Expiring in 30 days**, **Overdue** or **Open**. Use **Reports** for the full count, including canceled work. Choose a team or use **Filters** to narrow the page by status, team or published course. Select **Open these records in the report** to see the same records in **Reports**.
 
 Choose a person in the queue to see their record in the panel beside it. With nobody chosen, the panel opens on the first record that a plan waiting for your decision names. There you can:
 
@@ -40,7 +38,7 @@ For training held in person, use **Record offline training**: choose the **Cours
 
 ## Learner records
 
-**Learner records** lists everyone. Open a person to see their assignments, completions with certificates, and any [imported history](/docs/move-in).
+Choose the person in a **Manage** queue, open the three-dot menu and choose **Learner record**. You can also select their name in **Reports**. Open **Transcript** to trace an attempt, or choose an assignment to check lesson progress and the revision it uses. The record keeps [imported history](/docs/move-in) separate.
 
 ## Follow-on rules
 

@@ -101,6 +101,8 @@ const spanish: Record<string, string> = {
  'English': 'inglés', 'Spanish': 'español', 'Open': 'Pendiente', 'Overdue': 'Vencido', 'Expiring': 'Por vencer', 'Canceled': 'Cancelado',
  'Due {date}': 'Fecha límite: {date}', 'Revision {revision}': 'Revisión {revision}', 'Lesson {n} of {total}': 'Lección {n} de {total}',
  '{done} of {total} lessons': '{done} de {total} lecciones',
+ 'This assignment stays on revision {assigned}. Revision {published} is now published. Check with the instructor before using these steps at work.': 'Esta asignación sigue en la revisión {assigned}. Ya se publicó la revisión {published}. Consulta con tu instructor antes de aplicar estos pasos en el trabajo.',
+ 'Ask your manager for another attempt.': 'Pide otro intento a tu responsable.',
  'Pass mark {percent}%.': 'Calificación mínima: {percent}%.', '{n} attempts left.': 'Intentos restantes: {n}.',
  'Overdue learning needs attention': 'Tienes una capacitación vencida',
  'Overdue learning: {course}. Training is paid work time. Review the current requirement after signing in: {link}': 'Capacitación vencida: {course}. La capacitación se realiza durante el horario remunerado. Inicia sesión para revisar el requisito actual: {link}',
@@ -235,6 +237,7 @@ const spanish: Record<string, string> = {
  "{n} minutes": "{n} minutos",
  "Required · due {date}": "Obligatorio · fecha límite: {date}",
  "Request {state}": "Solicitud {state}",
+ "Current course title": "Título actual del curso",
  "waiting": "pendiente",
  "approved": "aprobada",
  "declined": "rechazada",
@@ -374,14 +377,17 @@ const spanish: Record<string, string> = {
  "passed": "aprobado",
  "not passed": "no aprobado",
  "scored": "calificado",
- "Which answers were right is shown later, as this course decides.": "Las respuestas correctas se muestran después, según las reglas de este curso.",
+ "This quiz reports only your overall score.": "Este cuestionario solo muestra tu calificación global.",
+ "This quiz shows question results only after a pass or a final failed attempt.": "Este cuestionario muestra los resultados por pregunta solo después de aprobar o de agotar tus intentos.",
  "Download the evidence file": "Descargar el archivo de evidencia",
  "Score so far {score} of {total}": "Puntuación hasta ahora: {score} de {total}",
  "Score {score} of {total}": "Puntuación: {score} de {total}",
  "Before a reset:": "Antes de un reinicio:",
- "no attempts remaining: a manager may grant another attempt": "no quedan intentos: un responsable puede conceder otro",
+ "Further retries required manager approval after this score": "Después de esta calificación, se necesitaba la aprobación del responsable para otro intento",
  "awaiting the named assessor’s grading of the written answers": "pendiente de que la persona evaluadora designada califique las respuestas escritas",
- "retry allowed: {n} attempts remaining": "puedes volver a intentarlo: quedan {n} intentos",
+ "One attempt remained after this score": "Quedaba un intento después de esta calificación",
+ "{n} attempts remained after this score": "Quedaban {n} intentos después de esta calificación",
+ "1 attempt left.": "Queda un intento.",
  "My agenda": "Mi agenda",
  "Cancelled": "Cancelada",
  "Leave session": "Salir de la sesión",
@@ -671,6 +677,15 @@ const spanish: Record<string, string> = {
  "registration": "inscripción",
  "assignment": "asignación",
  "course revision": "revisión del curso",
+ "assessment revision": "revisión de la evaluación",
+ "Lesson revisions": "Revisiones de las lecciones",
+ "Previous assignment": "Asignación anterior",
+ "Previous completion": "Finalización anterior",
+ "Saved answers ({n})": "Respuestas guardadas ({n})",
+ "Closed without a score on {date}": "Cerrado sin calificar el {date}",
+ "superseded by a later timed quiz, unscored": "sustituido por un cuestionario posterior con límite de tiempo, sin calificar",
+ "Time expired, awaiting scoring": "Se agotó el tiempo, pendiente de calificación",
+ "Evidence references": "Referencias de las evidencias",
  "recorded by": "registrado por",
  "attachment": "archivo adjunto",
  "amends": "modifica",
@@ -926,10 +941,12 @@ export function counted(actor: Pick<Actor, 'locale'>, singular: string, plural: 
  return `${localeNumber(actor, value)} ${t(actor, new Intl.PluralRules(actor.locale ?? 'en-US').select(value) === 'one' ? singular : plural)}`
 }
 
-/** Stored quiz decisions retain their original audit wording; localize their learner presentation. */
+/** The recorded decision describes the allowance at scoring. A later grant or reset can change it. */
 export function quizDecision(actor: Pick<Actor, 'locale'>, decision: string) {
  const retry = /^retry allowed: (\d+) attempts? remaining$/.exec(decision)
- return retry ? t(actor, 'retry allowed: {n} attempts remaining', { n: localeNumber(actor, Number(retry[1])) }) : t(actor, decision)
+ if (retry) return t(actor, retry[1] === '1' ? 'One attempt remained after this score' : '{n} attempts remained after this score', { n: localeNumber(actor, Number(retry[1])) })
+ if (decision === 'no attempts remaining: a manager may grant another attempt') return t(actor, 'Further retries required manager approval after this score')
+ return t(actor, decision)
 }
 
 /** Translate generated scoring clauses for display; the recorded rule itself remains immutable. */

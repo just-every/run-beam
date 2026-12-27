@@ -9,6 +9,7 @@ import { requireRole, type Actor } from './actor'
 import { all, commit, insist, newId, now, one, stmt } from './core'
 import type { Input } from './input'
 import { inScope } from './scope'
+import { ATTEMPT_HISTORY, attemptAssignments, laterReset, laterSession } from './moves'
 
 /** The owner acts for anyone; a manager only for members of the teams they manage (ORG-004). */
 export async function withinTeam(_env: Bindings, actor: Actor, learner: string) {
@@ -31,18 +32,46 @@ export async function resetAssignment(env: Bindings, actor: Actor, input: Input)
     stmt(env, `INSERT INTO beam_lesson_progress_history (reset_id, assignment_id, lesson_revision_id, completed_at) SELECT ?, assignment_id, lesson_revision_id, completed_at FROM beam_lesson_progress WHERE ${assignedWork}`, id, assignment.id, id, assignment.refresher_json),
     stmt(env, `DELETE FROM beam_lesson_progress WHERE ${assignedWork}`, assignment.id, id, assignment.refresher_json),
     stmt(env, 'DELETE FROM beam_video_checkpoints WHERE assignment_id = ? AND EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?)', assignment.id, id),
-    stmt(env, 'UPDATE beam_attempts SET reset_id = ? WHERE assignment_id = ? AND reset_id IS NULL AND EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?)', id, assignment.id, id),
+    stmt(env, `UPDATE beam_attempts SET reset_id = ?1 WHERE assignment_id IN ${attemptAssignments('?2', '?1')} AND reset_id IS NULL AND EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?1)`, id, assignment.id),
     stmt(env, "UPDATE beam_assignments SET last_lesson_id = NULL, extra_attempts = 0 WHERE id = ? AND status = 'open' AND EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?)", assignment.id, id),
-    stmt(env, "UPDATE beam_quiz_sessions SET closed_at = ?, close_reason = 'reset' WHERE assignment_id = ? AND closed_at IS NULL AND EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?)", at, assignment.id, id),
+    stmt(env, `UPDATE beam_quiz_sessions SET closed_at = ?1, close_reason = 'reset' WHERE assignment_id IN ${attemptAssignments('?2', '?3')} AND closed_at IS NULL AND EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?3)`, at, assignment.id, id),
     stmt(env, 'INSERT INTO beam_audit (at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM beam_assignment_resets WHERE id = ?)', at, actor.id, 'assignment.reset', assignment.id, JSON.stringify({ reset: id, reason, learner: assignment.learner_id, previousExtraAttempts: assignment.extra_attempts }), id),
   ])
   insist(result[0].meta.changes === 1, 'assignment_closed', 409)
   return { id: assignment.id, reset: id }
 }
 
-/** Resets of one assignment, oldest first, with the lesson records each moved to history. */
-export async function resetHistory(env: Bindings, assignmentId: string) {
-  const resets = await all<{ id: string; resetBy: string; resetByName: string; reason: string; resetAt: number; extraAttempts: number; kind: string }>(env, 'SELECT r.id, r.reset_by AS resetBy, m.name AS resetByName, r.reason, r.reset_at AS resetAt, r.extra_attempts AS extraAttempts, r.kind FROM beam_assignment_resets r JOIN beam_members m ON m.id = r.reset_by WHERE r.assignment_id = ? ORDER BY r.reset_at, r.rowid', assignmentId)
-  const lessons = await all(env, 'SELECT reset_id AS reset, lesson_revision_id AS lesson, completed_at AS completedAt FROM beam_lesson_progress_history WHERE assignment_id = ? ORDER BY completed_at', assignmentId)
-  return resets.map(reset => ({ ...reset, lessons: lessons.filter(row => row.reset === reset.id).map(({ lesson, completedAt }) => ({ lesson, completedAt })) }))
+// A timed session has no attempt until it is submitted or expires. A reset writes the same
+// instant to both records. Only link a unique match, or the reset on a receiving assignment.
+// Keep the count of saved responses in the history without disclosing unfinished answers.
+export const unscoredSessions = () => `SELECT x.id, a.id AS assignment, r.id AS courseRevision, r.title, r.number AS revision,
+    s.id AS assessmentRevision, x.started_at AS at, x.deadline, COALESCE(x.closed_at, cut.reset_at) AS closedAt, cut.id AS reset,
+    CASE WHEN x.closed_at IS NULL AND cut.id IS NULL THEN ${laterSession('x.assignment_id')} END AS supersededBy,
+    (SELECT COUNT(*) FROM beam_quiz_session_answers v WHERE v.session_id = x.id AND EXISTS
+      (SELECT 1 FROM json_each(v.answer_json) WHERE value NOT IN (-1, ''))) AS saved
+  FROM beam_quiz_sessions x JOIN beam_assignments a ON a.id = x.assignment_id
+  JOIN beam_assessment_revisions s ON s.id = x.assessment_revision_id JOIN beam_course_revisions r ON r.id = s.course_revision_id
+  LEFT JOIN beam_assignment_resets cut ON cut.id = COALESCE((
+    SELECT MIN(z.id) FROM beam_assignment_resets z WHERE x.close_reason = 'reset'
+      AND z.assignment_id = x.assignment_id AND z.reset_at = x.closed_at HAVING COUNT(*) = 1
+  ), ${laterReset('x.assignment_id')}) WHERE x.attempt_id IS NULL`
+
+/** Include the reset that closed a carried attempt, even when it took place on another revision. */
+export async function resetHistory(env: Bindings, assignmentId: string, attemptResets: string[], timed: boolean) {
+  const sessions = timed ? await all(env, `${ATTEMPT_HISTORY} ${unscoredSessions()}
+    AND x.assignment_id IN (SELECT id FROM chain) AND cut.id IS NOT NULL ORDER BY x.started_at, x.rowid`, assignmentId) : []
+  const linked = [...new Set([...attemptResets, ...sessions.map(s => s.reset)])]
+  const resets = await all<{ id: string; assignment: string; revisionNumber: number; resetBy: string; resetByName: string; reason: string; resetAt: number; extraAttempts: number; kind: string }>(env, `
+    SELECT r.id, r.assignment_id AS assignment, v.number AS revisionNumber, r.reset_by AS resetBy, m.name AS resetByName,
+      r.reason, r.reset_at AS resetAt, r.extra_attempts AS extraAttempts, r.kind
+    FROM beam_assignment_resets r JOIN beam_members m ON m.id = r.reset_by
+    JOIN beam_assignments a ON a.id = r.assignment_id JOIN beam_course_revisions v ON v.id = a.course_revision_id
+    WHERE r.assignment_id = ? OR r.id IN (SELECT value FROM json_each(?)) ORDER BY r.reset_at, r.rowid`, assignmentId, JSON.stringify(linked))
+  if (!resets.length) return []
+  const lessons = await all(env, `SELECT reset_id AS reset, lesson_revision_id AS lesson, completed_at AS completedAt
+    FROM beam_lesson_progress_history WHERE reset_id IN (SELECT value FROM json_each(?)) ORDER BY completed_at, rowid`, JSON.stringify(resets.map(r => r.id)))
+  return resets.map(reset => ({
+    ...reset, sessions: sessions.filter(row => row.reset === reset.id),
+    lessons: lessons.filter(row => row.reset === reset.id).map(({ lesson, completedAt }) => ({ lesson, completedAt })),
+  }))
 }

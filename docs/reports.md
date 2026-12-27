@@ -12,12 +12,18 @@ Open **Reports**. Filter by **Course**, **Team** and **Status**, then press **Ap
 | Expiring | Completed, and the completion expires within the expiring window: 30 days unless the owner changes it on **Compliance coverage**. |
 | Deferred | Assigned, with a deferral that still holds: not counted overdue until its end date. |
 | Exempt | Assigned, with an exemption that still holds: the requirement is waived until its end date. |
+| Missing | The person lacks a current, approved external certificate for a requirement. |
+| Canceled | The assignment ended without completion, including an optional course the learner left. |
 
-Every record has exactly one status, the same as on **Manage**, so the line above the table adds up: records = completed + expiring + overdue + open + deferred + exempt. A deferral or exemption never moves the due date: the row keeps its due date, shows the original one before any due-date exception, and names the exception, its end date, its reason and who granted it, also after it ends.
+Each record counts once. Add the eight status counts to check the total. If a reviewer moves open work, the report counts the replacement assignment. The transcript keeps both assignments.
+
+Deferrals and exemptions leave the due date in place. The row shows any earlier due date and keeps the exception, its end date, reason and approver after it ends.
 
 Each row shows the learner, the course and revision, the due time in its time zone, lessons done, quiz attempts, the practical decision, the completion date with its certificate number, and when it expires.
 
-**Download CSV** or **Download XLSX** gives you the same rows as a spreadsheet; every row (or the workbook's Definitions sheet) says when it was produced, the time zone and the filters, and nothing is left out.
+A running timed quiz shows as in progress. A submitted quiz counts as an attempt, but written answers need a decision before they count toward a best score. Both the report and **Course quality and effort** count attempts carried over with an unchanged assessment. Reset attempts remain in the transcript.
+
+**Download CSV** or **Download XLSX** gives you the same rows. Each CSV row and the workbook’s Definitions sheet include the time, time zone and filters.
 
 For a BI tool, the owner issues a **reports.read** credential on **Access** (optionally for some teams). The tool reads the whole report over HTTPS at `/api/beam/v1/report/feed.csv` or `/api/beam/v1/report/feed.json` with the header `Authorization: Bearer <token>` and the same course, team and status filters. Each refresh is a full snapshot as of its watermark; the schema id `beam.report-feed.v1` keeps the field names and types stable, and evidence files, answers and contact details are never in it. Revoke the credential on Access and the next refresh is refused. Beam has not yet been checked against Power BI Desktop, Excel Power Query or Google Sheets themselves.
 
@@ -61,11 +67,13 @@ Installation restore keeps the schedules and run history and stops active schedu
 
 ## A learner's record
 
-From **Manage**, open **Learner records** and choose a person: their assignments, completions with certificates, and history imported from a previous system, which is labeled as such and never counts as a Beam completion. Authorized report readers also see the active credit decision for that person: its source, historical completion, current or expiring status, expiry, approving person, date and written reason. This card creates no Beam completion or certificate; a current native completion takes precedence.
+Select a person's name in **Reports** to see assignments, completions with certificates and any imported history. Beam labels imported history separately and excludes it from the completion count. Authorized report readers can check the source, historical completion, status, expiry, approver, date and written reason for an active credit decision. Credit creates no Beam completion or certificate. A current native completion takes precedence.
 
 ## Transcripts
 
-On a person's record, open **Transcript** for everything that happened to their training, in time order: each assignment and its revision, every attempt (including those before a reset), assessor decisions, completions and certificates, offline attendance, due-date changes, access extensions, resets, cancellations and history imported from a previous system with where it came from. **Download CSV** and **Download XLSX** carry the same entries, with the time zone and the moment they were produced.
+Open **Transcript** on a person's record or on your own **My learning** page. Select a course title to inspect that assignment, an attempt to see the submitted response, or a completion to see the certificate. The transcript also records assessor decisions, attendance, due-date changes, access extensions, resets, cancellations and imported history with its source.
+
+Expand **Evidence references** to match an assignment and revision to the IDs in the report. A completion identifies the lessons and passing attempts it used. A carried attempt keeps the earlier revision where the learner answered the questions. **Download CSV** and **Download XLSX** preserve these references and include the time zone and time of export.
 
 ## What a completion means
 

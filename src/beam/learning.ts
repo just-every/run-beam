@@ -8,7 +8,7 @@ import { ltiRequirements } from './lti-requirements'
 // practical evidence; completion is recorded only when every requirement of the
 // exact assigned revision is met, and is bound to that revision.
 import { completionNotifications, pendingEvidenceNotifications } from './notification-delivery'
-import { ATTEMPT_CHAIN, MOVE_CHAIN, countingAssignment, movesOf, refresherOf } from './moves'
+import { ATTEMPT_HISTORY, MOVE_CHAIN, attemptReset, countingAssignment, movesOf, refresherOf, runningSession } from './moves'
 import { attendanceRecords, keepsRoster } from './attendance'
 import type { Bindings } from '../auth.server'
 import { accessView, requireAccess } from './access'
@@ -35,7 +35,12 @@ import { assertMicrosoftSources } from './microsoft/rights'
 import { sourceFile } from './sources'
 
 export async function loadAssignment(env: Bindings, actor: Actor, id: string, { manage = false } = {}) {
-  const assignment = await one(env, 'SELECT a.*, r.title AS course_title, r.scorm_alternatives_json FROM beam_assignments a JOIN beam_course_revisions r ON r.id = a.course_revision_id WHERE a.id = ?', id)
+  const assignment = await one(env, `SELECT a.*, r.title AS course_title, r.scorm_alternatives_json, p.number AS newer_revision
+    FROM beam_assignments a JOIN beam_course_revisions r ON r.id = a.course_revision_id
+    JOIN beam_courses c ON c.id = a.course_id
+    LEFT JOIN beam_course_revisions p ON p.id = c.published_revision_id AND a.status = 'open' AND p.id != r.id
+      AND NOT EXISTS (SELECT 1 FROM beam_course_locales l WHERE l.revision_id = r.id AND l.base_revision_id = p.id)
+    WHERE a.id = ?`, id)
   // Another learner's assignment is indistinguishable from a missing one.
   if (!assignment || !(assignment.learner_id === actor.id || (manage && manages(actor, assignment.learner_id, 'enrollment', 'people')))) throw new BeamError('not_found', 404)
   return assignment
@@ -57,7 +62,11 @@ async function progress(env: Bindings, assignment: any) {
   const lessons = requiredLessons.filter(lesson => !carriedLessons.has(lesson.id) || !done.has(lesson.id))
   // Attempts closed by a reset (LEARN-019) stay as history and no longer count.
   // AUTHOR-010: attempts of earlier assignments moved here with an unchanged assessment count too.
-  const recorded = await all(env, `${ATTEMPT_CHAIN} SELECT id, kind, number, submitted_at AS submittedAt, score, max_score AS maxScore, passed, scoring_rule AS scoringRule, retry_decision AS retryDecision, state, evidence_text AS evidenceText, attachment_id AS attachment, reset_id AS reset, close_reason AS closeReason FROM beam_attempts WHERE assignment_id IN (SELECT id FROM chain) ORDER BY submitted_at`, assignment.id)
+  const recorded = await all(env, `${ATTEMPT_HISTORY}
+    SELECT t.id, t.assignment_id AS assignment, t.assessment_revision_id AS assessmentRevision, r.id AS revision, r.number AS revisionNumber, r.title AS courseTitle,
+      t.kind, t.number, t.submitted_at AS submittedAt, t.score, t.max_score AS maxScore, t.passed, t.scoring_rule AS scoringRule, t.retry_decision AS retryDecision, t.state, t.evidence_text AS evidenceText, t.attachment_id AS attachment, ${attemptReset('t')} AS reset, t.close_reason AS closeReason
+    FROM beam_attempts t JOIN beam_assessment_revisions s ON s.id = t.assessment_revision_id JOIN beam_course_revisions r ON r.id = s.course_revision_id
+    WHERE t.assignment_id IN (SELECT id FROM chain) ORDER BY t.submitted_at, t.rowid`, assignment.id)
   const attempts = recorded.filter(attempt => !attempt.reset), earlier = recorded.filter(attempt => attempt.reset)
   const nextNumber = (kind: string) => recorded.filter(attempt => attempt.kind === kind).length + 1
   const assessment = content.assessment
@@ -137,17 +146,19 @@ export function nextQuestions(assignment: Row, assessment: Row & { questions: Qu
 export async function closeExpired(env: Bindings, actor: Actor, assignmentId: string) {
   const session = await openSession(env, assignmentId)
   if (!session || now() < session.deadline) return
-  const assignment = (await one(env, 'SELECT * FROM beam_assignments WHERE id = ?', assignmentId))!
+  // A timeout may be noticed from the original assignment or a report long after the learner moved.
+  const current = await countingAssignment(env, session.assignment_id)
+  const assignment = (await one(env, 'SELECT * FROM beam_assignments WHERE id = ?', current ?? session.assignment_id))!
   const state = await progress(env, assignment)
   const assessment = state.content.assessment!
   const closed = await closeSession(env, session, assessment.questions, assessment.pass_percent, state.quizAttemptsLeft, 'expired', session.deadline, assignment.learner_id)
   if (closed?.passed && assignment.status === 'open') await tryComplete(env, { ...actor, id: assignment.learner_id }, assignment.id)
-  if (closed && !closed.passed) await followOn(env, 'failure', { assignment: assignment.id })
+  if (closed && !closed.passed && !closed.pending && current) await followOn(env, 'failure', { assignment: assignment.id })
 }
 
 /** Closes every expired timed attempt, so reports count them as the attempts they are. */
 export async function closeAllExpired(env: Bindings, actor: Actor) {
-  for (const row of await all<{ assignment_id: string }>(env, 'SELECT assignment_id FROM beam_quiz_sessions WHERE closed_at IS NULL AND deadline <= ?', now())) await closeExpired(env, actor, row.assignment_id)
+  for (const row of await all<{ assignment_id: string }>(env, `SELECT q.assignment_id FROM beam_quiz_sessions q WHERE q.deadline <= ? AND ${runningSession('q')}`, now())) await closeExpired(env, actor, row.assignment_id)
 }
 
 export async function assignmentView(env: Bindings, actor: Actor, id: string) {
@@ -167,10 +178,14 @@ export async function assignmentView(env: Bindings, actor: Actor, id: string) {
      WHERE r.id=?`, assignment.compliance_requirement_id) : null
   // Outside the access window (AUTO-009) the lesson text and quiz questions are not served; records stay readable.
   const access = await accessView(env, assignment), launchable = access.state === 'open'
+  const history = learner || isManager(actor)
+    ? await resetHistory(env, assignment.id, state.earlier.map(attempt => attempt.reset), !!assessment?.time_limit_minutes)
+    : []
   return {
     access,
     assignment: { id: assignment.id, course: assignment.course_id, courseTitle: assignment.course_title, revision: assignment.course_revision_id, revisionNumber: state.content.revision.number, status: assignment.status, dueDate: assignment.due_date, dueTime: assignment.due_time, timezone: assignment.timezone, dueAt: assignment.due_at, reason: assignment.reason, learner: assignment.learner_id, assignedBy: assignment.assigned_by, pathRevision: assignment.path_revision_id },
     compliance,
+    newerRevision: assignment.newer_revision,
     blocked: !await prerequisiteMet(env, assignment),
     prerequisite: assignment.prerequisite_course_id,
     lessons: state.lessons.map(lesson => launchable ? { ...lesson, completed: state.done.has(lesson.id) } : { id: lesson.id, position: lesson.position, title: lesson.title, completed: state.done.has(lesson.id) }),
@@ -192,9 +207,16 @@ export async function assignmentView(env: Bindings, actor: Actor, id: string) {
     // LIVE-003: attendance records and their amendments, like attempts, for the learner and their managers.
     attendanceRecords: learner || isManager(actor) ? await attendanceRecords(env, assignment.id) : [],
     // Everything before each reset, marked with who reset it and why.
-    resets: learner || isManager(actor) ? (await resetHistory(env, assignment.id)).map(reset => ({ ...reset, attempts: state.earlier.filter(attempt => attempt.reset === reset.id).map(attempt => ({ ...attempt, closedByReset: attempt.state === 'awaiting_review' }) as Row) })) : [],
+    resets: history.map(reset => ({
+      ...reset, attempts: state.earlier.filter(attempt => attempt.reset === reset.id)
+        .map(attempt => ({ ...attempt, closedByReset: attempt.state === 'awaiting_review' }) as Row),
+    })),
     // AUTHOR-010: the moves that brought this assignment to its revision.
     moves: await movesOf(env, assignment.id),
+    // A bookmark points to its own history. Only an explicit move links it to a successor.
+    movedTo: assignment.status === 'replaced' ? await one(env, `WITH RECURSIVE next(id) AS (
+      SELECT assignment_id FROM beam_assignment_moves WHERE from_assignment = ? UNION SELECT m.assignment_id FROM beam_assignment_moves m JOIN next n ON n.id = m.from_assignment
+    ) SELECT a.id, r.title, r.number AS revisionNumber FROM next n JOIN beam_assignments a ON a.id = n.id JOIN beam_course_revisions r ON r.id = a.course_revision_id WHERE a.status != 'replaced'`, id) : null,
     // ORG-004: every due-date exception, with the earlier due date, who approved it and why.
     dueExceptions: await dueExceptions(env, assignment.id),
     // AUTO-006: blockers the learner reported and every deferral or exemption, kept after they end.
@@ -566,7 +588,7 @@ export async function gradeQuiz(env: Bindings, actor: Actor, input: Input) {
   insist(attempt && attempt.kind === 'quiz', 'not_found', 404)
   insist(attempt.assessor_id === actor.id, 'named_assessor_required', 403)
   insist(attempt.learner_id !== actor.id, 'self_assessment_refused', 403)
-  insist(!attempt.reset_id, 'attempt_closed_by_reset', 409)
+  insist(!attempt.reset, 'attempt_closed_by_reset', 409)
   insist(attempt.state === 'awaiting_review', 'attempt_decided', 409)
   const responses = await all<{ question_id: string; weight: number; points: number | null }>(env, 'SELECT question_id, weight, points FROM beam_responses WHERE attempt_id = ?', attempt.id)
   const graded = responses.map(response => response.points !== null ? response : { ...response, points: input.integer(`points_${response.question_id}`, { min: 0, max: response.weight })!, awarded: true })
@@ -626,7 +648,7 @@ export async function submitPractical(env: Bindings, actor: Actor, input: Input)
 }
 
 async function loadAttempt(env: Bindings, id: string) {
-  return await one(env, 'SELECT t.*, a.learner_id, a.status AS assignment_status, s.assessor_id, s.practical_instructions, s.practical_checklist_json FROM beam_attempts t JOIN beam_assignments a ON a.id = t.assignment_id JOIN beam_assessment_revisions s ON s.id = t.assessment_revision_id WHERE t.id = ?', id)
+  return await one(env, `SELECT t.*, ${attemptReset('t')} AS reset, a.learner_id, a.status AS assignment_status, s.course_revision_id, s.assessor_id, s.practical_instructions, s.practical_checklist_json FROM beam_attempts t JOIN beam_assignments a ON a.id = t.assignment_id JOIN beam_assessment_revisions s ON s.id = t.assessment_revision_id WHERE t.id = ?`, id)
 }
 
 type ChecklistScore = 'met' | 'not_met'
@@ -638,7 +660,7 @@ export async function decidePractical(env: Bindings, actor: Actor, input: Input)
   insist(attempt.assessor_id === actor.id, 'named_assessor_required', 403)
   // Nobody signs off their own evidence: the owner or a reassigned assessor decides it.
   insist(attempt.learner_id !== actor.id, 'self_assessment_refused', 403)
-  insist(!attempt.reset_id, 'attempt_closed_by_reset', 409)
+  insist(!attempt.reset, 'attempt_closed_by_reset', 409)
   insist(attempt.state === 'awaiting_review', 'attempt_decided', 409)
   const checklist: string[] = JSON.parse(attempt.practical_checklist_json)
   const scores = checklist.length ? input.list('scores', { keepEmpty: true }) : []
@@ -659,13 +681,24 @@ export async function decidePractical(env: Bindings, actor: Actor, input: Input)
       at, actor.id, `practical.${decision}`, attempt.id, JSON.stringify({ note }), auditVia(actor)),
   ])
   if (!saved.meta.changes) {
-    insist(!(await loadAttempt(env, attempt.id))?.reset_id, 'attempt_closed_by_reset', 409)
+    insist(!(await loadAttempt(env, attempt.id))?.reset, 'attempt_closed_by_reset', 409)
     throw new BeamError('attempt_decided', 409)
   }
   // AUTHOR-010: a practical carried over by a move counts on the assignment it was moved to.
   const counting = await countingAssignment(env, attempt.assignment_id)
   const completion = counting ? await tryComplete(env, actor, counting) : null
   return { id: attempt.id, decision, completion }
+}
+
+/** Decode only the learner's selections against the bank they saw. Never include a key or grading guidance. */
+function submittedLabels(question: Question | undefined, answer: Answer) {
+  return answer.map((part, position) => {
+    if (typeof part === 'string') return part || '—'
+    if (!question) return String(part + 1)
+    if (question.kind === 'match') return `${question.pairs[position].left} → ${question.pairs[part]?.right ?? '—'}`
+    if (question.kind === 'order') return question.items[part] ?? '—'
+    return 'choices' in question ? question.choices[part] ?? '—' : '—'
+  })
 }
 
 /** One attempt: its learner, managers, and the named assessor of a practical attempt or of written answers. Everyone else
@@ -678,27 +711,35 @@ export async function attemptDetail(env: Bindings, actor: Actor, id: string) {
   if (!allowed) throw new BeamError('not_found', 404)
   const rows = await all(env, 'SELECT question_id AS question, answer_json AS answer, correct, weight, points FROM beam_responses WHERE attempt_id = ?', id)
   const order: string[] = attempt.question_ids_json ? JSON.parse(attempt.question_ids_json) : rows.map(row => row.question)
-  const bank = new Map(((await revisionDetail(env, (await one(env, 'SELECT course_revision_id FROM beam_assessment_revisions WHERE id = ?', attempt.assessment_revision_id))!.course_revision_id)).assessment?.questions ?? []).map(question => [question.id, question]))
+  const { revision, assessment } = await revisionDetail(env, attempt.course_revision_id)
+  const bank = new Map(assessment?.questions.map(question => [question.id, question]))
   const learnerOnly = attempt.learner_id === actor.id && !isManager(actor)
-  const feedback = learnerOnly ? await feedbackShown(env, attempt) : true
-  const responses = order.map(question => rows.find(row => row.question === question)).filter(Boolean).map(row => ({ question: row!.question, prompt: bank.get(row!.question)?.prompt ?? '', kind: bank.get(row!.question)?.kind ?? 'choice', answer: JSON.parse(row!.answer), weight: row!.weight, ...(feedback ? { correct: row!.correct, points: row!.points } : {}) }))
+  const feedbackTiming = assessment?.feedback ?? 'attempt'
+  const feedback = learnerOnly ? await feedbackShown(env, attempt, feedbackTiming) : true
+  const responses = order.flatMap(id => {
+    const row = rows.find(row => row.question === id)
+    if (!row) return []
+    const question = bank.get(id), answer: Answer = JSON.parse(row.answer)
+    return [{ question: id, prompt: question?.prompt ?? '', kind: question?.kind ?? 'choice', answer, answerLabels: submittedLabels(question, answer),
+      weight: row.weight, ...(feedback ? { correct: row.correct, points: row.points } : {}) }]
+  })
   const review = await one(env, 'SELECT assessor_id AS assessor, decision, note, decided_at AS decidedAt, checklist_scores_json FROM beam_review_decisions WHERE attempt_id = ?', id)
   const decision = review ? { assessor: review.assessor, decision: review.decision, note: review.note, decidedAt: review.decidedAt }
     : await one(env, "SELECT assessor_id AS assessor, 'graded' AS decision, note, graded_at AS decidedAt FROM beam_quiz_gradings WHERE attempt_id = ?", id)
   const items: string[] = attempt.kind === 'practical' ? JSON.parse(attempt.practical_checklist_json) : []
   const scores: ChecklistScore[] = review?.checklist_scores_json ? JSON.parse(review.checklist_scores_json) : []
   const checklist = items.map((item, index) => ({ item, score: scores[index] ?? null }))
-  return { id, assignment: attempt.assignment_id, learner: attempt.learner_id, kind: attempt.kind, number: attempt.number, score: attempt.score, maxScore: attempt.max_score, passed: attempt.passed, scoringRule: attempt.scoring_rule, retryDecision: attempt.retry_decision, state: attempt.state, evidence: attempt.evidence_text, attachment: attempt.attachment_id, reset: attempt.reset_id ? await one(env, 'SELECT r.id, r.reason, r.reset_at AS resetAt, r.reset_by AS resetBy FROM beam_assignment_resets r WHERE r.id = ?', attempt.reset_id) : null, responses, feedback: feedback ? 'shown' : 'withheld', assessor: attempt.assessor_id, decision,
+  return { id, assignment: attempt.assignment_id, courseTitle: revision.title, revision: revision.id, revisionNumber: revision.number, feedbackTiming,
+    assessmentRevision: attempt.assessment_revision_id, submittedAt: attempt.submitted_at, learner: attempt.learner_id, kind: attempt.kind, number: attempt.number, score: attempt.score, maxScore: attempt.max_score, passed: attempt.passed, scoringRule: attempt.scoring_rule, retryDecision: attempt.retry_decision, state: attempt.state, evidence: attempt.evidence_text, attachment: attempt.attachment_id, reset: attempt.reset ? await one(env, 'SELECT r.id, r.reason, r.reset_at AS resetAt, r.reset_by AS resetBy FROM beam_assignment_resets r WHERE r.id = ?', attempt.reset) : null, responses, feedback: feedback ? 'shown' : 'withheld', assessor: attempt.assessor_id, decision,
     checklist, practicalInstructions: attempt.kind === 'practical' ? attempt.practical_instructions as string : null,
     timing: attempt.time_limit_minutes ? { timeLimitMinutes: attempt.time_limit_minutes, extraMinutes: attempt.extra_minutes, accommodation: attempt.accommodation_json ? JSON.parse(attempt.accommodation_json) : null, startedAt: attempt.started_at, closedAt: attempt.closed_at, closeReason: attempt.close_reason } : null }
 }
 
 /** Whether the learner may see which questions of this attempt were right, under its revision's feedback timing. */
-async function feedbackShown(env: Bindings, attempt: Row) {
-  const timing = (await one<{ feedback: string }>(env, 'SELECT feedback FROM beam_assessment_revisions WHERE id = ?', attempt.assessment_revision_id))?.feedback ?? 'attempt'
+async function feedbackShown(env: Bindings, attempt: Row, timing: string) {
   if (timing === 'attempt') return true
   if (timing === 'score') return false
-  const counting = await countingAssignment(env, attempt.assignment_id) ?? attempt.assignment_id
+  const counting = await countingAssignment(env, attempt.assignment_id, { includeCompleted: !attempt.reset }) ?? attempt.assignment_id
   const state = await progress(env, (await one(env, 'SELECT * FROM beam_assignments WHERE id = ?', counting))!)
   return state.quizPassed || (state.quizAttemptsLeft === 0 && !state.quizGrading)
 }

@@ -19,16 +19,53 @@ import { normaliseQuestion, weightOf, type Question } from './question-types'
 export const COMPLETION_ORDER = "c.completed_at DESC, (SELECT max(id) FROM beam_audit WHERE action='completion.record' AND subject=c.id) DESC, c.id DESC"
 export const ACTIVE_GRADUATE = "m.employment='active' AND m.erasure_pending=0 AND m.erased_at IS NULL AND o.status='active'"
 
-/** Earlier assignments whose attempts count for this one: back through moves that kept the assessment unchanged. */
-export const attemptChain = (assignment: string) => `WITH RECURSIVE chain(id) AS (SELECT ${assignment} UNION SELECT m.from_assignment FROM beam_assignment_moves m JOIN chain c ON m.assignment_id = c.id WHERE m.assessment = 'unchanged')`
+/** Attempts retain their original assignment and assessment, even when the same assessment moves. */
+const history = (assignment: string, boundary = '') => `WITH RECURSIVE chain(id) AS (
+  SELECT ${assignment} UNION SELECT m.from_assignment FROM beam_assignment_moves m JOIN chain c ON m.assignment_id = c.id
+  WHERE m.assessment = 'unchanged' ${boundary})`
+export const ATTEMPT_HISTORY = history('?1')
+
+/** A reset on the receiving assignment ends the carry. When writing a reset, include its own affected rows. */
+export const attemptChain = (assignment: string, writingReset?: string) => history(assignment,
+  `AND NOT EXISTS (SELECT 1 FROM beam_assignment_resets cut WHERE cut.assignment_id = c.id AND cut.kind = 'reset'${writingReset ? ` AND cut.id != ${writingReset}` : ''})`)
 export const ATTEMPT_CHAIN = attemptChain('?1')
+export const attemptAssignments = (id: string, writingReset?: string) => `(${attemptChain(id, writingReset)} SELECT id FROM chain)`
+
+const successors = (assignment: string) => `WITH RECURSIVE successors(id) AS (
+  SELECT assignment_id FROM beam_assignment_moves WHERE from_assignment = ${assignment} AND assessment = 'unchanged'
+  UNION SELECT m.assignment_id FROM beam_assignment_moves m JOIN successors n ON m.from_assignment = n.id WHERE m.assessment = 'unchanged')`
+
+/** Older releases only marked work on the assignment being reset. A recorded reset on a successor also
+ * closes the work that came with it. A subsequent change of assessment only voids unfinished work. */
+export const laterReset = (assignment: string, unfinished = '1') => `(${successors(assignment)}
+  SELECT cut.id FROM beam_assignment_resets cut JOIN successors n ON n.id = cut.assignment_id
+  WHERE cut.kind = 'reset' OR ${unfinished} ORDER BY cut.reset_at, cut.rowid LIMIT 1)`
+export const attemptReset = (alias: string) => `COALESCE(${alias}.reset_id, ${laterReset(alias + '.assignment_id', alias + ".state = 'awaiting_review'")})`
+
+/** Older moves could leave a second clock running. The later session on the replacement assignment
+ * is the one the learner was using. Keep the abandoned session as evidence without scoring it again. */
+export const laterSession = (assignment: string) => `(${successors(assignment)}
+  SELECT newer.id FROM beam_quiz_sessions newer JOIN successors n ON n.id = newer.assignment_id
+  ORDER BY newer.started_at, newer.rowid LIMIT 1)`
+export const runningSession = (alias: string) => `${alias}.closed_at IS NULL
+  AND ${laterReset(alias + '.assignment_id')} IS NULL AND ${laterSession(alias + '.assignment_id')} IS NULL`
+
+/** A grant and its manager queue must agree. Written work awaiting a decision isn't a failed attempt. */
+export const quizExhausted = (assignment: string) => `EXISTS (
+  SELECT 1 FROM beam_assessment_revisions s WHERE s.course_revision_id = ${assignment}.course_revision_id
+    AND s.max_attempts IS NOT NULL AND (
+      SELECT COUNT(*) >= s.max_attempts + ${assignment}.extra_attempts AND COUNT(*) = SUM(t.state = 'scored' AND t.passed = 0)
+      FROM beam_attempts t WHERE t.assignment_id IN ${attemptAssignments(assignment + '.id')} AND t.kind = 'quiz' AND t.reset_id IS NULL
+    ))`
+
 /** Earlier assignments through every move, for attendance. */
 export const MOVE_CHAIN = `WITH RECURSIVE chain(id) AS (SELECT ?1 UNION SELECT m.from_assignment FROM beam_assignment_moves m JOIN chain c ON m.assignment_id = c.id)`
 
-/** The open assignment an attempt now counts for, following moves that kept the assessment unchanged. */
-export async function countingAssignment(env: Bindings, assignment: string) {
-  const row = await one<{ id: string }>(env, `WITH RECURSIVE ahead(id) AS (SELECT ?1 UNION SELECT m.assignment_id FROM beam_assignment_moves m JOIN ahead a ON m.from_assignment = a.id WHERE m.assessment = 'unchanged')
-    SELECT x.id FROM beam_assignments x WHERE x.id IN (SELECT id FROM ahead) AND x.status = 'open'`, assignment)
+/** Scoring follows unchanged moves to open work. Feedback also needs the assignment after it completes. */
+export async function countingAssignment(env: Bindings, assignment: string, { includeCompleted = false } = {}) {
+  const row = await one<{ id: string }>(env, `${successors('?1')}
+    SELECT id FROM beam_assignments WHERE (id = ?1 OR id IN (SELECT id FROM successors))
+      AND (status = 'open' OR (status = 'completed' AND ?2))`, assignment, includeCompleted ? 1 : 0)
   return row?.id ?? null
 }
 
@@ -181,8 +218,10 @@ async function plan(env: Bindings, assignment: Row, compared: Awaited<ReturnType
   const done = new Set((await all(env, 'SELECT lesson_revision_id FROM beam_lesson_progress WHERE assignment_id = ?', assignment.id)).map(row => row.lesson_revision_id as string))
   const kept = compared.lessons.filter(lesson => lesson.from && done.has(lesson.from))
   const reopened = compared.lessons.filter(lesson => !(lesson.from && done.has(lesson.from)))
-  const attempts = await all(env, `${ATTEMPT_CHAIN} SELECT id, kind, state FROM beam_attempts WHERE assignment_id IN (SELECT id FROM chain) AND reset_id IS NULL`, assignment.id)
-  const voided = assessment === 'changed' ? attempts.filter(attempt => attempt.state === 'awaiting_review') : []
+  const attempts = await all(env, `${ATTEMPT_CHAIN}
+    SELECT id, state FROM beam_attempts WHERE assignment_id IN (SELECT id FROM chain) AND reset_id IS NULL
+    UNION ALL SELECT q.id, 'running' FROM beam_quiz_sessions q WHERE q.assignment_id IN (SELECT id FROM chain) AND ${runningSession('q')}`, assignment.id)
+  const voided = assessment === 'changed' ? attempts.filter(attempt => attempt.state === 'awaiting_review' || attempt.state === 'running') : []
   return { kept, reopened, assessment, carried: assessment === 'unchanged' ? attempts : [], voided }
 }
 
@@ -228,9 +267,9 @@ export async function moveOpenAssignments(env: Bindings, actor: Actor, course: s
       ...planned.kept.map(lesson => stmt(env, 'INSERT OR IGNORE INTO beam_lesson_progress (assignment_id, lesson_revision_id, completed_at) VALUES (?, ?, ?)', fresh.id, lesson.id, progress.get(lesson.from!))),
       ...(reset ? [
         stmt(env, "INSERT INTO beam_assignment_resets (id, assignment_id, reset_by, reason, reset_at, extra_attempts, kind) VALUES (?, ?, ?, ?, ?, 0, 'move')", reset, old.id, actor.id, `Moved to revision ${number}; the assessment changed`, at),
-        stmt(env, "UPDATE beam_attempts SET reset_id = ? WHERE assignment_id = ? AND reset_id IS NULL AND state = 'awaiting_review'", reset, old.id),
-        stmt(env, "UPDATE beam_quiz_sessions SET closed_at = ?, close_reason = 'reset' WHERE assignment_id = ? AND closed_at IS NULL", at, old.id),
-      ] : []),
+        stmt(env, `UPDATE beam_attempts SET reset_id = ? WHERE assignment_id IN ${attemptAssignments('?')} AND reset_id IS NULL AND state = 'awaiting_review'`, reset, old.id),
+        stmt(env, `UPDATE beam_quiz_sessions SET closed_at = ?, close_reason = 'reset' WHERE assignment_id IN ${attemptAssignments('?')} AND closed_at IS NULL`, at, old.id),
+      ] : old.extra_attempts ? [stmt(env, 'UPDATE beam_assignments SET extra_attempts = ? WHERE id = ?', old.extra_attempts, fresh.id)] : []),
     ], { actor, action: 'assignment.move', subject: fresh.id, detail: { from: old.id, fromRevision: old.course_revision_id, toRevision: target, kept: planned.kept.length, reopened: planned.reopened.length, assessment: planned.assessment, carried: planned.carried.length, voided: planned.voided.map(attempt => attempt.id) } })
     moved++
   }
@@ -239,7 +278,7 @@ export async function moveOpenAssignments(env: Bindings, actor: Actor, course: s
 
 /** The moves that brought an assignment to its revision, newest last, for its page. */
 export async function movesOf(env: Bindings, assignment: string) {
-  const rows = await all(env, `${MOVE_CHAIN} SELECT m.assignment_id AS assignment, f.number AS fromRevision, t.number AS toRevision, m.assessment, m.carried_lessons AS kept, m.reopened_lessons AS reopened, m.voided_attempts AS voided, b.name AS movedByName, m.moved_at AS movedAt
+  const rows = await all(env, `${MOVE_CHAIN} SELECT m.assignment_id AS assignment, m.from_assignment AS fromAssignment, f.number AS fromRevision, t.number AS toRevision, m.assessment, m.carried_lessons AS kept, m.reopened_lessons AS reopened, m.voided_attempts AS voided, b.name AS movedByName, m.moved_at AS movedAt
     FROM beam_assignment_moves m JOIN beam_course_revisions f ON f.id = m.from_revision JOIN beam_course_revisions t ON t.id = m.to_revision JOIN beam_members b ON b.id = m.moved_by WHERE m.assignment_id IN (SELECT id FROM chain) ORDER BY m.moved_at`, assignment)
   return rows.map(row => ({ ...row, kept: JSON.parse(row.kept), reopened: JSON.parse(row.reopened), voided: JSON.parse(row.voided) }) as Row)
 }

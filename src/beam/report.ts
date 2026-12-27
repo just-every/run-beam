@@ -8,13 +8,15 @@ import { requireOwner, type Actor } from './actor'
 import { all, auditVia, insist, now, one, stmt, type Row } from './core'
 import type { Input } from './input'
 import { closeAllExpired } from './learning'
+import { attemptAssignments, attemptChain, runningSession } from './moves'
 import { LATEST_EXCEPTION } from './exceptions'
 import { DAY } from './time'
 import { workbook } from './xlsx'
 import { IN_SCOPE, learnerScope, requireTeamScope } from './scope'
 import { externalReportRows } from './external'
 
-export const STATUSES = ['all', 'open', 'overdue', 'completed', 'expiring', 'deferred', 'exempt', 'missing'] as const
+export const STATUSES = ['all', 'open', 'overdue', 'completed', 'expiring', 'deferred', 'exempt', 'missing', 'cancelled'] as const
+export const STATUS_LABELS: Record<string, string> = { all: 'All', open: 'Open', overdue: 'Overdue', completed: 'Completed', expiring: 'Expiring', cancelled: 'Canceled', replaced: 'Replaced', deferred: 'Deferred', exempt: 'Exempt', missing: 'Missing' }
 export interface Filters { course: string; team: string; status: string }
 
 /** How many days ahead a current record counts as expiring: 30 until the owner changes it. */
@@ -71,10 +73,14 @@ export async function trainingReport(env: Bindings, actor: Actor, filters: Filte
       (SELECT json_object('days', SUM(e.days), 'reason', (SELECT x.reason FROM beam_access_extensions x WHERE x.assignment_id = a.id ORDER BY x.extended_at DESC, x.rowid DESC LIMIT 1), 'by', (SELECT xm.name FROM beam_access_extensions x JOIN beam_members xm ON xm.id = x.extended_by WHERE x.assignment_id = a.id ORDER BY x.extended_at DESC, x.rowid DESC LIMIT 1), 'count', COUNT(*))
         FROM beam_access_extensions e WHERE e.assignment_id = a.id HAVING COUNT(*) > 0) AS extension,
       ${assignmentLessonCounts('r')},
-      (SELECT COUNT(*) FROM beam_attempts t WHERE t.assignment_id = a.id AND t.kind = 'quiz' AND t.reset_id IS NULL) AS quizAttempts,
-      (SELECT MAX(CASE WHEN t.max_score > 0 THEN t.score * 100 / t.max_score END) FROM beam_attempts t WHERE t.assignment_id = a.id AND t.kind = 'quiz' AND t.reset_id IS NULL) AS bestPercent,
-      (SELECT MAX(t.passed) FROM beam_attempts t WHERE t.assignment_id = a.id AND t.kind = 'quiz' AND t.reset_id IS NULL) AS quizPassed,
-      (SELECT t.state || '|' || COALESCE(dm.name, '') FROM beam_attempts t LEFT JOIN beam_review_decisions d ON d.attempt_id = t.id LEFT JOIN beam_members dm ON dm.id = d.assessor_id WHERE t.assignment_id = a.id AND t.kind = 'practical' AND t.reset_id IS NULL ORDER BY t.number DESC LIMIT 1) AS practical,
+      (${attemptChain('a.id')} SELECT json_object(
+        'quizAttempts', COUNT(*),
+        'bestPercent', MAX(CASE WHEN t.state = 'scored' AND t.max_score > 0 THEN t.score * 100 / t.max_score END),
+        'quizPassed', MAX(t.passed),
+        'quizGrading', COUNT(*) FILTER (WHERE t.state = 'awaiting_review'),
+        'quizRunning', EXISTS (SELECT 1 FROM beam_quiz_sessions q WHERE q.assignment_id IN (SELECT id FROM chain) AND ${runningSession('q')})
+      ) FROM beam_attempts t WHERE t.assignment_id IN (SELECT id FROM chain) AND t.kind = 'quiz' AND t.reset_id IS NULL) AS quiz,
+      (SELECT t.state || '|' || COALESCE(dm.name, '') FROM beam_attempts t LEFT JOIN beam_review_decisions d ON d.attempt_id = t.id LEFT JOIN beam_members dm ON dm.id = d.assessor_id WHERE t.assignment_id IN ${attemptAssignments('a.id')} AND t.kind = 'practical' AND t.reset_id IS NULL ORDER BY t.number DESC LIMIT 1) AS practical,
       c.id AS completion, c.method, c.completed_at AS completedAt, c.expires_at AS expiresAt, k.number AS certificate, k.id AS certificateId,
       ${LATEST_EXCEPTION('a.id')} AS exception,
       COALESCE((SELECT d.previous_due_at FROM beam_due_exceptions d WHERE d.assignment_id = a.id ORDER BY d.approved_at, d.rowid LIMIT 1), a.due_at) AS originalDueAt
@@ -82,19 +88,20 @@ export async function trainingReport(env: Bindings, actor: Actor, filters: Filte
     LEFT JOIN beam_completions c ON c.assignment_id = a.id LEFT JOIN beam_certificates k ON k.completion_id = c.id
     WHERE a.status != 'replaced' AND (? = '' OR a.course_id = ?) AND (? = '' OR a.learner_id IN (SELECT member_id FROM beam_team_members WHERE team_id = ?)) AND ${IN_SCOPE('a.learner_id')}
   UNION ALL
-    SELECT NULL, c.learner_id, m.name, c.course_id, r.title, r.number, c.course_revision_id, 'completed', NULL, NULL, 'offline', NULL, NULL, NULL, 0, 0, 0, NULL, NULL, NULL,
+    SELECT NULL, c.learner_id, m.name, c.course_id, r.title, r.number, c.course_revision_id, 'completed', NULL, NULL, 'offline', NULL, NULL, NULL, 0, 0, NULL, NULL,
       c.id, c.method, c.completed_at, c.expires_at, k.number, k.id, NULL, NULL
     FROM beam_completions c JOIN beam_members m ON m.id = c.learner_id JOIN beam_course_revisions r ON r.id = c.course_revision_id LEFT JOIN beam_certificates k ON k.completion_id = c.id
     WHERE c.assignment_id IS NULL AND (? = '' OR c.course_id = ?) AND (? = '' OR c.learner_id IN (SELECT member_id FROM beam_team_members WHERE team_id = ?)) AND ${IN_SCOPE('c.learner_id')}
   ORDER BY learnerName, courseTitle, revisionNumber`, filters.course, filters.course, filters.team, filters.team, scope, scope, filters.course, filters.course, filters.team, filters.team, scope, scope)
-  const shaped = rows.map(row => {
+  const shaped = rows.map(({ quiz, ...row }) => {
+    const results = quiz ? JSON.parse(quiz) : { quizAttempts: 0, bestPercent: null, quizPassed: null, quizGrading: 0, quizRunning: 0 }
     const [practicalState, assessor] = row.practical ? String(row.practical).split('|') : [null, null]
     const exception = parseException(row.exception, at)
     const status = recordStatus({ ...row, exception } as any, at, window.days)
-    return { ...row, practical: practicalState ? { state: practicalState, assessor: assessor || null } : null, extension: row.extension ? JSON.parse(row.extension) : null, exception, status } as Row
+    return { ...row, ...results, practical: practicalState ? { state: practicalState, assessor: assessor || null } : null, extension: row.extension ? JSON.parse(row.extension) : null, exception, status } as Row
   }).concat(await externalReportRows(env, scope, filters, at, window.days)).filter(row => filters.status === 'all' || row.status === filters.status)
   const count = (status: string) => shaped.filter(row => row.status === status).length
-  return { filters, asOf: at, window, rows: shaped, summary: { rows: shaped.length, overdue: count('overdue'), completed: count('completed'), expiring: count('expiring'), open: count('open'), deferred: count('deferred'), exempt: count('exempt'), missing: count('missing') } }
+  return { filters, asOf: at, window, rows: shaped, summary: { rows: shaped.length, overdue: count('overdue'), completed: count('completed'), expiring: count('expiring'), open: count('open'), deferred: count('deferred'), exempt: count('exempt'), missing: count('missing'), cancelled: count('cancelled') } }
 }
 
 export const COLUMNS: [string, (row: any) => unknown][] = [
@@ -104,7 +111,7 @@ export const COLUMNS: [string, (row: any) => unknown][] = [
   ['Access opens (UTC)', row => row.accessOpensAt ? new Date(row.accessOpensAt).toISOString() : ''], ['Access closes (UTC)', row => row.accessClosesAt ? new Date(row.accessClosesAt).toISOString() : ''],
   ['Access extended (days)', row => row.extension?.days ?? ''], ['Extension reason', row => row.extension?.reason ?? ''], ['Extended by', row => row.extension?.by ?? ''],
   ['Lessons done', row => row.lessonsDone], ['Lessons total', row => row.lessonsTotal], ['Quiz attempts', row => row.quizAttempts], ['Best quiz %', row => row.bestPercent ?? ''],
-  ['Quiz passed', row => row.quizPassed === 1 ? 'yes' : row.quizAttempts ? 'no' : ''], ['Practical', row => row.practical?.state ?? ''], ['Practical assessor', row => row.practical?.assessor ?? ''],
+  ['Quiz passed', row => row.quizPassed === 1 ? 'yes' : row.quizGrading ? 'awaiting grading' : row.quizRunning ? 'in progress' : row.quizAttempts ? 'no' : ''], ['Practical', row => row.practical?.state ?? ''], ['Practical assessor', row => row.practical?.assessor ?? ''],
   ['Kind', row => row.external ? 'external certificate' : 'course'], ['Completion method', row => row.method ?? ''], ['Completed (UTC)', row => row.completedAt ? new Date(row.completedAt).toISOString() : ''], ['Certificate', row => row.certificate ?? ''],
   ['Expires (UTC)', row => row.expiresAt ? new Date(row.expiresAt).toISOString() : ''], ['Assignment id', row => row.assignment ?? ''], ['Revision id', row => row.revision], ['Completion id', row => row.completion ?? ''],
 ]

@@ -53,7 +53,7 @@ export async function complianceView(env: Bindings, actor: Actor, filters: Compl
   function standing(row: any): Standing {
     if (row.status === 'completed') return { label: 'Completed', tone: 'done' }
     if (row.status === 'expiring') return planFor(row) ? { label: 'Renewal plan waiting', tone: 'waiting' } : { label: 'Renewal not assigned', tone: 'late' }
-    if (row.practical?.state === 'awaiting_review') return { label: 'Waiting on assessor', tone: 'waiting' }
+    if (row.quizGrading || row.practical?.state === 'awaiting_review') return { label: 'Waiting on assessor', tone: 'waiting' }
     if (exhausted.has(row.assignment)) return { label: 'Out of quiz attempts', tone: 'late' }
     if (prerequisite.has(row.assignment)) return { label: 'Prerequisite not done', tone: 'waiting' }
     if (planFor(row)) return { label: 'Reminder drafted', tone: 'waiting' }
@@ -76,9 +76,11 @@ export async function complianceView(env: Bindings, actor: Actor, filters: Compl
   const planned = waiting.flatMap(proposal => proposal.payload.items ?? []).map((item: any) => queue.find(row => item.assignment ? row.assignment === item.assignment : row.learner === item.learner && row.course === item.course)).find(Boolean)
   const selected = queue.find(row => row.key === filters.select) ?? planned ?? queue[0] ?? null
 
-  const coverage = [...new Map(rows.map(row => [row.course, row.courseTitle])).entries()].map(([course, title]) => {
+  const coverage = [...new Set(rows.map(row => row.course))].map(course => {
     const mine = rows.filter(row => row.course === course), of = (status: Queue) => mine.filter(row => row.status === status).length
-    return { course, title, total: mine.length, completed: of('completed'), expiring: of('expiring'), overdue: of('overdue'), open: of('open') }
+    // A course total can span several frozen titles. A person's sort position must not choose its label.
+    const revisions = [...new Map(mine.map(row => [row.revisionNumber, row.courseTitle])).entries()].sort(([a], [b]) => b - a)
+    return { course, title: revisions[0][1], revisions: revisions.map(([number]) => number), learners: new Set(mine.map(row => row.learner)).size, total: mine.length, completed: of('completed'), expiring: of('expiring'), overdue: of('overdue'), open: of('open') }
   }).sort((a, b) => b.total - a.total || a.title.localeCompare(b.title))
 
   // The strip's recent activity: each proposal's preparation and decision, newest first.
@@ -89,12 +91,12 @@ export async function complianceView(env: Bindings, actor: Actor, filters: Compl
 
   let detail = null
   if (selected?.assignment) {
-    const [assessment] = await all<{ assessor: string | null; assessorName: string | null; maxAttempts: number | null; extra: number; prerequisiteTitle: string | null; email: string }>(env, `SELECT s.assessor_id AS assessor, am.name AS assessorName, s.max_attempts AS maxAttempts, a.extra_attempts AS extra, pc.title AS prerequisiteTitle, m.email
+    const [assessment] = await all<{ assessor: string | null; assessorName: string | null; hasPractical: number; maxAttempts: number | null; extra: number; prerequisiteTitle: string | null; email: string }>(env, `SELECT s.assessor_id AS assessor, am.name AS assessorName, s.practical_instructions IS NOT NULL AS hasPractical, s.max_attempts AS maxAttempts, a.extra_attempts AS extra, pc.title AS prerequisiteTitle, m.email
       FROM beam_assignments a JOIN beam_members m ON m.id = a.learner_id LEFT JOIN beam_assessment_revisions s ON s.course_revision_id = a.course_revision_id LEFT JOIN beam_members am ON am.id = s.assessor_id LEFT JOIN beam_courses pc ON pc.id = a.prerequisite_course_id WHERE a.id = ?`, selected.assignment)
     detail = { ...assessment, exhausted: exhausted.has(selected.assignment), blocked: prerequisite.has(selected.assignment), remindedAt: remindedAt.get(selected.assignment) ?? null }
   } else if (selected) {
     const [person] = await all<{ email: string }>(env, 'SELECT email FROM beam_members WHERE id = ?', selected.learner)
-    detail = { email: person?.email, assessor: null, assessorName: null, maxAttempts: null, extra: 0, prerequisiteTitle: null, exhausted: false, blocked: false, remindedAt: null }
+    detail = { email: person?.email, assessor: null, assessorName: null, hasPractical: 0, maxAttempts: null, extra: 0, prerequisiteTitle: null, exhausted: false, blocked: false, remindedAt: null }
   }
   // AUTO-006: blockers waiting for a decision and the records a deferral or exemption holds now.
   const excepted = shaped.filter(row => row.status === 'deferred' || row.status === 'exempt')

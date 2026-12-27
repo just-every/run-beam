@@ -38,7 +38,7 @@ export async function revisionComparePage(env: Bindings, actor: Actor, courseId:
   const label = new Map(versions.map(version => [version.id, `${version.title} v${version.number}`] as const))
   const author = actor.owner || actor.roles.has('author') || actor.authorOf.includes(courseId)
   const ruleValue = (name: string, value: unknown) => value === null ? 'none' : name === 'practicalAssessor' ? names.get(String(value)) ?? String(value) : name === 'shuffle' ? (value ? 'on' : 'off') : name === 'feedback' ? FEEDBACKS[String(value)] ?? String(value) : String(value)
-  const body = h`${backLink(`/app/courses/${courseId}`, course.title)}<h1>Revision ${compared.from.number} compared with revision ${compared.to.number}</h1>
+  const body = h`${backLink(`/app/courses/${courseId}`, 'Back to course')}<h1>Revision ${compared.from.number} compared with revision ${compared.to.number}</h1>
 <p class="subtitle">${compared.changed ? 'Changes from the earlier to the later revision.' : 'The two revisions teach and assess the same content.'}</p>
 <section class="card settings">${compareForm(courseId, course.revisions, from, to)}</section>
 ${card('Details', h`<ul>${compared.details.map(rule => h`<li>${RULES[rule.name]}: ${rule.changed ? h`<del>${rule.from}</del> → <ins>${rule.to}</ins>` : h`${rule.to} (unchanged)`}</li>`)}</ul>`)}

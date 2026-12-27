@@ -12,6 +12,7 @@ import { SCORING_RULE, answerFrom, answered, isCorrect, weightOf, type Answer } 
 import { BeamError, all, commit, insist, newId, now, one, stmt, type Row } from './core'
 import type { Input } from './input'
 import { withinTeam } from './resets'
+import { ATTEMPT_CHAIN, ATTEMPT_HISTORY, runningSession } from './moves'
 
 const MINUTE = 60_000
 
@@ -47,8 +48,13 @@ export async function accommodationFor(env: Bindings, learner: string, course: s
 export const extraMinutes = (limit: number, accommodation: Accommodation | null) =>
   !accommodation ? 0 : accommodation.kind === 'minutes' ? accommodation.amount : Math.ceil(limit * accommodation.amount / 100)
 
+// A move keeps the original clock and saved answers with the unchanged assessment.
+const latestSession = (env: Bindings, assignmentId: string) => one(env, `${ATTEMPT_CHAIN}
+  SELECT q.*, (${runningSession('q')}) AS running FROM beam_quiz_sessions q WHERE q.assignment_id IN (SELECT id FROM chain) ORDER BY q.started_at DESC, q.rowid DESC LIMIT 1`, assignmentId)
+
 export async function openSession(env: Bindings, assignmentId: string) {
-  return await one(env, 'SELECT * FROM beam_quiz_sessions WHERE assignment_id = ? AND closed_at IS NULL', assignmentId)
+  const session = await latestSession(env, assignmentId)
+  return session?.running ? session : null
 }
 
 export async function savedAnswers(env: Bindings, sessionId: string) {
@@ -104,7 +110,7 @@ export async function closeSession(env: Bindings, session: Row, bank: Question[]
   const questions = sessionQuestions(session, bank)
   const responses = score(questions, await savedAnswers(env, session.id))
   const { points, max, percent, passed, pending } = tally(responses, passPercent)
-  const recorded = await one<{ n: number }>(env, "SELECT COUNT(*) AS n FROM beam_attempts WHERE assignment_id = ? AND kind = 'quiz'", session.assignment_id)
+  const recorded = await one<{ n: number }>(env, `${ATTEMPT_HISTORY} SELECT COUNT(*) AS n FROM beam_attempts WHERE assignment_id IN (SELECT id FROM chain) AND kind = 'quiz'`, session.assignment_id)
   const number = (recorded?.n ?? 0) + 1
   const left = attemptsLeft - 1
   const decision = pending ? AWAITING_GRADING : retryDecision(passed, left)
@@ -129,7 +135,7 @@ export async function closeSession(env: Bindings, session: Row, bank: Question[]
 
 /** A timed answer or submission after the deadline: refused, naming when the attempt closed. */
 export async function refuseLate(env: Bindings, assignmentId: string): Promise<never> {
-  const latest = await one(env, 'SELECT close_reason, closed_at FROM beam_quiz_sessions WHERE assignment_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1', assignmentId)
+  const latest = await latestSession(env, assignmentId)
   if (latest?.close_reason === 'expired') throw new BeamError('time_expired', 409, { closedAt: latest.closed_at })
   throw new BeamError('quiz_not_started', 409)
 }

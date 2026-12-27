@@ -46,7 +46,11 @@ Under **Satisfaction survey**, write one question per line. Start a line with `r
 
 ## Send for review
 
-**Submit for review** freezes the draft as a new revision for the course's reviewer. You can keep editing the draft; the revision in review does not change. The reviewer publishes it or returns it with a note: see [Review and publish](/docs/review).
+**Submit for review** freezes a revision for the named reviewer. You can keep editing the draft while the reviewer [publishes the revision or returns it](/docs/review).
+
+To check what you taught, find the revision number on the learner's assignment. Open the course in **Courses** and select that number under **Revisions**. Check the title, lessons, questions and pass mark. The editor and learner preview show your working draft. The title beside **Published revision** opens the version for new assignments.
+
+To check a correction, choose the earlier and later revisions and press **Compare**. **Restore revision 1 into the draft**, for example, replaces your working draft with revision 1. The published course, assignments and certificates stay as they were. Submit the restored draft for review to publish it as a new revision.
 
 ## Retire or copy a course
 

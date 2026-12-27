@@ -292,10 +292,14 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
     if (name === 'revision.decide' && input.text('decision') === 'publish' && !(request.headers.get('content-type') ?? '').match(/^(multipart\/form-data|application\/x-www-form-urlencoded)(;|$)/i)) throw new BeamError('human_publication_form_required', 403)
     const returnTo = safeReturnTo(input.text('returnTo', { optional: true, max: 300 }) || '/app', '/app')
     try {
-      const result = await action(env, actor, input, request) as { id?: string; packagesLeftOut?: number; scormAlternativesLeftOut?: number; xapiActivitiesLeftOut?: number } | null
+      const result = await action(env, actor, input, request) as { id?: string; created?: string[]; kept?: string[]; packagesLeftOut?: number; scormAlternativesLeftOut?: number; xapiActivitiesLeftOut?: number } | null
       const target = returnTo.replace('{id}', encodeURIComponent(result?.id ?? ''))
       // A practice choice shows its feedback on the page it returns to; no flash.
       if (name === 'practice.choose' || name === 'practice.restart') return new Response(null, { status: 303, headers: { location: target, 'cache-control': 'no-store' } })
+      if (name === 'assignment.create' && result?.created && result.kept) {
+        const kept = result.kept.length
+        return redirect(env, target, 'notice', `Saved. ${result.created.length} new ${result.created.length === 1 ? 'assignment' : 'assignments'}.${kept ? ` ${kept} already open with the original revision and due date.` : ''}`)
+      }
       if (name === 'course.clone' && result) {
         const omitted = [
           result.packagesLeftOut ? 'training packages' : '',

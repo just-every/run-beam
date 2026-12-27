@@ -12,6 +12,7 @@ import { BeamError, all, insist, newId, now, one, sha256Hex, stmt, type Row } fr
 import { store } from './files'
 import type { Input } from './input'
 import { recordCompletion } from './learning'
+import { attemptReset, quizExhausted } from './moves'
 import { requireBusiness } from './people'
 import { expiringWindow, parseException, recordStatus } from './report'
 import { EXCEPTED, LATEST_EXCEPTION, openBlockers } from './exceptions'
@@ -77,7 +78,7 @@ export async function learnerRecord(env: Bindings, actor: Actor, memberId: strin
   if (!(memberId === actor.id || manages(actor, memberId, 'people'))) throw new BeamError('not_found', 404)
   const member = await one(env, 'SELECT id, name, email FROM beam_members WHERE id = ?', memberId)
   if (!member) throw new BeamError('not_found', 404)
-  const assignments = await all(env, `SELECT a.id, a.course_id AS course, r.title AS courseTitle, r.number AS revisionNumber, a.status, a.due_date AS dueDate, a.due_time AS dueTime, a.timezone, a.due_at AS dueAt, a.reason, a.prerequisite_course_id AS prerequisite,
+  const assignments = await all(env, `SELECT a.id, a.course_id AS course, a.course_revision_id AS revision, r.title AS courseTitle, r.number AS revisionNumber, a.status, a.due_date AS dueDate, a.due_time AS dueTime, a.timezone, a.due_at AS dueAt, a.reason, a.prerequisite_course_id AS prerequisite,
     ${assignmentLessonCounts('r')},
     k.id AS completion, k.expires_at AS expiresAt, a.access_opens_at AS accessOpensAt, a.access_closes_at AS accessClosesAt, ${LATEST_EXCEPTION('a.id')} AS exception
     FROM beam_assignments a JOIN beam_courses c ON c.id = a.course_id JOIN beam_course_revisions r ON r.id = a.course_revision_id LEFT JOIN beam_completions k ON k.assignment_id = a.id WHERE a.learner_id = ? ORDER BY a.status = 'open' DESC, a.due_at`, memberId)
@@ -87,7 +88,7 @@ export async function learnerRecord(env: Bindings, actor: Actor, memberId: strin
     const exception = parseException(row.exception, at), state = recordStatus({ ...row, exception, assignmentStatus: row.status } as any, at, window.days)
     return { ...row, exception, access: accessState({ access_opens_at: row.accessOpensAt, access_closes_at: row.accessClosesAt }, at), state, daysOverdue: state === 'overdue' ? calendarDays(row.dueAt, at, row.timezone) : null } as Row
   })
-  const completions = await all(env, `SELECT c.id, c.course_id AS course, r.title AS courseTitle, r.number AS revisionNumber, c.course_revision_id AS revision, c.assessment_revision_id AS assessmentRevision, c.method, c.evidence_json AS evidence, c.completed_at AS completedAt, c.expires_at AS expiresAt, k.id AS certificate
+  const completions = await all(env, `SELECT c.id, c.assignment_id AS assignment, c.course_id AS course, r.title AS courseTitle, r.number AS revisionNumber, c.course_revision_id AS revision, c.assessment_revision_id AS assessmentRevision, c.method, c.evidence_json AS evidence, c.completed_at AS completedAt, c.expires_at AS expiresAt, k.id AS certificate
     FROM beam_completions c JOIN beam_course_revisions r ON r.id = c.course_revision_id LEFT JOIN beam_certificates k ON k.completion_id = c.id WHERE c.learner_id = ? ORDER BY c.completed_at DESC`, memberId)
   const imported = (await all(env, "SELECT id, kind, payload FROM beam_imported_history WHERE kind IN ('completion',?) AND json_extract(payload,'$.member')=? ORDER BY id", portalEnrollmentKind, memberId)).map(row => ({
     kind: row.kind, entry: {id: row.id, ...JSON.parse(row.payload)},
@@ -107,13 +108,12 @@ export async function queues(env: Bindings, actor: Actor) {
   const manager = isManager(actor)
   const mine = <T extends { learner: string }>(rows: T[]) => rows.filter(row => inScope(actor, row.learner))
   return {
-    overdue: manager ? mine(await all<any>(env, `SELECT a.id, a.learner_id AS learner, m.name AS learnerName, c.title AS courseTitle, a.due_at AS dueAt, a.timezone FROM beam_assignments a JOIN beam_members m ON m.id = a.learner_id JOIN beam_courses c ON c.id = a.course_id
+    overdue: manager ? mine(await all<any>(env, `SELECT a.id, a.learner_id AS learner, m.name AS learnerName, c.title AS courseTitle, a.due_at AS dueAt, a.timezone FROM beam_assignments a JOIN beam_members m ON m.id = a.learner_id JOIN beam_course_revisions c ON c.id = a.course_revision_id
       WHERE a.status = 'open' AND a.due_at < ? AND NOT ${EXCEPTED('a.id')} ORDER BY a.due_at`, now(), now())) : [],
     blockers: await openBlockers(env, actor),
     escalations: await escalationQueue(env, actor),
-    attemptsExhausted: manager ? mine(await all<any>(env, `SELECT a.id, a.learner_id AS learner, m.name AS learnerName, c.title AS courseTitle FROM beam_assignments a JOIN beam_members m ON m.id = a.learner_id JOIN beam_courses c ON c.id = a.course_id JOIN beam_assessment_revisions s ON s.course_revision_id = a.course_revision_id
-      WHERE a.status = 'open' AND s.max_attempts IS NOT NULL AND (SELECT COUNT(*) FROM beam_attempts t WHERE t.assignment_id = a.id AND t.kind = 'quiz' AND t.reset_id IS NULL) >= s.max_attempts + a.extra_attempts
-      AND NOT EXISTS (SELECT 1 FROM beam_attempts t WHERE t.assignment_id = a.id AND t.kind = 'quiz' AND t.passed = 1 AND t.reset_id IS NULL)`)) : [],
+    attemptsExhausted: manager ? mine(await all<any>(env, `SELECT a.id, a.learner_id AS learner, m.name AS learnerName, c.title AS courseTitle FROM beam_assignments a JOIN beam_members m ON m.id = a.learner_id JOIN beam_course_revisions c ON c.id = a.course_revision_id
+      WHERE a.status = 'open' AND ${quizExhausted('a')}`)) : [],
     renewals: manager ? mine(await renewalsDue(env) as any[]) : [],
     reviews: actor.roles.has('reviewer') ? await all(env, `SELECT r.id, r.course_id AS course, r.number, r.title, r.submitted_at AS submittedAt FROM beam_course_revisions r JOIN beam_courses c ON c.id = r.course_id
       WHERE r.state = 'in_review' AND (c.reviewer_id = ? OR ?) ORDER BY r.submitted_at`, actor.id, actor.owner ? 1 : 0) : [],
@@ -123,6 +123,6 @@ export async function queues(env: Bindings, actor: Actor) {
     contentReviews: actor.roles.has('reviewer') || actor.owner ? await all(env, `SELECT r.id, r.course_id AS course, c.title AS courseTitle, r.due_on AS dueOn FROM beam_content_reviews r JOIN beam_courses c ON c.id = r.course_id
       WHERE r.state = 'open' AND (c.reviewer_id = ? OR ?) ORDER BY r.due_on`, actor.id, actor.owner ? 1 : 0) : [],
     assessments: actor.roles.has('assessor') ? await all(env, `SELECT t.id, m.name AS learnerName, c.title AS courseTitle, t.submitted_at AS submittedAt FROM beam_attempts t JOIN beam_assessment_revisions s ON s.id = t.assessment_revision_id JOIN beam_assignments a ON a.id = t.assignment_id
-      JOIN beam_members m ON m.id = a.learner_id JOIN beam_courses c ON c.id = a.course_id WHERE t.state = 'awaiting_review' AND t.reset_id IS NULL AND s.assessor_id = ? ORDER BY t.submitted_at`, actor.id) : [],
+      JOIN beam_members m ON m.id = a.learner_id JOIN beam_course_revisions c ON c.id = s.course_revision_id WHERE t.state = 'awaiting_review' AND ${attemptReset('t')} IS NULL AND s.assessor_id = ? ORDER BY t.submitted_at`, actor.id) : [],
   }
 }
