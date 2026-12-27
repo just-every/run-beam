@@ -3134,7 +3134,7 @@
       "executable": false
     },
     "src/beam/resets.ts": {
-      "sha256": "bc36fbb7b0a4c22016ed5ddb518bb4d886364f5c6972d4fad5e6cddbfafc5ad2",
+      "sha256": "61fd1f1f493342039e70925c06ed1157f0c5a0e911a1edf44d08a7e366724c36",
       "executable": false
     },
     "src/beam/roles.ts": {
@@ -3450,7 +3450,7 @@
       "executable": false
     },
     "src/beam/ui/learner.ts": {
-      "sha256": "bdbb8224d90920347a33437f9f5bcb8d3db26f843f5503612459f9f415a978e5",
+      "sha256": "21693c599616a815568bdb5694f276dc0b6085f66521f8315e423f41b352ab30",
       "executable": false
     },
     "src/beam/ui/learning-connectivity.ts": {

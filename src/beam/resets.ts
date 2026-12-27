@@ -61,17 +61,66 @@ export async function resetHistory(env: Bindings, assignmentId: string, attemptR
   const sessions = timed ? await all(env, `${ATTEMPT_HISTORY} ${unscoredSessions()}
     AND x.assignment_id IN (SELECT id FROM chain) AND cut.id IS NOT NULL ORDER BY x.started_at, x.rowid`, assignmentId) : []
   const linked = [...new Set([...attemptResets, ...sessions.map(s => s.reset)])]
-  const resets = await all<{ id: string; assignment: string; revisionNumber: number; resetBy: string; resetByName: string; reason: string; resetAt: number; extraAttempts: number; kind: string }>(env, `
+  // Use the immediate move's recorded lesson plan, even if the replacement has since moved or been reset.
+  const resets = await all<{
+    id: string; assignment: string; revisionNumber: number; resetBy: string; resetByName: string; reason: string; resetAt: number; extraAttempts: number; kind: string
+    replacement: string | null; toRevision: number | null; kept: number | null; keptTitles: string; reopened: number | null; nextTitle: string | null
+  }>(env, `
     SELECT r.id, r.assignment_id AS assignment, v.number AS revisionNumber, r.reset_by AS resetBy, m.name AS resetByName,
-      r.reason, r.reset_at AS resetAt, r.extra_attempts AS extraAttempts, r.kind
+      r.reason, r.reset_at AS resetAt, r.extra_attempts AS extraAttempts, r.kind,
+      b.id AS replacement, target.number AS toRevision, json_array_length(x.carried_lessons) AS kept,
+      json_array_length(x.reopened_lessons) AS reopened, next.title AS nextTitle,
+      (SELECT json_group_array(l.title ORDER BY l.position) FROM json_each(x.carried_lessons) k
+        JOIN beam_lesson_revisions l ON l.id = k.value AND l.course_revision_id = target.id) AS keptTitles
     FROM beam_assignment_resets r JOIN beam_members m ON m.id = r.reset_by
     JOIN beam_assignments a ON a.id = r.assignment_id JOIN beam_course_revisions v ON v.id = a.course_revision_id
+    LEFT JOIN beam_assignment_moves x ON r.kind = 'move' AND a.status = 'replaced' AND x.from_assignment = a.id
+      AND x.from_revision = v.id AND x.moved_at = r.reset_at AND x.moved_by = r.reset_by AND x.assessment = 'changed'
+    LEFT JOIN beam_assignments b ON b.id = x.assignment_id AND b.course_revision_id = x.to_revision
+      AND b.course_id = a.course_id AND b.learner_id = a.learner_id
+    LEFT JOIN beam_course_revisions target ON target.id = b.course_revision_id
+    LEFT JOIN beam_lesson_revisions next ON next.course_revision_id = target.id AND next.id = json_extract(x.reopened_lessons, '$[0]')
     WHERE r.assignment_id = ? OR r.id IN (SELECT value FROM json_each(?)) ORDER BY r.reset_at, r.rowid`, assignmentId, JSON.stringify(linked))
   if (!resets.length) return []
-  const lessons = await all(env, `SELECT reset_id AS reset, lesson_revision_id AS lesson, completed_at AS completedAt
-    FROM beam_lesson_progress_history WHERE reset_id IN (SELECT value FROM json_each(?)) ORDER BY completed_at, rowid`, JSON.stringify(resets.map(r => r.id)))
-  return resets.map(reset => ({
-    ...reset, sessions: sessions.filter(row => row.reset === reset.id),
-    lessons: lessons.filter(row => row.reset === reset.id).map(({ lesson, completedAt }) => ({ lesson, completedAt })),
-  }))
+  // A reset archives the work. A move leaves it on the replaced assignment. Only the first
+  // reset can include lessons carried into that assignment; later repeats are new work.
+  const lessons = await all<{ reset: string; lesson: string; title: string; completedAt: number | null; sequence: number; carried: number }>(env, `
+    SELECT r.id AS reset, l.id AS lesson, l.title,
+      (l.id IN (SELECT value FROM json_each(incoming.carried_lessons))
+        OR l.id IN (SELECT json_extract(value, '$.id') FROM json_each(a.refresher_json, '$.lessons'))) AS carried,
+      CASE r.kind WHEN 'move' THEN p.completed_at ELSE h.completed_at END AS completedAt,
+      CASE r.kind WHEN 'move' THEN p.rowid ELSE h.rowid END AS sequence
+    FROM beam_assignment_resets r JOIN beam_assignments a ON a.id = r.assignment_id
+    JOIN beam_lesson_revisions l ON l.course_revision_id = a.course_revision_id
+    LEFT JOIN beam_lesson_progress_history h ON r.kind = 'reset' AND h.reset_id = r.id
+      AND h.assignment_id = a.id AND h.lesson_revision_id = l.id
+    LEFT JOIN beam_lesson_progress p ON r.kind = 'move' AND p.assignment_id = a.id AND p.lesson_revision_id = l.id
+    LEFT JOIN beam_assignment_moves incoming ON incoming.assignment_id = a.id AND incoming.to_revision = a.course_revision_id
+      AND incoming.moved_at <= r.reset_at
+      AND NOT EXISTS (SELECT 1 FROM beam_assignment_resets prior WHERE prior.assignment_id = a.id AND prior.kind = 'reset'
+        AND (prior.reset_at, prior.rowid) < (r.reset_at, r.rowid))
+    WHERE r.id IN (SELECT value FROM json_each(?))
+      AND (r.kind = 'move' OR l.id NOT IN (SELECT json_extract(value, '$.id') FROM json_each(a.refresher_json, '$.lessons')))
+    ORDER BY l.position`, JSON.stringify(resets.map(r => r.id)))
+  return resets.map(({ replacement, toRevision, kept, keptTitles, reopened, nextTitle, ...reset }) => {
+    const assigned = lessons.filter(row => row.reset === reset.id)
+    const done = assigned.filter((row): row is typeof row & { completedAt: number } => row.completedAt !== null && row.completedAt <= reset.resetAt)
+    const titles = JSON.parse(keptTitles) as string[]
+    // Missing or inconsistent evidence must not read as a learner having done nothing.
+    const move = replacement && toRevision !== null && kept === titles.length && kept <= done.length
+      && reopened !== null && (!reopened || nextTitle) ? { assignment: replacement, revision: toRevision, kept: titles, reopened } : null
+    const available = assigned.length > 0 && (reset.kind === 'reset' || move !== null)
+      && !assigned.some(row => row.carried && (row.completedAt === null || row.completedAt > reset.resetAt))
+    return {
+      ...reset, sessions: sessions.filter(row => row.reset === reset.id),
+      lessonProgress: available ? {
+        total: assigned.length,
+        completedHere: done.filter(row => !row.carried).map(row => row.title),
+        carriedIn: done.filter(row => row.carried).map(row => row.title),
+        move, nextLesson: move ? nextTitle : assigned[0].title,
+      } : null,
+      lessons: done.sort((a, b) => a.completedAt - b.completedAt || a.sequence - b.sequence)
+        .map(({ lesson, completedAt }) => ({ lesson, completedAt })),
+    }
+  })
 }

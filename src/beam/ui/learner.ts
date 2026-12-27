@@ -109,30 +109,37 @@ export async function learnOverview(env: Bindings, actor: Actor, id: string, url
   // AUTHOR-003: the learner's own feedback on this course and each outcome.
   const feedbackCard = view.assignment.learner === actor.id && !actor.viewAs ? myFeedbackCard(await myFeedback(env, actor, view.assignment.course), zone, actor.locale) : ''
   // AUTHOR-010: each move to a newer revision, with what it kept and reopened.
-  const moved = view.moves.length ? card(t(actor, 'Moved to a newer revision'), rows(view.moves.map((move: any) => ({ href: `/app/learn/${move.fromAssignment}`, title: t(actor, 'Revision {from} to revision {to}', { from: move.fromRevision, to: move.toRevision }), meta: `${move.movedByName}, ${when(move.movedAt, zone, zone, actor.locale)} · ${t(actor, '{kept} kept, {n} to do', { kept: counted(actor, 'lesson', 'lessons', move.kept.length), n: move.reopened.length })}${move.assessment === 'unchanged' ? ` · ${t(actor, 'your attempts carried over')}` : move.assessment === 'changed' ? ` · ${t(actor, 'the assessment changed')}` : ''}` })))) : ''
+  const moved = view.moves.length ? card(t(actor, 'Moved to a newer revision'), rows(view.moves.map(move => ({
+    href: `/app/learn/${move.fromAssignment}`,
+    title: t(actor, 'Revision {from} to revision {to}', { from: move.fromRevision, to: move.toRevision }),
+    meta: `${move.movedByName}, ${when(move.movedAt, zone, zone, actor.locale)} · ${lessonsAtMove(actor, move.kept.length, move.reopened.length)}${move.assessment === 'unchanged' ? ` · ${t(actor, 'your attempts carried over')}` : move.assessment === 'changed' ? ` · ${t(actor, 'the assessment changed')}` : ''}`,
+  })))) : ''
   // LIVE-003: the revision also requires attending a session; the instructor's roster decides it.
   const attendance = view.attendance ? card(t(actor, 'Session attendance'), h`<p>${t(actor, 'Attend a session of this course for at least {percent}% of its scheduled time.', { percent: view.attendance.percent })} ${t(actor, view.attendance.met ? 'Met.' : view.attendance.record ? 'Recorded, not yet met.' : 'Not yet recorded.')}</p>${view.attendanceRecords.length ? rows(view.attendanceRecords.map((item: any) => ({ title: `${item.sessionTitle}: ${t(actor, item.status)}, ${t(actor, '{n} min', { n: item.minutes })}, ${t(actor, item.decision)}${item.supersededAt ? t(actor, ' (superseded)') : ''}`, meta: h`${item.amends ? `${t(actor, 'Amendment: {reason}', { reason: item.reason })} · ` : ''}${item.recordedByName}, ${when(item.recordedAt, zone, zone, actor.locale)}${item.attachment ? h` · <a href="/app/files/attachment/${item.attachment}">${t(actor, 'Evidence')}</a>` : ''}` }))) : ''}<p><a href="/app/sessions">${t(actor, 'Sessions')}</a></p>`) : ''
   const practical = view.practical ? card(t(actor, 'Practical assessment'), h`<p>${t(actor, 'Assessor:')} ${names.get(view.practical.assessor ?? '')}</p>${view.practical.accepted || view.practical.pending ? h`<p>${view.practical.accepted ? t(actor, 'Accepted.') : t(actor, 'Submitted and waiting for the assessor.')}</p>` : ''}${!view.practical.accepted && !view.practical.pending && launchable && !view.blocked && a.learner === actor.id ? (view.lessonsComplete ? h`<a class="button" href="/app/learn/${id}/practical">${t(actor, 'Submit evidence')}</a>` : h`<p class="muted">${t(actor, 'Available after every lesson is done.')}</p>`) : ''}`) : ''
-  const attemptRow = (attempt: Row) => {
+  const attemptRow = (attempt: Row, closedByMove = false) => {
     const label = t(actor, '{kind} attempt {n}', { kind: t(actor, attempt.kind === 'quiz' ? 'Quiz' : 'Practical'), n: localeNumber(actor, attempt.number) })
     const revision = t(actor, 'Revision {revision}', { revision: localeNumber(actor, attempt.revisionNumber) })
     const score = { score: localeNumber(actor, attempt.score), total: localeNumber(actor, attempt.maxScore) }
-    const result = attempt.closedByReset ? t(actor, 'closed by the reset before a decision')
+    const result = closedByMove && attempt.closedByReset ? (actor.locale === 'es-US' ? 'cerrado sin decisión al cambiar la evaluación' : 'closed without a decision when the assessment changed')
+      : attempt.closedByReset ? t(actor, 'closed by the reset before a decision')
       : attempt.kind !== 'quiz' ? t(actor, attemptState(attempt.state))
       : attempt.state === 'awaiting_review' ? t(actor, '{score} of {total} so far', score)
       : t(actor, '{score} of {total}', score) + (attempt.closeReason === 'expired' ? `, ${t(actor, 'time ran out')}` : '')
     const decision = attempt.closedByReset ? '' : attempt.reset ? t(actor, 'before the reset') : quizDecision(actor, attempt.retryDecision)
     return { title: h`<a href="/app/attempts/${attempt.id}">${label}</a>`, meta: `${revision} · ${when(attempt.submittedAt, zone, zone, actor.locale)} · ${result}${decision ? ` · ${decision}` : ''}` }
   }
-  const attempts = view.attempts.length ? card(t(actor, 'Attempts'), rows(view.attempts.map(attemptRow))) : ''
+  const attempts = view.attempts.length ? card(t(actor, 'Attempts'), rows(view.attempts.map(attempt => attemptRow(attempt)))) : ''
   const practiceCard = practice.length ? card(t(actor, 'Practice'), h`<p class="muted">${t(actor, 'Optional. Practice does not count toward completion and nobody scores it.')}</p><ul class="rows">${practice.map(row => h`<li class="row"><a href="/app/practice/${row.id}">${row.title}</a></li>`)}</ul>`) : ''
   const latestReset = view.resets.filter(reset => reset.assignment === id).at(-1)
   const resetNotice = latestReset && a.status === 'open' ? h`<p class="flash" role="status">${t(actor, a.learner === actor.id ? 'Your progress on this course was reset' : 'Progress was reset')} ${t(actor, '{date} by {name}: {reason}', { date: when(latestReset.resetAt, zone, zone, actor.locale), name: latestReset.resetByName, reason: latestReset.reason })} ${t(actor, 'Lessons start again from the first one, with a fresh set of attempts; the earlier work is kept in the history below.')}</p>` : ''
-  const history = view.resets.length ? card(t(actor, 'History before a reset'), view.resets.map(reset => h`<section>
-    <h3>${reset.kind === 'move' ? t(actor, 'Moved to a new revision') : t(actor, 'Reset')} ${t(actor, '{date} by {name}', { date: when(reset.resetAt, zone, zone, actor.locale), name: reset.resetByName })}</h3>
-    ${reset.assignment === id ? '' : h`<a href="/app/learn/${reset.assignment}">${t(actor, 'Revision {revision}', { revision: localeNumber(actor, reset.revisionNumber) })}</a>`}
-    <p>${t(actor, 'Reason:')} ${reset.reason}</p><p class="muted">${t(actor, 'Before it: {lessons} done', { lessons: counted(actor, 'lesson', 'lessons', reset.lessons.length) })}${reset.extraAttempts ? `, ${t(actor, '{attempts} granted', { attempts: counted(actor, 'extra attempt', 'extra attempts', reset.extraAttempts) })}` : ''}.</p>
-    ${reset.attempts.length ? rows(reset.attempts.map(attemptRow)) : ''}
+  const history = view.resets.length ? card(t(actor, 'History'), view.resets.map(reset => h`<section>
+    <h3>${reset.assignment === id ? '' : h`<a href="/app/learn/${reset.assignment}">${t(actor, 'Revision {revision}', { revision: reset.revisionNumber })}</a> · `}${t(actor, reset.kind === 'move' ? 'Moved to a new revision' : 'Reset')}</h3>
+    <p class="muted">${t(actor, '{date} by {name}', { date: when(reset.resetAt, zone, zone, actor.locale), name: reset.resetByName })}</p>
+    <p>${t(actor, 'Reason:')} ${reset.reason}</p>
+    ${lessonHistory(actor, reset)}
+    ${reset.extraAttempts ? h`<p class="muted">${t(actor, '{attempts} granted', { attempts: counted(actor, 'extra attempt', 'extra attempts', reset.extraAttempts) })}</p>` : ''}
+    ${reset.attempts.length ? rows(reset.attempts.map(attempt => attemptRow(attempt, reset.kind === 'move'))) : ''}
     ${reset.sessions.map(session => h`<p>${t(actor, 'Timed quiz')} · ${t(actor, 'Revision {revision}', { revision: localeNumber(actor, session.revision) })}
       · ${t(actor, 'Saved answers ({n})', { n: localeNumber(actor, session.saved) })}
       · ${t(actor, 'Closed without a score on {date}', { date: when(session.closedAt, zone, zone, actor.locale) })}</p>`)}
@@ -171,6 +178,31 @@ ${completion}${view.microlearning ? card('Five-day microlearning', h`<p>Short, s
   }
   if (targets.size) response.headers.set('content-security-policy', response.headers.get('content-security-policy')!.replace("form-action 'self'", `form-action 'self' ${[...targets].join(' ')}`))
   return response
+}
+
+function lessonsAtMove(actor: Actor, kept: number, remaining: number) {
+  const lessons = counted(actor, 'lesson', 'lessons', kept), left = localeNumber(actor, remaining)
+  return actor.locale === 'es-US' ? `${lessons} ${kept === 1 ? 'conservada' : 'conservadas'}, ${left} por completar en ese momento` : `${lessons} kept, ${left} left at the time`
+}
+
+function lessonHistory(actor: Actor, reset: Awaited<ReturnType<typeof assignmentView>>['resets'][number]) {
+  const progress = reset.lessonProgress, es = actor.locale === 'es-US'
+  if (!progress) return h`<p>${es ? 'El historial de lecciones no está disponible.' : 'Lesson history is unavailable.'}</p>`
+  const { completedHere, carriedIn, move, nextLesson, total } = progress
+  const before = move ? (es ? 'Antes del traslado' : 'Before the move') : (es ? 'Antes del reinicio' : 'Before the reset')
+  const after = move ? (es ? 'Después del traslado' : 'After the move') : (es ? 'Después del reinicio' : 'After the reset')
+  const revision = localeNumber(actor, reset.revisionNumber)
+  const done = localeNumber(actor, reset.lessons.length), lessons = counted(actor, 'lesson', 'lessons', total)
+  const titles = new Intl.ListFormat(actor.locale ?? 'en-US')
+  return h`<dl class="facts">
+    <dt>${before}</dt><dd><strong>${es ? `${done} de ${lessons} ${total === 1 ? 'completada' : 'completadas'}` : `${done} of ${lessons} done`}</strong> <span class="nowrap">· ${t(actor, 'Revision {revision}', { revision })}</span></dd>
+    ${completedHere.length ? h`<dt>${es ? `En la revisión\u00a0${revision}` : `Done in revision\u00a0${revision}`}</dt><dd>${titles.format(completedHere)}</dd>` : ''}
+    ${carriedIn.length ? h`<dt>${es ? 'De otra revisión' : 'Carried in'}</dt><dd>${titles.format(carriedIn)}</dd>` : ''}
+    ${move ? h`<dt><a href="/app/learn/${move.assignment}">${t(actor, 'Revision {revision}', { revision: move.revision })}</a></dt>
+      <dd>${lessonsAtMove(actor, move.kept.length, move.reopened)}</dd>
+      ${move.kept.length && move.kept.length < reset.lessons.length ? h`<dt>${es ? 'Conservadas' : 'Lessons kept'}</dt><dd>${titles.format(move.kept)}</dd>` : ''}` : ''}
+    <dt>${after}</dt><dd>${nextLesson ? h`${t(actor, 'Next lesson')} · <strong>${nextLesson}</strong>` : (es ? 'No quedaban lecciones.' : 'No lessons left.')}</dd>
+  </dl>${move && move.kept.length < reset.lessons.length ? h`<p class="muted">${es ? 'Solo se conservan las lecciones con el mismo título y contenido.' : 'Only lessons with the same title and content carry over.'}</p>` : ''}`
 }
 
 function revisionNotice(actor: Actor, view: Awaited<ReturnType<typeof assignmentView>>) {
