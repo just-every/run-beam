@@ -99,7 +99,61 @@ export async function movesCheck(f) {
   assert.equal((await api('assessor', `certificates/${finished.certificate}`)).revision, 1)
   assert.equal((await view('assessor')).assignment.revision, third)
 
+  await resetThenMoveCheck(f)
   await refreshersCheck(f)
+}
+
+// REPORT-003: after a reset and an assessment move, each event names only the work done in its own run, in the
+// transcript and both downloads. Finishing the other lesson on the new revision does not change that history.
+async function resetThenMoveCheck({ api, h, cookies, ids }) {
+  const course = await api('author', 'course.create', { title: 'Ladder checks', reviewer: ids.reviewer })
+  let draftVersion = course.draftVersion
+  const edit = async (action, fields) => { draftVersion = (await api('author', action, { course: course.id, draftVersion, ...fields })).draftVersion }
+  const publish = async fields => {
+    const revision = (await api('author', 'course.submit', { course: course.id, draftVersion })).id
+    assert.equal((await h.submit('revision.decide', cookies.reviewer, { revision, decision: 'publish', ...fields })).searchParams.get('error'), null)
+  }
+  const view = async () => {
+    const { assignments } = await api('learner', 'records/me')
+    return api('learner', `assignments/${assignments.find(row => row.course === course.id && row.status === 'open').id}`)
+  }
+  const done = (state, index) => api('learner', 'lesson.complete', { assignment: state.assignment.id, lesson: state.lessons[index].id })
+  await edit('course.lesson', { title: 'Inspect the ladder', body: 'Check every rung.', sources: [] })
+  await edit('course.lesson', { title: 'Set the angle', body: 'One foot out for every four up.', sources: [] })
+  await edit('course.question', { prompt: 'What do you check first?', choices: 'Every rung\nThe paint', correct: '1' })
+  await edit('course.assessment', { passPercent: 100, maxAttempts: 3 })
+  await publish({ reassignment: 'none' })
+  await api('manager', 'assignment.create', { course: course.id, learners: [ids.learner], dueDate: '2030-10-01' })
+  const source = await view(), [inspect, angle] = source.lessons.map(lesson => lesson.id)
+  await done(source, 0)
+  await done(source, 1)
+  await api('manager', 'assignment.reset', { assignment: source.assignment.id, reason: 'Repeat after an incident' })
+  await done(source, 0)
+  await edit('course.question', { prompt: 'How far out is the foot?', choices: 'One in four\nOne in ten', correct: '1' })
+  await publish({ reassignment: 'open' })
+
+  const { resets } = await api('learner', `assignments/${source.assignment.id}`)
+  const run = kind => resets.find(row => row.kind === kind).id
+  const expected = [[run('reset'), [inspect, angle]], [run('move'), [inspect]]]
+  const path = `/app/records/${ids.learner}/transcript`
+  const listed = text => (text.match(/Lesson revisions: ([^;"<]+)/)?.[1] ?? '').split(',').filter(Boolean).sort()
+  const check = async () => {
+    const { entries } = await api('learner', 'transcripts/me')
+    const csv = await (await h.raw(`${path}.csv`, { cookie: cookies.manager })).text()
+    const book = Buffer.from(await (await h.raw(`${path}.xlsx`, { cookie: cookies.manager })).arrayBuffer()).toString('utf8')
+    for (const [record, lessons] of expected) {
+      const sorted = [...lessons].sort()
+      assert.deepEqual([...entries.find(entry => entry.record === record).references.lessonRevisions].sort(), sorted)
+      assert.deepEqual(listed(csv.split('\r\n').find(row => row.endsWith(`,${record}`))), sorted)
+      assert.deepEqual(listed(book.match(/<row\b.*?<\/row>/gs).find(row => row.includes(`>${record}</t>`))), sorted)
+    }
+  }
+  await check()
+  const moved = await view()
+  assert.deepEqual(moved.lessons.map(lesson => lesson.completed), [true, false])
+  await done(moved, 1)
+  assert.ok((await view()).lessons[1].completed)
+  await check()
 }
 
 async function refreshersCheck({ api, h, cookies, ids, course: createCourse }) {

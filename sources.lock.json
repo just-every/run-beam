@@ -6582,7 +6582,7 @@
       "executable": false
     },
     "tests/beam/regression-moves.mjs": {
-      "sha256": "3e7a3bf577d744fa750cf034cff03d51f1c8efaf59a43065a16f975fb7a67f4f",
+      "sha256": "6fddddd5685cdb06a63a7964b3f5fd9ffe4a960f0bc27fe95e651830d13b2638",
       "executable": false
     },
     "tests/beam/regression-notices.mjs": {
