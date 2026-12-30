@@ -73,7 +73,7 @@ Select a person's name in **Reports** to see assignments, completions with certi
 
 Open **Transcript** on a person's record or on your own **My learning** page. Select a course title to inspect that assignment, an attempt to see the submitted response, or a completion to see the certificate. The transcript also records assessor decisions, attendance, due-date changes, access extensions, resets, cancellations and imported history with its source.
 
-Expand **Evidence references** to match an assignment and revision to the IDs in the report. A completion identifies the lessons and passing attempts it used. A carried attempt keeps the earlier revision where the learner answered the questions. **Download CSV** and **Download XLSX** preserve these references and include the time zone and time of export.
+Expand **Evidence references** to match an assignment and revision to the IDs in the report. A completion identifies the lessons and passing attempts it used. A carried attempt keeps the earlier revision where the learner answered the questions. A reset or a move to a new revision lists the lessons finished in that run. **Download CSV** and **Download XLSX** preserve these references and include the time zone and time of export.
 
 ## What a completion means
 

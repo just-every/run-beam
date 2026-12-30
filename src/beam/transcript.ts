@@ -69,8 +69,11 @@ export async function transcript(env: Bindings, actor: Actor, memberId: string) 
       JOIN beam_course_revisions r ON r.id = a.course_revision_id WHERE x.learner_id = ? ORDER BY x.recorded_at, x.rowid`, memberId),
     all(env, `SELECT ${course}, x.id, x.approved_at AS at, x.previous_due_at AS previous, x.due_at AS dueAt, x.reason, ${name('x.approved_by')} AS by FROM beam_due_exceptions x ${of} WHERE a.learner_id = ?`, memberId),
     all(env, `SELECT ${course}, x.id, x.extended_at AS at, x.days, x.reason, ${name('x.extended_by')} AS by FROM beam_access_extensions x ${of} WHERE a.learner_id = ?`, memberId),
+    // A reset archives the finished lessons. A move leaves them on the assignment it replaced.
     all(env, `SELECT ${course}, x.id, x.reset_at AS at, x.reason, x.kind, ${name('x.reset_by')} AS by,
-      (SELECT json_group_array(p.lesson_revision_id) FROM beam_lesson_progress_history p WHERE p.reset_id = x.id) AS done
+      CASE x.kind WHEN 'move' THEN (SELECT json_group_array(p.lesson_revision_id ORDER BY p.completed_at, p.rowid) FROM beam_lesson_progress p
+          JOIN beam_lesson_revisions l ON l.id = p.lesson_revision_id WHERE p.assignment_id = a.id AND l.course_revision_id = r.id AND p.completed_at <= x.reset_at)
+        ELSE (SELECT json_group_array(h.lesson_revision_id) FROM beam_lesson_progress_history h WHERE h.reset_id = x.id) END AS done
       FROM beam_assignment_resets x ${of} WHERE a.learner_id = ?`, memberId),
     all(env, `SELECT ${course}, x.subject AS id, x.at, x.detail, ${name('x.actor')} AS by FROM beam_audit x JOIN beam_assignments a ON a.id = x.subject JOIN beam_course_revisions r ON r.id = a.course_revision_id WHERE x.action IN ('assignment.cancel', 'assignment.withdraw') AND a.learner_id = ?`, memberId),
     all(env, `SELECT c.*, q.name AS requirementName, ${name('c.uploaded_by')} AS uploadedBy, ${name('c.decided_by')} AS decidedBy FROM beam_external_certificates c JOIN beam_external_requirements q ON q.id = c.requirement_id WHERE c.learner_id = ? ORDER BY c.uploaded_at, c.rowid`, memberId),
