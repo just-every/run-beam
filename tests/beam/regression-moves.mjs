@@ -136,7 +136,8 @@ async function resetThenMoveCheck({ api, h, cookies, ids }) {
   const run = kind => resets.find(row => row.kind === kind).id
   const expected = [[run('reset'), [inspect, angle]], [run('move'), [inspect]]]
   const path = `/app/records/${ids.learner}/transcript`
-  const listed = text => (text.match(/Lesson revisions: ([^;"<]+)/)?.[1] ?? '').split(',').filter(Boolean).sort()
+  const listed = cell => (cell?.match(/Lesson revisions: ([^;"<]+)/)?.[1] ?? '').split(',').filter(Boolean).sort()
+  const cell = (row, pattern) => row.match(pattern).find(value => value.includes('Lesson revisions: '))
   const check = async () => {
     const { entries } = await api('learner', 'transcripts/me')
     const csv = await (await h.raw(`${path}.csv`, { cookie: cookies.manager })).text()
@@ -144,8 +145,8 @@ async function resetThenMoveCheck({ api, h, cookies, ids }) {
     for (const [record, lessons] of expected) {
       const sorted = [...lessons].sort()
       assert.deepEqual([...entries.find(entry => entry.record === record).references.lessonRevisions].sort(), sorted)
-      assert.deepEqual(listed(csv.split('\r\n').find(row => row.endsWith(`,${record}`))), sorted)
-      assert.deepEqual(listed(book.match(/<row\b.*?<\/row>/gs).find(row => row.includes(`>${record}</t>`))), sorted)
+      assert.deepEqual(listed(cell(csv.split('\r\n').find(row => row.endsWith(`,${record}`)), /"(?:[^"]|"")*"|[^,]+/g)), sorted)
+      assert.deepEqual(listed(cell(book.match(/<row\b.*?<\/row>/gs).find(row => row.includes(`>${record}</t>`)), /<c\b.*?<\/c>/gs)), sorted)
     }
   }
   await check()
