@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.8 — 2026-12-31
+
+When a new course revision changes the assessment, the learner’s transcript now lists the lesson revision IDs recorded on the earlier assignment at the time of the move. Each progress reset keeps its own list. Later work on the replacement assignment leaves both lists intact.
+
+Update from 0.1.7 without migrations. Keep the same database, files, settings, pairing, access restrictions and history import switch. In Reports, open a learner’s transcript and expand Evidence references. Compare the reset and move with the JSON, CSV and XLSX for that learner.
+
+Download older transcripts again to see retained records. Beam reads the reset archive and the progress still linked to the earlier assignment and revision. It cannot reconstruct missing records. An empty list alone does not prove the learner did no work.
+
+To go back, stop writes and take a backup. Check the signed 0.1.7 release on an isolated copy of the current data with delivery disabled. Serve 0.1.7 with the same data and settings. Its move entries omit lesson IDs again. Reset history and later progress remain available.
+
 ## 0.1.7 — 2026-12-27
 
 When a learner moves to a new course revision, the history on their earlier assignment now shows the lessons they had finished. Beam 0.1.6 showed zero there. It separates lessons done in that revision from lessons carried in, names the next lesson, and says when the history is unavailable instead of showing zero. A reset keeps its own history.
